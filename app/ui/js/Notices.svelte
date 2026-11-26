@@ -21,7 +21,7 @@
 {#if app.check}
   <p id="check" class="banner" title={app.check}>
     <span>{t("problems")}</span>
-    <button type="button" disabled={fixing} onclick={fix}><wa-icon class="agent-icon" name="sparkles"></wa-icon> {t("fix")}</button>
+    <button type="button" disabled={fixing} onclick={() => fix()}><wa-icon class="agent-icon" name="sparkles"></wa-icon> {t("fix")}</button>
   </p>
 {/if}
 {#if app.upgrade}
