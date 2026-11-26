@@ -32,6 +32,10 @@ dev = [
     "dulwich>=1.2.20",
     "pytest",
 ]
+e2e = [
+    "pytest-playwright>=0.10.0",
+    "pytest-xdist>=3.6",
+]
 
 # the app's HTML page (app/ui/index.html)
 [tool.djlint]
