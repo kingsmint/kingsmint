@@ -21,6 +21,8 @@ here is the installed version.
   for the new owner's name. Before, the way to another owner was a button at the foot of the form, easy to miss.
 - The Kingsmint app's Fix button above the panels, shown when the ledger has problems, gives the agent its task
   again; since 0.2.5 a click did nothing.
+- In the Kingsmint app's Inbox, Import right after Add statements works; a click on another action within 3 s
+  did nothing.
 
 ## 0.2.7
 
