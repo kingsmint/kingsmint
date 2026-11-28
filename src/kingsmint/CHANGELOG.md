@@ -5,6 +5,11 @@ Changes a user notices, newest first. A release takes its notes from the section
 upgrade` shows these to the agent, which applies them with the owner. Ships in the package: the newest version
 here is the installed version.
 
+## Unreleased
+
+- The Kingsmint app makes the sample again when its first start failed, for example in `uv sync`. Before, it opened the
+  broken sample again with the same error.
+
 ## 0.2.6
 
 - The Kingsmint app shows the trends without Fava: **Categories | Trends** in an expense account's view (Expenses, ⌘4,
