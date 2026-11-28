@@ -7,6 +7,13 @@ here is the installed version.
 
 ## Unreleased
 
+- The Kingsmint app enters assets that no statement shows, without the agent: **+ Asset** in the net worth opens a
+  property, a fund, money lent or another thing you own, as `Assets:<Me|Co>:<Property|Investments|Loans>:<Name>` (`Byt-Košice`), with
+  what it was worth on a day (against `Equity:Opening-Balances`). Leave the value empty when you paid it from an account,
+  and categorize those payments to it. **+ New value** in the asset's transactions, in place of a cash payment, enters an
+  appraisal or a market price on a day: a `pad` and `balance` in `property.beancount`, where the difference goes to
+  `Equity:Revaluation` (the app opens it), so the net worth changes and the income does not. Its row reads "New value" and opens
+  the value, what it changed, **Change the value** and **Remove**.
 - The Kingsmint app shows a transaction's detail in one column in a narrow panel: its postings, then the payee's
   payments. Before, the two columns were too narrow, and the period at the top covered the transaction's date.
 - The Kingsmint app's overview has a way back after an error: a view that breaks shows what broke and **Back to the
@@ -49,7 +56,6 @@ here is the installed version.
   after `include "budgets.beancount"` in `main.beancount`, and add the template's sentence about
   `expected.beancount` to `CLAUDE.md`, after the one about `cash.beancount`. Why: payments recorded before the bank
   books them live there, and the agent needs to know where.
-
 ## 0.2.6
 
 - The Kingsmint app shows the trends without Fava: **Categories | Trends** in an expense account's view (Expenses, ⌘4,

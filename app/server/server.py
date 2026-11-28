@@ -4,7 +4,7 @@ origin: a script in Fava's frame cannot call the app's commands.
 
 The app asks it for the ledger's data on stdin (rpc.py), with the methods in `app.state.methods`: `query` (BQL on
 Fava's loaded ledger), `dashboard`, `transactions`, `entry` and `recurring` (the overview), the changes of transactions (`entry_save`, `rule_preview`,
-`rule_save`, `entry_reset`, `cash_save`, `recurring_set`), the tags (`tags`, `tags_save`), the budgets (`budgets`, `budget_save`,
+`rule_save`, `entry_reset`, `cash_save`, `recurring_set`), the assets no statement shows (`asset_save`, `asset_value`, `asset_value_remove`), the tags (`tags`, `tags_save`), the budgets (`budgets`, `budget_save`,
 `budget_tag_save`), `reports` (reports/*.toml), `state` (statements
 waiting, the check, a first import), `inbox`, `settings` and `save_settings`, and the versions (`history`, `versions_init`, `versions_restore`, `versions_save`).
 
@@ -136,12 +136,14 @@ def make_app(ledger: Path, ui: Path):
         except Exception as e:  # a budgets bug, or an entry it cannot count with, leaves the rest of the overview
             logging.exception("budgets")
             b = {"accounts": [], "tags": [], "errors": [f"Budgets: {e}"]}
-        return dashboard.overview(l.all_entries, l.errors, l.options, rate, period, unit, span=span) | {"budgets": b}
+        return dashboard.overview(l.all_entries, l.errors, l.options, rate, period, unit, span=span) | {
+            "budgets": b, "editable": edit is not None}
 
     def transactions(start: str, end: str, account: str | None = None) -> dict:
         l, rate = loaded()
         return dashboard.transactions(l.all_entries, l.options, rate, start, end, account) | {
-            "editable": edit is not None, "accounts": open_accounts(l.all_entries)}
+            "editable": edit is not None, "accounts": open_accounts(l.all_entries),
+            "valued": account in dashboard.valued(l.all_entries)}  # the owner enters its value (edit.revalue)
 
     def open_accounts(entries):
         return sorted(o.account for o in entries if isinstance(o, Open) and not o.account.startswith("Equity:"))
@@ -170,6 +172,7 @@ def make_app(ledger: Path, ui: Path):
             "fee": edit is not None and edit.imported_fee(root, e),  # the import's bank fee: part of the statement row
             "suggested": [a for a, _ in used.most_common(5)],  # the payee's categories, the most used first
             "taggable": edit is not None and edit.in_ledger(root, e),  # tags also on transactions written by hand
+            "revalued": edit is not None and edit.valuation(l.all_entries, e),  # a new value: its own detail
             "accounts": open_accounts(l.all_entries)}
 
     def tags() -> dict:
@@ -282,11 +285,27 @@ def make_app(ledger: Path, ui: Path):
 
     def cash_save(date: str, amount: str, account: str, payee: str, receipt: dict | None = None) -> dict:
         """Adds a cash payment to cash.beancount (edit.add_cash), with its receipt; a version of it."""
+        return written(edit.add_cash, date, amount, account, payee, receipt)
+
+    def asset_save(kind: str, owner: str, name: str, date: str, value: str | None = None) -> dict:
+        """Opens an asset that no statement shows, with its value (edit.add_asset); a version of it."""
+        return written(edit.add_asset, kind, owner, name, date, value)
+
+    def asset_value(account: str, date: str, value: str, replace: str | None = None) -> dict:
+        """The value of an asset that no statement shows on a day (edit.revalue), in place of the one on `replace`; a
+        version of it."""
+        return written(edit.revalue, account, date, value, replace)
+
+    def asset_value_remove(account: str, date: str) -> dict:
+        """Removes the value of an asset on a day (edit.unvalue); a version of it."""
+        return written(edit.unvalue, account, date)
+
+    def written(change, *args) -> dict:
+        """`change(root, entries, currency, *args)` written, and a version of it named by the message it returns."""
         try:
             can_edit()
             l, _ = loaded()
-            message = edit.add_cash(root, l.all_entries, (l.options["operating_currency"] or ["EUR"])[0], date,
-                                    amount, account, payee, receipt)
+            message = change(root, l.all_entries, (l.options["operating_currency"] or ["EUR"])[0], *args)
         except ValueError as err:  # edit.EditError too
             return {"error": str(err)}
         error = save_version(message)
@@ -473,6 +492,8 @@ def make_app(ledger: Path, ui: Path):
     app.state.methods = {"query": query, "dashboard": overview, "transactions": transactions, "entry": entry,
                          "entry_save": exclusive(entry_save), "rule_preview": rule_preview,
                          "rule_save": exclusive(rule_save), "entry_reset": exclusive(entry_reset), "cash_save": exclusive(cash_save),
+                         "asset_save": exclusive(asset_save), "asset_value": exclusive(asset_value),
+                         "asset_value_remove": exclusive(asset_value_remove),
                          "recurring": recurring, "recurring_set": exclusive(recurring_set),
                          "reports": reports, "tags": tags, "tags_save": exclusive(tags_save),
                          "budgets": budget_data, "budget_save": exclusive(budget_save),

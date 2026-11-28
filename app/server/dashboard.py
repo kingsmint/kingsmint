@@ -15,7 +15,7 @@ from statistics import median
 import beanquery
 import beanquery.parser
 from beancount.core import account as acc
-from beancount.core.data import Custom, Open, Price, Query, Transaction
+from beancount.core.data import Close, Custom, Open, Price, Query, Transaction
 from fava.beans.funcs import hash_entry
 
 CASH = "Expenses:Cash"  # cash spent when withdrawn; cash.beancount moves it to the categories
@@ -59,6 +59,16 @@ def kind(account: str) -> str:
     return "other"
 
 
+def valued(entries) -> set[str]:
+    """The asset accounts no statement shows, whose value the owner enters (edit.revalue): not a bank's, not
+    Assets:Transit, and neither it nor a sibling has an `iban` or `ibkr` (a broker's :Securities is the sibling of its
+    :Cash)."""
+    opens = [e for e in entries if isinstance(e, Open) and e.account.startswith("Assets:")]
+    fed = {acc.parent(e.account) for e in opens if {"iban", "ibkr"} & e.meta.keys()}
+    return {e.account for e in opens if e.account != "Assets:Transit" and "Bank" not in e.account.split(":")
+            and acc.parent(e.account) not in fed and not {"iban", "ibkr"} & e.meta.keys()}
+
+
 def money(n) -> float | None:
     return None if n is None else float(round(n, 2))
 
@@ -84,7 +94,7 @@ def overview(entries, errors, options, rate, period: str | None = None, unit: st
     """`period` (a month YYYY-MM or a year YYYY, by `unit`; else the last full month, or its year) and the `span`
     periods before it (Trends asks 24 months: each of 13 against the same month a year before), from the first with transactions. `window`: their labels; `ends`: the last month of each (YYYY-MM);
     `flows`: the Income and Expenses accounts and their parents, an amount per period; `accounts`: the balances at
-    each end; `cash`: in the chosen period, the cash withdrawn and the cash payments entered (cash.beancount): the
+    each end, `valued` when the owner enters the value (valued()); `cash`: in the chosen period, the cash withdrawn and the cash payments entered (cash.beancount): the
     difference is the cash nobody categorized; `months`: how many months of each year count. A year that is not over
     counts its months up to the last full one, and so do the years before it, as Fava's Trends report compares them; a year before it whose statements
     start after January is left out. `investments`, when there are investment accounts: `invested` at each end, the
@@ -177,14 +187,19 @@ def overview(entries, errors, options, rate, period: str | None = None, unit: st
             "priced": min(priced.values()).isoformat() if priced else None,  # the oldest
             "unpriced": sorted(c for c in held if led.rate(c, month_end(hi)) is None),
         }
+    manual = valued(entries)
+    # an asset or debt whose value the owner enters shows at 0 too, from its opening on: its new value is entered there
+    closed = {e.account for e in entries if isinstance(e, Close) and key(e.date) <= hi}
+    empty = {e.account for e in entries if isinstance(e, Open) and e.account in manual and key(e.date) <= hi} - closed
     return result | {
         "window": names,
         "cash": {"withdrawn": money(cash[0]), "entered": money(cash[1])},
         "ends": [label(k) for k in ends],
         "flows": {a: [money(f.get(w, Decimal(0))) for w in window] for a, f in sorted(flows.items())
                   if any(f.get(w) for w in window)},
-        "accounts": [{"account": a, "kind": kind(a), "history": [money(h[a]) for h in history]}
-                     for a in sorted(units) if any(h[a] for h in history)],
+        "accounts": [{"account": a, "kind": kind(a), "valued": a in manual,
+                      "history": [money(h.get(a, Decimal(0))) for h in history]}
+                     for a in sorted(set(units) | empty) if a in empty or any(h[a] for h in history)],
     }
 
 
@@ -192,7 +207,7 @@ def transactions(entries, options, rate, start: str, end: str, account: str | No
     """The postings from month `start` to month `end` (YYYY-MM) under `account` (else all income and expenses), money
     in positive: income and expenses with the sign turned, assets and liabilities as booked, with the account's
     `balance` after each. Each with its entry's `others` accounts, `hash` (Fava's, for its statement and context
-    pages), and whether it names a statement (`document`); a cash payment's category `cash`: its amount, which counts 0
+    pages), and whether it names a statement (`document`); `revalued` when it is a new value of an asset (a `pad`); a cash payment's category `cash`: its amount, which counts 0
     (it was spent when withdrawn). `merchants`: their payees, `recurring` when the payee's payments are confirmed as
     recurring (`marks`)."""
     led = Ledger(entries, options, rate)
@@ -223,7 +238,8 @@ def transactions(entries, options, rate, start: str, end: str, account: str | No
                              "account": p.account, "amount": money(0 if cash else n if booked else -n),
                              **({"cash": money(-n)} if cash else {}), "hash": hash_entry(e), "id": e.meta.get("id"),
                              "others": [o.account for o in e.postings if o.account != p.account],
-                             "document": "document" in e.meta, "tags": sorted(e.tags or ()), "flag": e.flag}
+                             "document": "document" in e.meta, "tags": sorted(e.tags or ()), "flag": e.flag,
+                             **({"revalued": True} if e.flag == "P" else {})}  # a new value: a pad's transaction
                             | ({"balance": money(balance)} if booked else {}))
     payees = defaultdict(lambda: [Decimal(0), 0])
     for r in rows:

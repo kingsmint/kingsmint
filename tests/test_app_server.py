@@ -329,6 +329,69 @@ def test_overview_takes_a_period_of_the_other_unit(ledger, tmp_path):
     assert methods["dashboard"](unit="month", period=now)["period"] == methods["dashboard"]()["period"]
 
 
+def test_assets_without_statements(ledger, tmp_path):
+    """An asset that no statement shows: opened with its value on a day, then a new value, both in
+    property.beancount. The value counts in the net worth; the difference goes to Equity:Revaluation, not to income."""
+    root = tmp_path / "ledger"
+    shutil.copytree(ledger, root)
+    ui = tmp_path / "ui"
+    ui.mkdir()
+    shutil.copy(SERVER.parent / "ui" / "i18n.json", ui)
+    methods = server.make_app(root / "main.beancount", ui).state.methods
+    d = methods["dashboard"]()
+    assert d["editable"] and not any(a["valued"] for a in d["accounts"])  # the sample's accounts all have statements
+    flat = "Assets:Me:Property:Byt-Ružinov"
+    ok = {"saved": True, "error": "", "version": False}
+    assert methods["asset_save"](kind="property", owner="Me", name="Byt Ružinov", date="2020-03-01",
+                                 value="150000") == ok
+    assert methods["asset_save"](kind="other", owner="Co", name="auto", date="2024-01-01") == ok  # no value
+    assert methods["asset_value"](account=flat, date="2024-12-31", value="210000,5") == ok
+    assert methods["asset_value"](account=flat, date="2025-06-30", value="200000") == ok  # Equity:Revaluation once
+    text = (root / "property.beancount").read_text()
+    assert text.endswith(f'\n2020-03-01 open {flat}\n  liquid: "false"\n2020-03-01 * "Byt Ružinov" "Value when acquired"\n'
+                         f'  {flat}  150000.00 EUR\n  Equity:Opening-Balances\n'
+                         '\n2024-01-01 open Assets:Co:Auto\n  liquid: "false"\n'
+                         '\n2000-01-01 open Equity:Revaluation  ; an asset\'s value above or below what it cost\n'
+                         f'\n2024-12-31 pad {flat} Equity:Revaluation\n2025-01-01 balance {flat}  210000.50 EUR\n'
+                         f'\n2025-06-30 pad {flat} Equity:Revaluation\n2025-07-01 balance {flat}  200000.00 EUR\n')
+    _, errors, _ = loader.load_file(str(root / "main.beancount"))
+    assert not errors
+    d = methods["dashboard"]()
+    assert next(a for a in d["accounts"] if a["account"] == "Assets:Co:Auto")["history"][-1] == 0  # shows with no value
+    mine = next(a for a in d["accounts"] if a["account"] == flat)
+    assert mine["valued"] and mine["kind"] == "property" and mine["history"][-1] == 200000.0
+    assert not any(a.startswith("Income") and "Revaluation" in a for a in d["flows"])
+    listed = methods["transactions"](start="2020-03", end="2025-07", account=flat)
+    assert listed["valued"] and [(r["amount"], "revalued" in r) for r in listed["rows"]] == [
+        (150000.0, False), (60000.5, True), (-10000.5, True)]
+    assert not methods["transactions"](start="2025-07", end="2025-07", account="Assets:Me:Bank:VUB:Current")["valued"]
+
+    pad = next(r for r in listed["rows"] if r.get("revalued"))
+    assert methods["entry"](hash=pad["hash"])["revalued"] == {"account": flat, "date": "2024-12-31", "value": 210000.5}
+    assert methods["entry"](hash=listed["rows"][0]["hash"])["revalued"] is None
+    # changed: the old pad and balance go, the new ones come at the end; then removed
+    assert methods["asset_value"](account=flat, date="2024-12-30", value="220000", replace="2024-12-31") == ok
+    text = (root / "property.beancount").read_text()
+    assert "2024-12-31 pad" not in text and "2025-01-01 balance" not in text
+    assert text.endswith(f"\n2024-12-30 pad {flat} Equity:Revaluation\n2024-12-31 balance {flat}  220000.00 EUR\n")
+    assert methods["asset_value_remove"](account=flat, date="2024-12-30") == ok
+    assert "2024-12-30 pad" not in (root / "property.beancount").read_text()
+    assert methods["asset_value_remove"](account=flat, date="2024-12-30")["error"]  # gone already
+    _, errors, _ = loader.load_file(str(root / "main.beancount"))
+    assert not errors
+
+    before = (root / "property.beancount").read_text()
+    for bad in (dict(kind="car"), dict(owner="Ja"), dict(name=" "), dict(name="Byt \"A\""), dict(name="Byt Ružinov"),
+                dict(date="2020-02-30"), dict(value="-1"), dict(value="x")):
+        args = dict(kind="property", owner="Me", name="Chata", date="2020-03-01") | bad
+        assert methods["asset_save"](**args)["error"], bad
+    for bad in (dict(account="Assets:Me:Bank:VUB:Current"), dict(account="Assets:Transit"), dict(date="2019-01-01"),
+                dict(date="2025-06-30"), dict(value="-5")):
+        args = dict(account=flat, date="2026-01-31", value="1") | bad
+        assert methods["asset_value"](**args)["error"], bad
+    assert (root / "property.beancount").read_text() == before
+
+
 def test_budgets_in_the_overview(tmp_path, monkeypatch):
     """The budgets go with the overview: the forms only when main.beancount loads budgets.beancount, and a budgets
     failure leaves the rest of the overview."""
