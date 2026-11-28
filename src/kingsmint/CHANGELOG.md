@@ -15,6 +15,9 @@ here is the installed version.
   uncategorized, not as flagged. The categorize skill flags a transaction whose category the owner was not sure of.
 - The Kingsmint app makes the sample again when its first start failed, for example in `uv sync`. Before, it opened the
   broken sample again with the same error.
+- The Kingsmint app shows what the investments earned: under Investments in the net worth, **Invested** is the money
+  put into the investment accounts less the money taken out, at the rate of its day, and **Investment gain** is their
+  value over it, with the date of the last price it uses. The net worth tile shows the gain too.
 
 ## 0.2.6
 

@@ -13,7 +13,7 @@ from statistics import median
 
 import beanquery
 from beancount.core import account as acc
-from beancount.core.data import Custom, Open, Query, Transaction
+from beancount.core.data import Custom, Open, Price, Query, Transaction
 from fava.beans.funcs import hash_entry
 
 CASH = "Expenses:Cash"  # cash spent when withdrawn; cash.beancount moves it to the categories
@@ -30,6 +30,11 @@ def label(k: int) -> str:
 
 def month_end(k: int) -> dt.date:
     return dt.date((k + 1) // 12, (k + 1) % 12 + 1, 1) - dt.timedelta(days=1)
+
+
+def invested(account: str) -> bool:
+    """An investment account: an asset account that kind() counts as investments."""
+    return account.startswith("Assets:") and kind(account) == "investments"
 
 
 def kind(account: str) -> str:
@@ -73,7 +78,9 @@ def overview(entries, errors, options, rate, period: str | None = None, unit: st
     each end; `cash`: in the chosen period, the cash withdrawn and the cash payments entered (cash.beancount): the
     difference is the cash nobody categorized; `months`: how many months of each year count. A year that is not over
     counts its months up to the last full one, and so do the years before it, as Fava's Trends report compares them; a year before it whose statements
-    start after January is left out."""
+    start after January is left out. `investments`, when there are investment accounts: `invested` at each end, the
+    money moved in less taken out, at the rate of its day; `priced`: the oldest last price of what they hold;
+    `unpriced`: what they hold with no price by the end, which counts 0 in their value."""
     led = Ledger(entries, options, rate)
     r = runway(entries, errors, options, led.currency)
     result = {"currency": led.currency, "goal": GOAL, "runway": r and asdict(r),
@@ -106,10 +113,17 @@ def overview(entries, errors, options, rate, period: str | None = None, unit: st
     flows = defaultdict(lambda: defaultdict(Decimal))  # an Income or Expenses account or its parent -> period -> amount
     units = defaultdict(lambda: defaultdict(lambda: defaultdict(Decimal)))  # account -> month (lo: before) -> currency -> units
     cash = [Decimal(0), Decimal(0)]  # in the chosen period: withdrawn (to Expenses:Cash), entered (out of it)
+    deposits = defaultdict(Decimal)  # month (lo: before) -> money moved into the investment accounts, less taken out
     for e in led.txns:
         k = key(e.date)
         if k > hi:
             continue
+        if any(invested(p.account) for p in e.postings):
+            # a deposit or withdrawal: its other asset, liability or equity postings (a bank, Transit, the opening
+            # balance); an income or expense (a dividend, a fee, a gain) is part of the gain
+            for p in e.postings:
+                if p.account.split(":")[0] in ("Assets", "Liabilities", "Equity") and not invested(p.account):
+                    deposits[max(k, lo)] -= led.value(p.units.number, p.units.currency, e.date) or Decimal(0)
         for p in e.postings:
             root = p.account.split(":")[0]
             if root in ("Assets", "Liabilities"):
@@ -135,6 +149,23 @@ def overview(entries, errors, options, rate, period: str | None = None, unit: st
         return out
 
     history = [balances(k) for k in ends]
+    totals = defaultdict(Decimal)  # the units in the investment accounts at the end, by currency
+    for a, by_month in units.items():
+        if invested(a):
+            for curs in by_month.values():
+                for c, n in curs.items():
+                    totals[c] += n
+    held = {c for c, n in totals.items() if n and c != led.currency}
+    priced = {}  # a held security or currency -> its last price in the operating currency, by the end
+    for e in entries:
+        if isinstance(e, Price) and e.currency in held and e.amount.currency == led.currency and e.date <= month_end(hi):
+            priced[e.currency] = max(priced.get(e.currency, e.date), e.date)
+    if any(invested(a) for a in units):
+        result["investments"] = {
+            "invested": [money(sum((n for m, n in deposits.items() if m <= k), Decimal(0))) for k in ends],
+            "priced": min(priced.values()).isoformat() if priced else None,  # the oldest
+            "unpriced": sorted(c for c in held if led.rate(c, month_end(hi)) is None),
+        }
     return result | {
         "window": names,
         "cash": {"withdrawn": money(cash[0]), "entered": money(cash[1])},
