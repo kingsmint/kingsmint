@@ -11,6 +11,7 @@
   reset ID                     the postings and flag of one transaction as kingsmint wrote them, dropping hand edits (an owner's ! stays)
   check                        validate the ledger, and that transfers between own accounts have both sides
   coverage                     the periods each account's imported statements cover, and the gaps
+  psd2-check                   PSD2 days that a statement also covers: do their transactions get the statement's ids
   fava [FAVA OPTIONS]          open Fava on http://localhost:5050
   rates                        prices of the currencies (ECB) and tickers (Yahoo Finance) the ledger holds
   doctor                       check the tools and the ledger files
@@ -374,6 +375,8 @@ def main():
         check()
     elif cmd == "coverage":
         show_coverage()
+    elif cmd == "psd2-check" and not args:
+        importer.check_psd2()
     elif cmd == "fava":  # port 5050: 5000 is taken by AirPlay on macOS
         run(["fava", "--port", "5050", *args, "main.beancount"])
     elif cmd == "rates":

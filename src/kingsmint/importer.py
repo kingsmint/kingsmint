@@ -11,6 +11,9 @@ account is the one whose `ibkr` metadata is the IBKR account number, securities 
 Account history CSVs (VUB "export pohybov na účte", Tatra download; the file name must start with the
 account IBAN) are split by year into ledger/<account>/csv-<year>.beancount, including years without
 movements; years that already have PDF statements are skipped.
+PSD2 day files (JSON, docs/psd2.schema.json) go to documents/<account>/<day>_<day>.<IBAN>.json, a newer file of
+the same day replaces the older one; ledger/<account>/psd2-<YYYY-MM>.beancount is written again from all of them,
+without the days that a PDF or CSV statement in documents/<account>/ covers (the statement has priority).
 Files already in documents/ get the same name (used by `kingsmint import --force documents`).
 A payment in expected.beancount (`custom "expected"`) gives its category, note and tags to the transaction it is
 matched to: `matched:` under the entry, which the import writes when the match is unambiguous.
@@ -20,6 +23,7 @@ import csv
 import datetime as dt
 import filecmp
 import hashlib
+import json
 import re
 import shutil
 import sys
@@ -35,12 +39,17 @@ from kingsmint import merge
 from kingsmint.banks import CSV_PARSERS, PARSERS
 from kingsmint.banks.common import Statement, Txn
 from kingsmint.banks.intl.ibkr import parse_csv as parse_ibkr, sections as ibkr_sections
+from kingsmint.banks.intl.psd2 import FORMAT as PSD2, parse_json as parse_psd2
 from kingsmint.pdf import pdf_text
 
 ROOT = Path.cwd()
 KEPT, OTHER = {}, {}  # merge.collect() of the ledger before this import
 USED, WRITTEN = set(), set()  # ids merged, files written or deleted
+TOUCHED = set()  # accounts that got a document in this import: their PSD2 files are written again
 NAMES = []  # the payee rules of this import: (since, regex, name, "file:line"), the first match wins
+PSD2_FEES = []  # the psd2-fee rules: (since, IBAN regex, fee regex, into regex)
+PSD2_DAYS = {}  # IBAN -> (first, last) day of its PSD2 files: a transfer to it in between has its other side
+# imported (the server writes a day file only for a day with bookings, so a day without one has none of its own)
 LEDGER = ROOT / "main.beancount"
 EXPECTED = []  # the expected payments (`custom "expected"`), by date; `matched` is set when this import matches one
 MATCHES = {}  # (file, line) of an expected entry -> the id this import matched it to; written to the file at the end
@@ -152,6 +161,13 @@ def load():
     for line in wrong:
         print("ledger error:", line, file=sys.stderr)
     EXPECTED.extend(found)
+    PSD2_DAYS.clear()
+    for e in opens:
+        docs = ROOT / "documents" / e.account.replace(":", "/")
+        for f in docs.glob("*.json") if docs.is_dir() else ():
+            psd2_day(e.meta["iban"], dt.date.fromisoformat(f.name[:10]))
+    PSD2_FEES[:] = [(e.date, *(re.compile(v.value, re.I) for v in e.values[:3]))
+                    for e in entries if isinstance(e, data.Custom) and e.type == "psd2-fee"]
     return accounts, own, rules, ibkr
 
 
@@ -251,6 +267,20 @@ def record_matches():
             print(f"WARN expected {e} ({e.where()}): not matched; see `uv run kingsmint expected`")
 
 
+def psd2_fees(st):
+    """The ledger's psd2-fee rules on a PSD2 day: a fee the bank's PSD2 data gives as a transaction of its own joins
+    the transaction it belongs to, as the bank's statement shows it, so that both get the statement's id."""
+    for since, iban_rx, fee_rx, into_rx in PSD2_FEES:
+        if not iban_rx.search(st.iban):
+            continue
+        for fee in [t for t in st.txns if t.date >= since and t.amount < 0 and fee_rx.search(text_of(t))]:
+            into = next((t for t in st.txns if t is not fee and t.date == fee.date and not t.fee and into_rx.search(text_of(t))), None)
+            if into:
+                into.fee += fee.amount
+                st.txns.remove(fee)
+    return st
+
+
 def categorize(t, own, rules, currency="EUR"):
     return match(t, own, rules, currency)[:2]
 
@@ -258,7 +288,10 @@ def categorize(t, own, rules, currency="EUR"):
 def match(t, own, rules, currency="EUR"):
     """(account, splits, why): why is the rule's "file:line", "own account", or "no rule"."""
     until, other_currency = own.get(t.iban, (dt.date.min, None))
-    if t.date <= until:  # between own accounts: a transfer, or an exchange when the currencies differ
+    # between own accounts while the other side is imported too (its statements, or a PSD2 day of it): a transfer,
+    # or an exchange when the currencies differ
+    first, last = PSD2_DAYS.get(t.iban, (dt.date.max, dt.date.min))
+    if t.date <= until or first <= t.date <= last:
         return ("Equity:Conversions" if other_currency not in (None, currency) else "Assets:Transit"), [], "own account"
     text = text_of(t)
     for since, rx, account, splits, *where in rules:
@@ -480,8 +513,11 @@ def archive(src, account, key, start, end):
     unique whatever the bank called the file; Beancount finds a document by the date at the start of its name.
     None, after a FAIL line, when another file already has that name."""
     doc = ROOT / "documents" / account.replace(":", "/") / f"{start}_{end}.{key}{src.suffix.lower()}"
+    TOUCHED.add(account)
     if src.resolve() == doc.resolve():
         return doc
+    if doc.exists() and doc.suffix == ".json":  # a PSD2 day fetched again: the newer file has its later bookings
+        doc.unlink()
     if doc.exists():
         if not filecmp.cmp(src, doc, shallow=False):
             return print(f"FAIL {src.name}: {doc.relative_to(ROOT).as_posix()} is another statement for the same account and "
@@ -497,6 +533,99 @@ def with_document(text, account, name):
     """Add `document: name` to each transaction that posts to `account`, where Fava finds the statement."""
     return "\n\n".join(re.sub(r"^\d{4}-\d\d-\d\d \* .*$", lambda m: f"{m[0]}\n  document: {q(name)}", b, count=1, flags=re.M)
                        if f"\n  {account}  " in b else b for b in text.split("\n\n"))
+
+
+def psd2_day(iban, day):
+    first, last = PSD2_DAYS.get(iban, (day, day))
+    PSD2_DAYS[iban] = (min(first, day), max(last, day))
+
+
+def import_psd2(path, accounts, own):
+    obj = json.loads(path.read_text(encoding="utf-8"))
+    if not isinstance(obj, dict) or obj.get("format") != PSD2:
+        return print(f"skip {path.name}: unknown file")
+    st = parse_psd2(obj)
+    account = accounts.get(st.iban)
+    if not account:
+        return print(f"FAIL {path.name}: no account with iban {st.iban!r} in accounts.beancount")
+    # a multi-currency IBAN gives one day file per currency: only the account's own currency belongs to it
+    if own[st.iban][1] and st.currency != own[st.iban][1]:
+        return print(f"FAIL {path.name}: {st.currency} day of {account}, which is in {own[st.iban][1]}")
+    if archive(path, account, st.iban, st.start, st.end):
+        psd2_day(st.iban, st.start)
+        print(f"ok   {path.name} ({len(st.txns)} txns)")
+
+
+def write_psd2(account, own, rules):
+    """ledger/<account>/psd2-<YYYY-MM>.beancount from the account's PSD2 day files, without the days of its
+    statements: a statement imported later takes over the transactions, with the same ids and the edits kept."""
+    docs = ROOT / "documents" / account.replace(":", "/")
+    folder = ROOT / "ledger" / account.replace(":", "-")
+    spans = []
+    for f in docs.glob("*"):
+        if f.suffix.lower() in (".pdf", ".csv") and (m := re.match(r"(\d{4}-\d\d-\d\d)_(\d{4}-\d\d-\d\d)\.", f.name)):
+            a, b = dt.date.fromisoformat(m[1]), dt.date.fromisoformat(m[2])
+            if f.suffix.lower() == ".pdf":
+                spans.append((a, b))
+            else:  # an account history covers only the years it wrote: the others come from PDFs, or from PSD2
+                spans += [(max(a, dt.date(y, 1, 1)), min(b, dt.date(y, 12, 31))) for y in range(a.year, b.year + 1)
+                          if (folder / f"csv-{y}.beancount").exists()]
+    months = {}
+    for f in sorted(docs.glob("*.json")):
+        st = psd2_fees(parse_psd2(json.loads(f.read_text(encoding="utf-8"))))
+        if not any(a <= st.start <= b for a, b in spans):
+            months.setdefault(f"{st.start:%Y-%m}", []).append(render(st, account, own, rules, f.name))
+    for out in folder.glob("psd2-*.beancount"):
+        if out.stem.removeprefix("psd2-") not in months:  # statements now cover the whole month
+            WRITTEN.add(out)
+            out.unlink()
+            (ROOT / merge.BASE / out.relative_to(ROOT)).unlink(missing_ok=True)
+    for month, days in sorted(months.items()):
+        folder.mkdir(parents=True, exist_ok=True)
+        out = folder / f"psd2-{month}.beancount"
+        write(out, "\n".join(days))
+        print(f"ok   {out.relative_to(ROOT).as_posix()} ({len(days)} days from PSD2)")
+
+
+def check_psd2():
+    """For each account with statements and PSD2 days of the same dates: how many PSD2 transactions get a statement's
+    id, and why the others do not, so that a psd2-fee rule (or a parser) can make them equal. The statement is master."""
+    load()
+    for docs in sorted(p for p in (ROOT / "documents").rglob("*") if p.is_dir() and any(p.glob("*.json"))):
+        account = docs.relative_to(ROOT / "documents").as_posix().replace("/", ":")
+        spans = [(dt.date.fromisoformat(m[1]), dt.date.fromisoformat(m[2])) for f in docs.glob("*")
+                 if f.suffix.lower() in (".pdf", ".csv") and (m := re.match(r"(\d{4}-\d\d-\d\d)_(\d{4}-\d\d-\d\d)\.", f.name))]
+        text = "\n".join(f.read_text(encoding="utf-8") for f in (ROOT / "ledger" / account.replace(":", "-")).glob("*.beancount")
+                         if not f.name.startswith("psd2-"))
+        ids = {}  # the statements' ids by day
+        for day, i in re.findall(r'^(\d{4}-\d\d-\d\d) [*!].*\n(?:  .*\n)*?  id: "(km-[0-9a-f]+)"', text, re.M):
+            ids.setdefault(dt.date.fromisoformat(day), set()).add(i)
+        balances = {dt.date.fromisoformat(d): Decimal(a) for d, a in re.findall(rf"^(\d{{4}}-\d\d-\d\d) balance {re.escape(account)}\s+(-?[\d.]+)", text, re.M)}
+        same = total = 0
+        for f in sorted(docs.glob("*.json")):
+            st = psd2_fees(parse_psd2(json.loads(f.read_text(encoding="utf-8"))))
+            if not any(a <= st.start <= b for a, b in spans):
+                continue
+            # the statement's balance at the start of the next day is the PSD2 day's end balance
+            if (b := balances.get(st.end + dt.timedelta(1))) is not None and b != st.closing:
+                print(f"WARN {account} {st.end}: the PSD2 day ends at {st.closing}, the statement at {b} ({st.closing - b:+}): "
+                      "the provider's balance is off, so every PSD2 balance assertion of the account is")
+            mine, seen, left = ids.get(st.start, set()), {}, []
+            for t in st.txns:
+                n = seen[k] = seen.get(k := (t.date, t.amount + t.fee), -1) + 1
+                total += 1
+                if txn_id(st.iban, t, n) in mine:
+                    same += 1
+                else:
+                    left.append(t)
+            for t in left:
+                near = [d for d in range(-3, 4) if d and txn_id(st.iban, Txn(t.date + dt.timedelta(d), t.amount, fee=t.fee), 0) in ids.get(t.date + dt.timedelta(d), set())]
+                pair = next((u for u in left if u is not t and txn_id(st.iban, Txn(t.date, t.amount + t.fee + u.amount + u.fee), 0) in mine), None)
+                why = (f"the statement has it {near[0]:+d} days off" if near else
+                       f"the statement joins it with {pair.amount + pair.fee} \"{pair.narration or pair.payee}\" (a fee?)" if pair else "no transaction of this amount in the statement")
+                print(f"WARN {account} {t.date} {t.amount + t.fee} \"{t.narration or t.payee}\": {why}")
+        if total:
+            print(f"{'ok  ' if same == total else 'WARN'} {account}: {same} of {total} PSD2 transactions on statement days have the statement's id")
 
 
 def import_ibkr(path, ibkr):
@@ -596,10 +725,11 @@ def main(args, clear=False):
     force = "--force" in args
     paths = [Path(a) for a in args if a != "--force"] or [ROOT / "inbox"]
     # PDFs first: an account history CSV skips the years that PDF statements already cover
-    found = [f for p in paths for f in ([p] if p.is_file() else p.rglob("*")) if f.suffix.lower() in (".pdf", ".csv")]
+    order = {".pdf": 0, ".csv": 1, ".json": 2}  # PSD2 day files last: statements take priority
+    found = [f for p in paths for f in ([p] if p.is_file() else p.rglob("*")) if f.suffix.lower() in order]
     for f in filter(document, found):  # said: a statement named so by hand would be missing from the ledger
         print(f"skip {f.name}: a document (<date>.<name> in documents/), not a statement")
-    files = sorted((f for f in found if not document(f)), key=lambda f: (f.suffix.lower() == ".csv", f.name))
+    files = sorted((f for f in found if not document(f)), key=lambda f: (order[f.suffix.lower()], f.name))
     if not files:
         return print(f"nothing to import in {', '.join(map(str, paths))}")
     accounts, own, rules, ibkr = load()  # before `clear`: without the generated files, the ledger shows false errors
@@ -610,18 +740,33 @@ def main(args, clear=False):
         return print(f"FAIL {e}")  # before anything is deleted
     USED.clear()
     WRITTEN.clear()
+    TOUCHED.clear()
     if clear:
         clear_generated()
+    for f in files:  # the PSD2 days of this run, before the statements: a transfer to such an account is matched
+        if f.suffix.lower() == ".json":
+            try:
+                day = json.loads(f.read_text(encoding="utf-8"))
+                psd2_day(day["iban"], dt.date.fromisoformat(day["date"]))
+            except Exception:
+                pass  # import_psd2 reports it
     for f in files:
         try:  # one file that cannot be read must not stop a reimport, which has already deleted ledger/
             if f.suffix.lower() == ".pdf":
                 import_pdf(f, accounts, own, rules, force)
+            elif f.suffix.lower() == ".json":
+                import_psd2(f, accounts, own)
             elif f.read_bytes()[:20].lstrip(b"\xef\xbb\xbf").startswith(b"Statement,"):
                 import_ibkr(f, ibkr)
             else:
                 import_account_csv(f, read_csv(f), accounts, own, rules, force)
         except Exception as e:
             print(f"FAIL {f.name}: {type(e).__name__}: {e}")
+    for account in sorted(TOUCHED):
+        try:
+            write_psd2(account, own, rules)
+        except Exception as e:
+            print(f"FAIL PSD2 files of {account}: {type(e).__name__}: {e}")
     record_matches()
     merge.report_orphans(ROOT, KEPT, OTHER, USED, WRITTEN)
 
