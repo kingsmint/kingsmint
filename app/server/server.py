@@ -258,17 +258,19 @@ def make_app(ledger: Path, ui: Path):
         return [line for line in out.splitlines() if line.startswith(("WARN", "FAIL")) and ": conflict " not in line]
 
     def entry_save(hash: str | None = None, id: str | None = None, postings: list[dict] | None = None, payee: str | None = None,
-                   note: str | None = None) -> dict:
+                   note: str | None = None, flagged: bool | None = None) -> dict:
         """Writes one transaction's categories ([{account, amount}], the last without an amount; none keeps them),
-        payee and note in its file, where a reimport keeps them; `hash` and `entry`: the transaction now."""
+        payee, note and the owner's mark (`flagged`) in its file, where a reimport keeps them; `hash` and `entry`: the transaction now."""
         try:
             l, e = changed_entry(hash, id)
-            name, parts = edit.save_entry(root, e, l.all_entries, postings, payee, note)
+            name, parts = edit.save_entry(root, e, l.all_entries, postings, payee, note, flagged)
         except ValueError as err:  # edit.EditError too
             return {"error": str(err)}
         error = ""
-        try:  # changes to one transaction in a row are one version
-            if versions.enabled(root):
+        # changes to one transaction in a row are one version. A flag is none: a mark to come back to, which the
+        # next version takes along; the history shows it as a change since the last version, which undo takes back
+        try:
+            if versions.enabled(root) and parts != ["flag"]:
                 path = Path(e.meta["filename"]).resolve().relative_to(root.resolve()).as_posix()
                 versions.save_change(root, f"Transaction: {name}", parts, [path])
         except versions.VersionError as err:

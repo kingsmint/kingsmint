@@ -75,6 +75,23 @@ def test_narration_shown_as_payee_stays_narration(root):
     assert (e.payee, e.narration, e.flag) == (None, "Platba kartou", "!")
 
 
+def test_flag_stays_after_a_category_and_reimport(root):
+    entries = load(root)
+    e = by_payee(entries, "Bistro Centrum")[0]
+    tid = e.meta["id"]
+    again = lambda: next(x for x in load(root) if x.meta.get("id") == tid)
+    edit.save_entry(root, e, entries, None, flagged=True)
+    assert again().flag == "!"
+    edit.save_entry(root, again(), load(root), [{"account": "Expenses:Gifts"}])  # the owner's mark is not the category
+    assert again().flag == "!"
+    cli.reimport()
+    assert again().flag == "!"
+    edit.save_entry(root, again(), load(root), None, flagged=False)
+    assert again().flag == "*"
+    edit.save_entry(root, again(), load(root), [{"account": "Expenses:Uncategorized"}])  # as the import flags it
+    assert again().flag == "!"
+
+
 def test_rule_moves_the_counterparty_and_keeps_a_hand_edit(root):
     entries = load(root)
     netflix = by_payee(entries, "Netflix")

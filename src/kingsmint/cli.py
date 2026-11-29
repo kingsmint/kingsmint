@@ -6,7 +6,7 @@
   import [--force] [PATH ...]  import new statements from inbox/ (or PATHs)
   rules                        what reimport would change with the current rules, by rule, without writing
   reimport                     rebuild ledger/ from documents/, re-applying the rules; keeps edits to transactions
-  reset ID                     the postings and flag of one transaction as kingsmint wrote them, dropping hand edits
+  reset ID                     the postings and flag of one transaction as kingsmint wrote them, dropping hand edits (an owner's ! stays)
   check                        validate the ledger, and that transfers between own accounts have both sides
   coverage                     the periods each account's imported statements cover, and the gaps
   fava [FAVA OPTIONS]          open Fava on http://localhost:5050

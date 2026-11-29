@@ -93,6 +93,12 @@ def parts(body):
     return head, meta, tuple(postings), comments
 
 
+def owners_flag(head, postings) -> bool:
+    """`!` on a transaction with a category: the owner's mark to come back to it, which neither the rules nor a
+    reimport decide. The import flags only Uncategorized, so a `!` equal to base's may still be the owner's."""
+    return head.get("flag") == "!" and not any(a.endswith("Uncategorized") for a, _ in postings[1:])
+
+
 def pick(base, mine, theirs, what, conflicts):
     if mine == base:
         return theirs
@@ -116,6 +122,8 @@ def merge_txn(base, mine, theirs):
     head = {f: pick(bh.get(f), mh.get(f), th.get(f), f, conflicts) for f in HEADER}
     meta = [(key, pick(bm.get(key), mm.get(key), tm.get(key), key, conflicts)) for key in [*tm, *(k for k in mm if k not in tm)]]
     postings = tp[:1] + pick(bp[1:], mp[1:], tp[1:], "postings", conflicts)
+    if owners_flag(mh, mp):
+        head["flag"] = "!"
     return assemble(mine, th["date"], head, meta, postings), conflicts
 
 
@@ -125,9 +133,10 @@ def bank_text(head, meta):
 
 
 def reset(mine, base):
-    """One transaction with the postings and flag of base, what the rules decide; the rest as the user wrote it."""
-    (bh, _, bp, _), (mh, mm, _, _) = parts(base), parts(mine)
-    return assemble(mine, mh["date"], dict(mh, flag=bh["flag"]), list(mm.items()), bp)
+    """One transaction with the postings and flag of base, what the rules decide; the rest as the user wrote it, also
+    the owner's flag."""
+    (bh, _, bp, _), (mh, mm, mp, _) = parts(base), parts(mine)
+    return assemble(mine, mh["date"], dict(mh, flag="!" if owners_flag(mh, mp) else bh["flag"]), list(mm.items()), bp)
 
 
 def assemble(mine, date, head, meta, postings):

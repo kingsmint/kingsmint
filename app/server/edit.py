@@ -112,9 +112,11 @@ def bank_text(root: Path, e) -> str:
 
 
 def save_entry(root: Path, e, entries, postings: list[dict] | None, payee: str | None = None,
-               note: str | None = None) -> str:
+               note: str | None = None, flagged: bool | None = None) -> str:
     """Writes the transaction `e` with the categories `postings` ([{account, amount}]: the amount money in positive,
     none on the last, which gets the rest; None keeps them), and the payee and note when given ("" removes the note).
+    `flagged`: the owner's mark (flag `!`) set or removed; None keeps it. A new category keeps a mark too: only
+    Uncategorized gets `!`, as the import flags it, and loses it when it gets a category.
     Returns what changed, for the version: the transaction as it was named before, and the parts changed."""
     path = Path(e.meta["filename"]).resolve()
     if not path.is_relative_to(root.resolve()) or path.is_relative_to((root / ".kingsmint").resolve()):
@@ -130,8 +132,10 @@ def save_entry(root: Path, e, entries, postings: list[dict] | None, payee: str |
     except ValueError as err:
         raise EditError(str(err)) from None
     head, meta, old, _ = merge.parts(body)
-    if lines is not None:
-        head = dict(head, flag="!" if any(a.endswith("Uncategorized") for a, _ in lines) else "*")  # as the import flags
+    if flagged is not None:
+        head = dict(head, flag="!" if flagged else "*")
+    elif lines is not None and (unc := any(a.endswith("Uncategorized") for a, _ in lines)) != uncategorized(e):
+        head = dict(head, flag="!" if unc else "*")
     # the app shows the narration when there is no payee: that text unchanged keeps it so; "" removes the payee
     if payee is not None and (payee := plain(payee, "Payee")) not in ({e.payee or ""} | ({e.narration} if not e.payee else set())):
         head = dict(head, payee=f'"{payee}"') if payee else {k: v for k, v in head.items() if k != "payee"}
@@ -150,8 +154,12 @@ def save_entry(root: Path, e, entries, postings: list[dict] | None, payee: str |
         raise EditError(f"The change would break {name}; nothing was written")
     write(path, out)
     parts = [*(["category"] if lines is not None else []), *(["payee"] if payee is not None else []),
-             *(["note"] if note is not None else [])]
+             *(["note"] if note is not None else []), *(["flag"] if flagged is not None else [])]
     return f"{e.date} {e.payee or e.narration}", parts
+
+
+def uncategorized(e) -> bool:
+    return any(p.account.endswith("Uncategorized") for p in e.postings)
 
 
 def categories(e, entries, postings: list[dict], fee: bool) -> list[tuple[str, str]]:
