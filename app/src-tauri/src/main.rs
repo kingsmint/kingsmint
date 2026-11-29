@@ -520,17 +520,33 @@ fn new_ledger(dir: String, title: String, language: String, app: State<App>, han
 }
 
 /// The sample ledger, in the app's data folder: made once per language, then opened again as it is. One whose
-/// statements were never imported (its first start failed, for example in `uv sync`) is made again.
+/// statements were never imported (its first start failed, for example in `uv sync`) is deleted and made again, so its
+/// pyproject.toml names this app's kingsmint, not a source that may be gone (a removed checkout of a development build).
+/// The title comes from the UI, which has the translations.
 #[tauri::command]
-fn sample_ledger(language: String, app: State<App>, handle: tauri::AppHandle) -> Result<String, String> {
+fn sample_ledger(title: String, language: String, app: State<App>, handle: tauri::AppHandle) -> Result<String, String> {
     let d = handle.path().app_data_dir().map_err(|e| e.to_string())?.join(format!("sample-{language}"));
     if has_statement(&d.join("documents")) {
         return open(&app, &d, Start::Existing);
     }
-    if !d.join("main.beancount").is_file() {
-        std::fs::create_dir_all(&d).map_err(|e| format!("{}: {e}", d.display()))?;
-        make_ledger(&d, if language == "sk" { "Ukážka" } else { "Sample" }, &language, &handle)?;
+    // the sample is the open ledger: while its first start runs (no error yet), it stays, as deleting its folder would
+    // race with uv sync and kingsmint sample; after a failed start, it is closed first, so its watcher holds no handle
+    // on the folder (Windows cannot delete it then)
+    {
+        let mut current = app.ledger.lock().unwrap();
+        if let Some(l) = current.as_ref().filter(|l| canonical(&d).is_ok_and(|c| c == l.dir)) {
+            if l.error.lock().unwrap().is_none() {
+                return Ok(l.dir.display().to_string());
+            }
+            kill_server(l);
+            current.take();
+        }
     }
+    if d.exists() {
+        std::fs::remove_dir_all(&d).map_err(|e| format!("{}: {e}", d.display()))?;
+    }
+    std::fs::create_dir_all(&d).map_err(|e| format!("{}: {e}", d.display()))?;
+    make_ledger(&d, &title, &language, &handle)?;
     open(&app, &d, Start::Sample)
 }
 

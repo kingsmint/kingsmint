@@ -94,7 +94,7 @@ export function closeMenu() {
 
 export const sample = () => {
   closeMenu();
-  invoke("sample_ledger", { language: app.lang }).then(opened, fail);
+  invoke("sample_ledger", { title: t("sampleTitle"), language: app.lang }).then(opened, fail);
 };
 
 // The ledger's state: a dot on its badge in the rail; problems also above the panels, with the button that fixes them.

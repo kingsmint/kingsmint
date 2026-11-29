@@ -3,6 +3,7 @@
     "en": {
       "trySample": "Try the sample",
       "sampleHead": "Try it on a sample",
+      "sampleTitle": "Sample",
       "sampleText": "A ledger with three years of made-up statements, to see the reports, the trends and the agent before you add your own.",
       "closeHead": "Month close",
       "closeMonth": "Close {month}",
@@ -464,6 +465,7 @@
     "sk": {
       "trySample": "Vyskúšať ukážku",
       "sampleHead": "Vyskúšať na ukážke",
+      "sampleTitle": "Ukážka",
       "sampleText": "Pokladnica s tromi rokmi vymyslených výpisov: uvidíte prehľady, trendy aj agenta skôr, než pridáte svoje výpisy.",
       "closeHead": "Mesačná uzávierka",
       "closeMonth": "Uzavrieť {month}",
