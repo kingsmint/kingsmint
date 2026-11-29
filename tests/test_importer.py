@@ -96,6 +96,7 @@ def test_payee_rules_in_preview(tmp_path, monkeypatch, capsys):
     with (tmp_path / "accounts.beancount").open("a", encoding="utf-8") as f:
         f.write('2000-01-01 open Assets:Me:Bank:Current EUR\n  iban: "SK00"\n2000-01-01 open Expenses:Uncategorized\n'
                 "2000-01-01 open Expenses:Food\n2000-01-01 open Expenses:Shop\n")
+    top = len((tmp_path / "rules.beancount").read_text(encoding="utf-8").splitlines())  # the rules below start after it
     with (tmp_path / "rules.beancount").open("a", encoding="utf-8") as f:
         f.write('2020-01-01 custom "payee" "^LIDL" "Lidl"\n2000-01-01 custom "payee" "^LIDL 232" "Other"\n'
                 '2000-01-01 custom "payee" "^SHOP" "Shop"\n'
@@ -119,7 +120,7 @@ def test_payee_rules_in_preview(tmp_path, monkeypatch, capsys):
     assert [name for _, _, name, _ in importer.NAMES] == ["Lidl", "Other", "Shop"]  # file order, not date order
     importer.preview()
     out = capsys.readouterr().out
-    assert "rules.beancount:28  Expenses:Uncategorized -> Expenses:Food  1" in out
-    assert "rules.beancount:25  payee 'LIDL 232 CITY' -> 'Lidl'  1" in out
+    assert f"rules.beancount:{top + 4}  Expenses:Uncategorized -> Expenses:Food  1" in out
+    assert f"rules.beancount:{top + 1}  payee 'LIDL 232 CITY' -> 'Lidl'  1" in out
     assert "no rule" not in out and "My shop" not in out  # km-1 and km-3 match the bank's text; km-3's name stays
     assert "1 transactions would change" in out

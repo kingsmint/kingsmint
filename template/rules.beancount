@@ -22,3 +22,10 @@
 
 ; DATE custom "recurring" "Payee" "include" "monthly" (or "quarterly", "yearly"; or "ignore"): the owner confirmed
 ; the payee's payments as recurring in the app (or not).
+
+; PSD2 fee rules: a fee that a bank's PSD2 data gives as a transaction of its own joins the transaction it belongs
+; to, as the bank's statement shows it, so both get the same id (the statement is master).
+;   DATE custom "psd2-fee" "IBAN REGEX" "FEE REGEX" "INTO REGEX"
+; The regexes match the account's IBAN and the text of a category rule. `uv run kingsmint psd2-check` shows what differs.
+
+; 2000-01-01 custom "psd2-fee" "^SK\\d\\d0200" "\\bPoplatok V[yý]ber z bankomat" "V[yý]ber hotovosti"

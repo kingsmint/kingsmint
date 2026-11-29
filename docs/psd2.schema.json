@@ -1,0 +1,138 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://kingsmint.app/psd2.schema.json",
+  "title": "kingsmint PSD2 day file",
+  "description": "The booked transactions of one bank account on one day, from any PSD2 aggregator. One file per account and booked day; write a day once it is over (a newer file of the same day replaces the older one). The importer puts it in documents/<account>/<date>_<date>.<iban>.json and ignores it for days that a PDF or CSV statement of the account covers. Transaction ids are the same as from a statement: IBAN, date, amount and the index among the day's transactions with the same amount, so keep the bank's order.",
+  "type": "object",
+  "required": [
+    "format",
+    "version",
+    "iban",
+    "currency",
+    "date",
+    "balance",
+    "transactions"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "format": {
+      "const": "kingsmint-psd2"
+    },
+    "version": {
+      "const": 1
+    },
+    "iban": {
+      "type": "string",
+      "pattern": "^[A-Z]{2}[0-9]{2}[A-Z0-9]{11,30}$",
+      "description": "The account's IBAN, without spaces."
+    },
+    "currency": {
+      "type": "string",
+      "pattern": "^[A-Z]{3}$"
+    },
+    "date": {
+      "type": "string",
+      "format": "date",
+      "description": "The booking date of every transaction in the file."
+    },
+    "balance": {
+      "$ref": "#/$defs/amount",
+      "description": "The booked balance at the end of the day."
+    },
+    "aggregator": {
+      "type": "string",
+      "description": "Where the data came from, e.g. \"gocardless\". Informational."
+    },
+    "transactions": {
+      "type": "array",
+      "description": "In the order the bank lists them, oldest first.",
+      "items": {
+        "type": "object",
+        "required": [
+          "amount"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "amount": {
+            "$ref": "#/$defs/amount",
+            "description": "Change of the balance, fees included; negative for a payment."
+          },
+          "payee": {
+            "type": "string",
+            "description": "The counterparty's name: the creditor of a payment, the debtor of an income."
+          },
+          "narration": {
+            "type": "string",
+            "description": "The remittance information, or the bank's text for the transaction."
+          },
+          "iban": {
+            "type": "string",
+            "description": "The counterparty's IBAN, when the bank gives it."
+          },
+          "reference": {
+            "type": "string",
+            "description": "The end-to-end id or structured reference, e.g. \"/VS123/SS/KS0308\" or \"RF18 5390 0754 7034\"."
+          },
+          "value_date": {
+            "type": "string",
+            "format": "date"
+          }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "amount": {
+      "type": "string",
+      "pattern": "^-?[0-9]+(\\.[0-9]+)?$",
+      "description": "A decimal number as a string, e.g. \"-12.30\"."
+    }
+  },
+  "examples": [
+    {
+      "format": "kingsmint-psd2",
+      "version": 1,
+      "iban": "SK0000000000000000000001",
+      "currency": "EUR",
+      "date": "2025-07-02",
+      "balance": "960.40",
+      "aggregator": "gocardless",
+      "transactions": [
+        {
+          "amount": "-12.30",
+          "payee": "Example Shop",
+          "narration": "Card payment",
+          "value_date": "2025-07-01"
+        },
+        {
+          "amount": "-12.30",
+          "payee": "Example Shop",
+          "narration": "Card payment"
+        },
+        {
+          "amount": "-15.00",
+          "payee": "Example Utility",
+          "narration": "Invoice 42",
+          "iban": "SK0000000000000000000002",
+          "reference": "/VS2025042/SS/KS0308"
+        }
+      ]
+    },
+    {
+      "format": "kingsmint-psd2",
+      "version": 1,
+      "iban": "SK0000000000000000000001",
+      "currency": "EUR",
+      "date": "2025-07-03",
+      "balance": "2460.40",
+      "transactions": [
+        {
+          "amount": "1500.00",
+          "payee": "Example Employer",
+          "narration": "Salary",
+          "reference": "RF18 5390 0754 7034"
+        }
+      ]
+    }
+  ]
+}

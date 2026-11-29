@@ -158,9 +158,22 @@ here is the installed version.
   matched yet, as waiting or, after 14 days, stale (maybe cancelled), with up to 10 payments booked in their window,
   the nearest amount first (a fuel pre-authorisation of 100 booked as 43.20 is among them); write `matched:` by
   hand to confirm one.
+- `kingsmint import` reads PSD2 day files: the booked transactions of one account on one day, as JSON in the format of
+  `docs/psd2.schema.json`, from any aggregator. They go to the account's `documents/` folder and to
+  `ledger/<account>/psd2-<YYYY-MM>.beancount`, with the same transaction ids as a PDF statement gives. A day that a
+  PDF or CSV statement covers comes from the statement: its PSD2 transactions go away, and edits to them stay.
+- A PSD2 day in another currency than its account (one IBAN with several currencies) is refused with a FAIL line,
+  not posted to the account.
+- `kingsmint psd2-check` compares PSD2 days with the statements of the same days: how many transactions get the
+  statement's id, and why the others do not (a day off, or a fee the bank gives as a transaction of its own).
+- `custom "psd2-fee"` rules in `rules.beancount` join such a fee to its transaction, as the statement shows it, so
+  that both get the statement's id.
 
 ### Ledger
 
+- In `rules.beancount`, add the comment block about `custom "psd2-fee"` from the template, after the one about
+  `custom "recurring"`. Why: it explains the rule that joins a fee in a bank's PSD2 data to its payment; comments
+  only, nothing changes without such a rule.
 - In `accounts.beancount`, add `km-role: "cash"` and `km-role: "opening"` under the `open` of `Expenses:Cash` and
   `Equity:Opening-Balances`, and the role under `Equity:Revaluation`, `Expenses:Loans:Interest`, `Income:Investments:Gains` and `Expenses:Investments:Fees` where they are open. Why:
   the role shows which accounts the Kingsmint app needs, and it stays when the owner renames the account. Where the
@@ -174,6 +187,8 @@ here is the installed version.
   after `include "budgets.beancount"` in `main.beancount`, and add the template's sentence about
   `expected.beancount` to `CLAUDE.md`, after the one about `cash.beancount`. Why: payments recorded before the bank
   books them live there, and the agent needs to know where.
+- Optional: copy the "PSD2 fee rules" comment from the end of kingsmint's `template/rules.beancount` to the end of
+  the ledger's `rules.beancount`, so that the agent finds the rule's form there.
 
 ## 0.2.6
 
