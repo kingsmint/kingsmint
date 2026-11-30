@@ -19,7 +19,7 @@ from beancount.core.data import Balance, Close, Open, Pad
 from beancount.parser import parser
 from fava.beans.funcs import hash_entry
 
-from dashboard import CASH, valued
+from dashboard import CASH, ticker, valued
 from kingsmint import importer, merge
 from kingsmint.banks.common import Txn
 from ledger_settings import write
@@ -426,12 +426,18 @@ def account_part(name: str) -> str:
     return "-".join(w[0].upper() + w[1:] for w in re.findall(r"[^\W_]+", name))
 
 
-def add_asset(root: Path, entries, currency: str, kind: str, owner: str, name: str, date: str, value=None) -> str:
+TICKER = re.compile(r"[A-Z](?:[A-Z0-9'._-]{0,22}[A-Z0-9])?")  # a commodity as Beancount takes it: VWCE, VWCE.DE
+
+
+def add_asset(root: Path, entries, currency: str, kind: str, owner: str, name: str, date: str, value=None,
+              ticker: str | None = None, units=None) -> str:
     """Opens an asset that no statement shows in property.beancount, from `date`: Assets:<owner>:<Property|Investments|
     Loans>:<Name>, or Assets:<owner>:<Name> for `kind` other, with `liquid: "false"` (the runway leaves it out); or,
     for `kind` liabilities, a debt Liabilities:<Name> (liabilities are not split by owner). A `value` is what it was
     worth (or what was owed) on `date`, against Equity:Opening-Balances, as property.beancount's purchase price;
-    without one, the bank payments categorized to the account give its value. Returns the version's message."""
+    without one, the bank payments categorized to the account give its value. An investment with a `ticker` holds only
+    that commodity: `units` of it at the price `value` per unit, at cost (implicit_prices makes that the price of the
+    day); revalue then writes its new price. Returns the version's message."""
     if kind not in ASSET_KINDS:
         raise EditError(f"A kind is one of {', '.join(ASSET_KINDS)}")
     if owner not in ("Me", "Co"):
@@ -444,6 +450,26 @@ def add_asset(root: Path, entries, currency: str, kind: str, owner: str, name: s
     account = f"Liabilities:{part}" if debt else ":".join(x for x in ("Assets", owner, ASSET_KINDS[kind], part) if x)
     if any(isinstance(e, Open) and e.account == account for e in entries):
         raise EditError(f"{account} is open already")
+    if ticker := (ticker or "").strip().upper():
+        if kind != "investments":
+            raise EditError("A ticker is for an investment")
+        if not TICKER.fullmatch(ticker) or ticker == currency:
+            raise EditError(f"Not a ticker: {ticker!r}")
+        try:
+            count = Decimal(str(units).replace(",", "."))
+        except InvalidOperation:
+            raise EditError(f"Not a number of units: {units!r}") from None
+        if not count.is_finite() or count <= 0:
+            raise EditError("The units are more than 0")
+        if value in (None, ""):
+            raise EditError("The price per unit")
+        if not is_open(entries, OPENING, day):
+            raise EditError(f"{OPENING!r} is not open on {day}")
+        block = (f'\n{day} open {account} {ticker}\n  liquid: "false"\n{day} * "{title}" "Value when acquired"\n'
+                 f"  {account}  {count.normalize():f} {ticker} {{{amount_of(value)} {currency}}}\n  {OPENING}\n")
+        path = root / "property.beancount"
+        write(path, appended(path, block))
+        return f"Asset: {account}"
     block = f"\n{day} open {account}\n" + ("" if debt else '  liquid: "false"\n')
     if value not in (None, ""):
         number = -amount_of(value) if debt else amount_of(value)
@@ -507,6 +533,13 @@ def revalue(root: Path, entries, currency: str, account: str, date: str, value, 
     date of its value that this one replaces. Returns the version's message."""
     if account not in valued(entries):
         raise EditError(f"{account!r} is not an asset whose value you enter")
+    if held := ticker(entries, account, currency):  # its units stay: a new price of the ticker
+        day, number = day_of(date), amount_of(value)
+        if replace:
+            raise EditError(f"Change a price of {held} in Fava")
+        path = root / "property.beancount"
+        write(path, appended(path, f"\n{day} price {held}  {number} {currency}\n"))
+        return f"Price: {held} {day} {number} {currency}"
     path, text = root / "property.beancount", None
     if replace:
         entries, text = without_value(root, entries, account, replace)

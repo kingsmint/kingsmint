@@ -70,6 +70,13 @@ def valued(entries) -> set[str]:
             and acc.parent(e.account) not in fed and not {"iban", "ibkr"} & e.meta.keys()}
 
 
+def ticker(entries, account: str | None, currency: str) -> str | None:
+    """The commodity an account holds, other than the operating currency, when its `open` names only that one (a fund
+    or a stock that edit.add_asset opened with its ticker); else None."""
+    o = next((e for e in entries if isinstance(e, Open) and e.account == account), None)
+    return o.currencies[0] if o and o.currencies and len(o.currencies) == 1 and o.currencies[0] != currency else None
+
+
 def money(n) -> float | None:
     return None if n is None else float(round(n, 2))
 

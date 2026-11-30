@@ -98,7 +98,7 @@
   let splitting = $state(false);
   // the transactions view's change of a row's category, in place: the row (its hash), the accounts to pick from
   let listPick = $state(null);
-  let listInfo = $state({ editable: false, accounts: [], valued: false });
+  let listInfo = $state({ editable: false, accounts: [], valued: false, ticker: null });
   let cashing = $state(false); // the form of a cash payment (CashEntry.svelte) shows above the transactions
   // the form of an asset no statement shows (AssetEntry.svelte): "" a new one, above the net worth's accounts; an
   // account: its new value, above its transactions; null none
@@ -712,7 +712,7 @@
           n === asked &&
           !waiting &&
           ((rows = r.rows.map((x) => (x.revalued ? { ...x, payee: t(revaluedName(x.account)), narration: "" } : x))),
-          (listInfo = { editable: !!r.editable, accounts: r.accounts ?? [], valued: !!r.valued })),
+          (listInfo = { editable: !!r.editable, accounts: r.accounts ?? [], valued: !!r.valued, ticker: r.ticker ?? null })),
       )
       .catch(() => {});
   });
@@ -2272,7 +2272,7 @@
               {#if valuing !== listView.account}
                 <wa-button size="small" variant="brand" appearance="outlined" title={t("assetValueTitle")}
                   onclick={() => (valuing = listView.account)}
-                  ><wa-icon slot="start" name="plus"></wa-icon>{t(listView.account.startsWith("Liabilities:") ? "debtRevalued" : "assetValueAction")}</wa-button
+                  ><wa-icon slot="start" name="plus"></wa-icon>{t(listInfo.ticker ? "assetPriceAction" : listView.account.startsWith("Liabilities:") ? "debtRevalued" : "assetValueAction")}</wa-button
                 >
               {/if}
             {:else if listInfo.editable && !cashing}
@@ -2303,7 +2303,7 @@
         <CashEntry accounts={listInfo.accounts} done={cashDone} />
       {/if}
       {#if valuing && valuing === listView.account && listInfo.valued}
-        <AssetEntry account={valuing} done={assetDone} />
+        <AssetEntry account={valuing} ticker={listInfo.ticker} done={assetDone} />
       {/if}
       {#if shown.length && layout === "list"}
         <!-- the days, the newest first, each with its sum; a row: the payee over what it is, the amount over the

@@ -421,6 +421,39 @@ def test_debts_without_statements(ledger, tmp_path):
     assert d["flows"]["Expenses:Loans:Interest"][-1] == 100.0
 
 
+def test_investment_with_a_ticker(ledger, tmp_path):
+    """An investment with a ticker holds its units at cost; a new value is a new price, so the units stay and the
+    net worth counts them at the last price."""
+    root = tmp_path / "ledger"
+    shutil.copytree(ledger, root)
+    ui = tmp_path / "ui"
+    ui.mkdir()
+    shutil.copy(SERVER.parent / "ui" / "i18n.json", ui)
+    methods = server.make_app(root / "main.beancount", ui).state.methods
+    fund = "Assets:Me:Investments:Svetový-Fond"
+    ok = {"saved": True, "error": "", "version": False}
+    assert methods["asset_save"](kind="investments", owner="Me", name="svetový fond", date="2024-01-15",
+                                 value="105,2", ticker=" vwce.de ", units="10,5") == ok
+    assert methods["asset_value"](account=fund, date="2024-12-31", value="120") == ok
+    text = (root / "property.beancount").read_text()
+    assert text.endswith(f'\n2024-01-15 open {fund} VWCE.DE\n  liquid: "false"\n'
+                         '2024-01-15 * "svetový fond" "Value when acquired"\n'
+                         f'  {fund}  10.5 VWCE.DE {{105.20 EUR}}\n  Equity:Opening-Balances\n'
+                         '\n2024-12-31 price VWCE.DE  120.00 EUR\n')
+    _, errors, _ = loader.load_file(str(root / "main.beancount"))
+    assert not errors
+    assert methods["transactions"](start="2024-01", end="2024-12", account=fund)["ticker"] == "VWCE.DE"
+    d = methods["dashboard"](period="2024-12")
+    mine = next(a for a in d["accounts"] if a["account"] == fund)
+    assert mine["valued"] and mine["history"][-1] == 1260.0 and mine["history"][-12] == 1104.6  # 10.5 × 120, × 105.2
+    for bad in (dict(kind="property"), dict(ticker="1X"), dict(ticker="EUR"), dict(units="0"), dict(units="x"),
+                dict(value="")):
+        args = dict(kind="investments", owner="Me", name="Iný fond", date="2024-01-15", value="1", ticker="X",
+                    units="1") | bad
+        assert methods["asset_save"](**args)["error"], bad
+    assert methods["asset_value"](account=fund, date="2024-12-31", value="1", replace="2024-12-31")["error"]
+
+
 def test_budgets_in_the_overview(tmp_path, monkeypatch):
     """The budgets go with the overview: the forms only when main.beancount loads budgets.beancount, and a budgets
     failure leaves the rest of the overview."""

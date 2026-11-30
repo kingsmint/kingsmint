@@ -143,7 +143,8 @@ def make_app(ledger: Path, ui: Path):
         l, rate = loaded()
         return dashboard.transactions(l.all_entries, l.options, rate, start, end, account) | {
             "editable": edit is not None, "accounts": open_accounts(l.all_entries),
-            "valued": account in dashboard.valued(l.all_entries)}  # the owner enters its value (edit.revalue)
+            "valued": account in dashboard.valued(l.all_entries),  # the owner enters its value (edit.revalue)
+            "ticker": dashboard.ticker(l.all_entries, account, (l.options["operating_currency"] or ["EUR"])[0])}
 
     def open_accounts(entries):
         return sorted(o.account for o in entries if isinstance(o, Open) and not o.account.startswith("Equity:"))
@@ -287,9 +288,11 @@ def make_app(ledger: Path, ui: Path):
         """Adds a cash payment to cash.beancount (edit.add_cash), with its receipt; a version of it."""
         return written(edit.add_cash, date, amount, account, payee, receipt)
 
-    def asset_save(kind: str, owner: str, name: str, date: str, value: str | None = None) -> dict:
-        """Opens an asset that no statement shows, with its value (edit.add_asset); a version of it."""
-        return written(edit.add_asset, kind, owner, name, date, value)
+    def asset_save(kind: str, owner: str, name: str, date: str, value: str | None = None, ticker: str | None = None,
+                   units: str | None = None) -> dict:
+        """Opens an asset that no statement shows, with its value, or its units of a ticker at a price (edit.add_asset);
+        a version of it."""
+        return written(edit.add_asset, kind, owner, name, date, value, ticker, units)
 
     def asset_value(account: str, date: str, value: str, replace: str | None = None) -> dict:
         """The value of an asset that no statement shows on a day (edit.revalue), in place of the one on `replace`; a

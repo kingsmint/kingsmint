@@ -7,6 +7,9 @@ here is the installed version.
 
 ## Unreleased
 
+- An investment in the Kingsmint app takes a ticker (`VWCE.DE`): the form asks the units and the price of one, and books
+  them at cost. **+ New price** in its transactions writes `price VWCE.DE …` to `property.beancount`: the units stay,
+  and the net worth counts them at the last price. The price is entered by hand.
 - The Kingsmint app enters a debt that no statement shows, in the same form: **+ Asset or debt**, kind **Loans and
   mortgages**, opens `Liabilities:<Name>` with what you owed on a day. **+ New balance** in its transactions, also in a
   bank's mortgage, enters what you owe now: what it differs by from your payments goes to `Expenses:Loans:Interest`
