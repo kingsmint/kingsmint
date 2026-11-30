@@ -277,3 +277,31 @@ def test_tags_server(root, tmp_path):
     assert t["vylet"]["count"] == len(bistro) - 1 and t["vylet"]["total"] > 0
     assert t["plot"]["total"] == 300  # a cash payment counts its category, not the cash it came from
     assert methods["tags_save"](id=bistro[0].meta["id"], add="")["error"].startswith("Not a tag")
+
+
+def test_rule_preview_keeps_an_expected_match_and_hides_its_warn(root, tmp_path, monkeypatch):
+    """A transaction an expected payment matched stays, as a hand edit; an entry the import refuses (its category is
+    not opened) does not count. After the rule, the reimport's WARN expected lines are not the app's messages."""
+    from test_app_server import server
+
+    netflix = by_payee(load(root), "Netflix")
+    with (root / "expected.beancount").open("a", encoding="utf-8") as f:
+        for x, category in ((netflix[0], "Expenses:Gifts"), (netflix[1], "Expenses:Typo")):
+            f.write(f'{x.date} custom "expected" {x.postings[0].account} {x.postings[0].units} {category}\n'
+                    f'  matched: "{x.meta["id"]}"\n')
+    entries = load(root)
+    e = by_payee(entries, "Netflix")[-1]
+    preview = edit.rule_preview(root, e, entries, "Expenses:Sport")
+    assert [r["id"] for r in preview["rows"] if r["edited"]] == [netflix[0].meta["id"]]
+    assert preview["moves"] == len(netflix) - 2  # not the matched one, not the one that offers the rule
+
+    ui = tmp_path / "ui"
+    ui.mkdir()
+    shutil.copy(Path(server.__file__).parent.parent / "ui" / "i18n.json", ui)
+    monkeypatch.setattr(server.inbox, "installed", lambda ledger: Path(sys.executable))
+    monkeypatch.setattr(server.inbox, "run", lambda ledger, *args: (0, "ok   x\nWARN expected 2026-01-01 -1.00 EUR A: "
+                                                                    "not matched; see `uv run kingsmint expected`\n"
+                                                                    "WARN ledger/x.beancount: other\n"))
+    methods = server.make_app(root / "main.beancount", ui).state.methods
+    r = methods["rule_save"](id=e.meta["id"], account="Expenses:Sport")
+    assert r["messages"] == ["WARN ledger/x.beancount: other"]

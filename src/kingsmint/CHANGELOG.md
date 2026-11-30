@@ -22,6 +22,23 @@ here is the installed version.
   changes, not on every switch.
 - The Kingsmint app reacts faster in the runway's edit view (about 0.3 s instead of 0.6 s on a ledger of 20k entries)
   and in a repeated query: it parses a query once.
+- Expected payments: record a payment before the bank books it (typed in, or from a pending card payment) in
+  `expected.beancount`, with its category, a note and tags:
+  `2026-11-30 custom "expected" Assets:Me:Bank:Current -12.30 EUR Expenses:Gifts`, with optional `text:`, `note:`
+  and `tags:` lines. When its statement is imported, the transaction of that account with the same amount, booked
+  0 to 7 days later, gets the category, the note and the tags, and the import writes `matched: "<id>"` under the
+  entry, so `reimport` gives the same result (`ok   expected …`). Two payments that could take the same transaction
+  and differ in category, note or tags wait, with a `WARN`. `uv run kingsmint expected` lists the payments not
+  matched yet, as waiting or, after 14 days, stale (maybe cancelled), with up to 10 payments booked in their window,
+  the nearest amount first (a fuel pre-authorisation of 100 booked as 43.20 is among them); write `matched:` by
+  hand to confirm one.
+
+### Ledger
+
+- Create `expected.beancount` as in the kingsmint template (its header comment), add `include "expected.beancount"`
+  after `include "budgets.beancount"` in `main.beancount`, and add the template's sentence about
+  `expected.beancount` to `CLAUDE.md`, after the one about `cash.beancount`. Why: payments recorded before the bank
+  books them live there, and the agent needs to know where.
 
 ## 0.2.6
 

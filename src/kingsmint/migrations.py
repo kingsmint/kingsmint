@@ -121,4 +121,20 @@ def v0_2_6(led: Ledger) -> list[str]:
     return left
 
 
-MIGRATIONS = {"0.1.9": v0_1_9, "0.2.0": v0_2_0, "0.2.6": v0_2_6}
+def v0_2_7(led: Ledger) -> list[str]:
+    left = []
+    led.add_file("expected.beancount")
+    budgets = 'include "budgets.beancount"\n'
+    if not led.replace("main.beancount", budgets, budgets + 'include "expected.beancount"\n', 'include "expected.beancount"'):
+        left.append('In `main.beancount`, add `include "expected.beancount"` after the other includes of the ledger\'s '
+                    "own files, before `include \"ledger/*/*.beancount\"`.")
+    cash = "the owner names live in `cash.beancount`."
+    if not led.replace("CLAUDE.md", cash, cash + " Payments the owner records before the bank books them\n(category, "
+                       "note, tags) live in `expected.beancount`; `uv run kingsmint expected` lists those not matched yet.",
+                       "expected.beancount"):
+        left.append("In `CLAUDE.md`, after the sentence about `cash.beancount`, add the sentence about "
+                    "`expected.beancount` from the template.")
+    return left
+
+
+MIGRATIONS = {"0.1.9": v0_1_9, "0.2.0": v0_2_0, "0.2.6": v0_2_6, "0.2.7": v0_2_7}

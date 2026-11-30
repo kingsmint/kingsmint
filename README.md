@@ -88,6 +88,7 @@ moves it to the package of the new plugin version.
 | `uv run kingsmint scan` | show what the files in `inbox/` are (bank, account, holder, period), without importing |
 | `uv run kingsmint import` | import new files from `inbox/` |
 | `uv run kingsmint reimport` | rebuild `ledger/` from `documents/` after changing rules |
+| `uv run kingsmint expected` | the payments recorded in `expected.beancount` before the bank booked them, not matched yet, with their candidates |
 | `uv run kingsmint check` | validate the ledger, and that each transfer between own accounts has both sides |
 | `uv run kingsmint coverage` | the periods each account's statements cover, and the missing ones |
 | `uv run kingsmint fava` | open Fava on http://localhost:5050 |

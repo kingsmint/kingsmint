@@ -5,6 +5,8 @@
   scan [PATH ...]              show what the statements in inbox/ (or PATHs) are, without importing
   import [--force] [PATH ...]  import new statements from inbox/ (or PATHs)
   rules                        what reimport would change with the current rules, by rule, without writing
+  expected                     the payments in expected.beancount not matched to a booked transaction yet, with
+                               the candidates; read-only
   reimport                     rebuild ledger/ from documents/, re-applying the rules; keeps edits to transactions
   reset ID                     the postings and flag of one transaction as kingsmint wrote them, dropping hand edits (an owner's ! stays)
   check                        validate the ledger, and that transfers between own accounts have both sides
@@ -360,6 +362,8 @@ def main():
         importer.scan([Path(a) for a in args] or [importer.ROOT / "inbox"])
     elif cmd == "rules":
         importer.preview()
+    elif cmd == "expected" and not args:
+        importer.show_expected()
     elif cmd == "reimport":
         reimport()
     elif cmd == "reset" and len(args) == 1:

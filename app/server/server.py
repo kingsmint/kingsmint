@@ -255,7 +255,9 @@ def make_app(ledger: Path, ui: Path):
         status, out = inbox.run(root, "reimport")
         if status:  # it stopped: all it said
             return [line for line in out.splitlines() if line.strip()] or [f"kingsmint reimport failed ({status})"]
-        return [line for line in out.splitlines() if line.startswith(("WARN", "FAIL")) and ": conflict " not in line]
+        # not an expected payment: the import with the agent goes through those (`kingsmint expected`), not a rule change
+        return [line for line in out.splitlines() if line.startswith(("WARN", "FAIL")) and ": conflict " not in line
+                and not line.startswith("WARN expected")]
 
     def entry_save(hash: str | None = None, id: str | None = None, postings: list[dict] | None = None, payee: str | None = None,
                    note: str | None = None, flagged: bool | None = None) -> dict:
