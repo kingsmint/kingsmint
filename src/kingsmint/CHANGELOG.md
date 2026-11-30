@@ -7,6 +7,8 @@ here is the installed version.
 
 ## Unreleased
 
+- The Kingsmint app's overview no longer gets stuck with **Year** on and a month's numbers (cash flow 0 €): a year asked
+  with a month, as a layout saved while the overview loaded could keep, shows that month's year.
 - The Kingsmint app opens the transactions of an amount clicked in the trends again. Before, a click on a month
   shorter than 31 days, or on the year that is not over, changed only the path at the top and left the table. The same
   for a bar of such a month picked in the chart of the transactions.

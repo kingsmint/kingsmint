@@ -495,9 +495,13 @@
     loadRec();
   }
 
+  let loads = 0; // the last request: an older answer that comes later is dropped, it is of another period or unit
   async function load() {
+    const n = ++loads;
     try {
-      d = await rpc("dashboard", period ? { unit, period } : { unit });
+      const r = await rpc("dashboard", period ? { unit, period } : { unit });
+      if (n !== loads) return;
+      d = r;
     } catch {
       return; // no ledger's server yet: the start screen
     }

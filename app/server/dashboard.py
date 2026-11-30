@@ -100,7 +100,7 @@ def overview(entries, errors, options, rate, period: str | None = None, unit: st
     last = key(max(e.date for e in led.txns))
     default = min(key(today or dt.date.today()) - 1, last)  # the last full month, not after the statements
     if unit == "year":
-        sel = int(period) if period else default // 12
+        sel = int(period[:4]) if period else default // 12  # a month's year: a page that changed only its unit
         months = default % 12 + 1 if sel == default // 12 else 12
         # the years before it from their January only: a year that starts later would compare less than its months
         window = [y for y in range(sel - span, sel) if y * 12 >= first] + [sel]
@@ -109,7 +109,9 @@ def overview(entries, errors, options, rate, period: str | None = None, unit: st
         names = [str(y) for y in window]
         periods = [str(y) for y in range(max(last, default) // 12, first // 12 - 1, -1)]
     else:
-        sel = key(dt.date.fromisoformat(period + "-01")) if period else default
+        # a year: its December, or the last full month in the year that is not over
+        sel = (key(dt.date.fromisoformat(period + "-01")) if len(period) > 4 else min(int(period) * 12 + 11, default)
+               ) if period else default
         months = 1
         window = ends = [k for k in range(sel - span, sel + 1) if k >= first]
         bucket = {k: k for k in window}
