@@ -19,12 +19,14 @@ It exits when its stdin closes, so it does not outlive the app, also when the ap
 """
 
 import dataclasses
+import datetime as dt
 import functools
 import json
 import logging
 import os
 import re
 import sys
+import threading
 import tomllib
 from collections import Counter
 from types import SimpleNamespace
@@ -292,7 +294,10 @@ def make_app(ledger: Path, ui: Path):
                    units: str | None = None) -> dict:
         """Opens an asset that no statement shows, with its value, or its units of a ticker at a price (edit.add_asset);
         a version of it."""
-        return written(edit.add_asset, kind, owner, name, date, value, ticker, units)
+        r = written(edit.add_asset, kind, owner, name, date, value, ticker, units)
+        if ticker and r.get("saved"):
+            PRICES.set()
+        return r
 
     def asset_value(account: str, date: str, value: str, replace: str | None = None) -> dict:
         """The value of an asset that no statement shows on a day (edit.revalue), in place of the one on `replace`; a
@@ -509,6 +514,28 @@ def make_app(ledger: Path, ui: Path):
     return app
 
 
+PRICES = threading.Event()  # set: a new ticker, whose prices refresh_prices downloads at once
+
+
+def refresh_prices(root: Path) -> None:
+    """Once a day while the app runs, and at once after PRICES: prices.beancount again (kingsmint rates: the
+    currencies' and tickers' prices), when the ledger's kingsmint writes the tickers' too. A failed download tries
+    again in an hour; Fava loads the new file by itself."""
+    from kingsmint import rates
+    if not hasattr(rates, "write"):  # an older kingsmint: `kingsmint rates` by hand
+        return
+    path = root / "prices.beancount"
+    while True:
+        if PRICES.is_set() or not path.exists() or dt.date.fromtimestamp(path.stat().st_mtime) < dt.date.today():
+            PRICES.clear()
+            try:
+                for line in rates.write(root):
+                    logging.warning("prices: %s", line)
+            except Exception:
+                logging.exception("prices")
+        PRICES.wait(3600)
+
+
 if __name__ == "__main__":
     out = rpc.claim_stdout()
     ledger, port, ui = Path(sys.argv[1]).resolve(), int(sys.argv[2]), Path(sys.argv[3])
@@ -519,6 +546,7 @@ if __name__ == "__main__":
             print(f"cannot start the versions: {e}", file=sys.stderr)
     ledger_state.upgrade(ledger.parent)
     app = make_app(ledger, ui)
+    threading.Thread(target=refresh_prices, args=(ledger.parent,), daemon=True).start()
     rpc.serve(app.state.methods, out)
     logging.getLogger("werkzeug").setLevel(logging.WARNING)  # not a line per request
     make_server("127.0.0.1", port, app, threaded=True).serve_forever()

@@ -12,7 +12,7 @@
   check                        validate the ledger, and that transfers between own accounts have both sides
   coverage                     the periods each account's imported statements cover, and the gaps
   fava [FAVA OPTIONS]          open Fava on http://localhost:5050
-  rates                        refresh month-end USD/EUR rates from the ECB
+  rates                        prices of the currencies (ECB) and tickers (Yahoo Finance) the ledger holds
   doctor                       check the tools and the ledger files
   upgrade [--apply|--done]     what to change in a ledger made with an older kingsmint; --apply: make the changes
                                that kingsmint can, list the rest; --done: it is changed

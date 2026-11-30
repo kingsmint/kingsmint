@@ -7,9 +7,15 @@ here is the installed version.
 
 ## Unreleased
 
+- `kingsmint rates` writes the prices of every currency the ledger uses, not only USD, and in its operating currency
+  (CZK per USD through the ECB's EUR rates), so a ledger in another currency than EUR gets its rates too. It also
+  writes the month-end closes and the last price of each ticker that an investment holds (`VWCE.DE`, `AAPL`) from
+  Yahoo Finance, converted at the ECB rate of the day: Fava and the overview take only a price in the operating
+  currency. It says which tickers Yahoo does not know. The Kingsmint app runs it once a day, and at once after a new
+  ticker.
 - An investment in the Kingsmint app takes a ticker (`VWCE.DE`): the form asks the units and the price of one, and books
   them at cost. **+ New price** in its transactions writes `price VWCE.DE …` to `property.beancount`: the units stay,
-  and the net worth counts them at the last price. The price is entered by hand.
+  and the net worth counts them at the last price.
 - The Kingsmint app enters a debt that no statement shows, in the same form: **+ Asset or debt**, kind **Loans and
   mortgages**, opens `Liabilities:<Name>` with what you owed on a day. **+ New balance** in its transactions, also in a
   bank's mortgage, enters what you owe now: what it differs by from your payments goes to `Expenses:Loans:Interest`
