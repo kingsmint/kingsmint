@@ -72,5 +72,7 @@ def test_no_check_while_kingsmint_writes(tmp_path, monkeypatch):
     assert checker.state().check == "check 1"
     with merge.writing(tmp_path):
         (tmp_path / "main.beancount").write_text("; half written")
+        later = (tmp_path / "main.beancount").stat().st_mtime + 1  # Windows may give both writes the same time
+        os.utime(tmp_path / "main.beancount", (later, later))
         assert checker.state().check == "check 1" and len(runs) == 1
     assert checker.state().check == "check 2" and not (tmp_path / merge.WRITING).exists()
