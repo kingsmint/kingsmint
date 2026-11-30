@@ -217,11 +217,11 @@ def transactions(entries, options, rate, start: str, end: str, account: str | No
     `balance` after each. Each with its entry's `others` accounts, `hash` (Fava's, for its statement and context
     pages), and whether it names a statement (`document`); `revalued` when it is a new value of an asset (a `pad`); a cash payment's category `cash`: its amount, which counts 0
     (it was spent when withdrawn). `merchants`: their payees, `recurring` when the payee's payments are confirmed as
-    recurring (`marks`)."""
+    recurring (`marks`). An asset's or liability's `opening`: its balance before `start`, for a period without its rows."""
     led = Ledger(entries, options, rate)
     lo, hi = (key(dt.date.fromisoformat(m + "-01")) for m in (start, end))
     booked = bool(account) and account.split(":")[0] in ("Assets", "Liabilities")
-    rows, balance = [], Decimal(0)
+    rows, balance, opening = [], Decimal(0), Decimal(0)  # opening: an asset's or liability's balance before `start`
     for e in led.txns:
         m = key(e.date)
         if m > hi or (m < lo and not booked):
@@ -240,6 +240,8 @@ def transactions(entries, options, rate, start: str, end: str, account: str | No
             if n is None:
                 continue
             balance += n
+            if m < lo:
+                opening += n
             payee = e.payee or e.narration
             if m >= lo:
                 rows.append({"date": e.date.isoformat(), "payee": payee, "narration": e.narration,
@@ -256,7 +258,7 @@ def transactions(entries, options, rate, start: str, end: str, account: str | No
     regular = {p for p, (state, _) in marks(entries).items() if state == "include"}
     merchants = sorted(({"payee": p, "amount": money(s), "count": c, "recurring": p in regular}
                         for p, (s, c) in payees.items()), key=lambda m: m["amount"])
-    return {"rows": rows, "merchants": merchants}
+    return {"rows": rows, "merchants": merchants} | ({"opening": money(opening)} if booked else {})
 
 
 # the periods a payee's payments can repeat in: months, and the gaps (days) between payments that fit it

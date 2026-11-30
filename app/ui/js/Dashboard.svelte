@@ -98,7 +98,7 @@
   let splitting = $state(false);
   // the transactions view's change of a row's category, in place: the row (its hash), the accounts to pick from
   let listPick = $state(null);
-  let listInfo = $state({ editable: false, accounts: [], valued: false, ticker: null });
+  let listInfo = $state({ editable: false, accounts: [], valued: false, ticker: null, opening: null });
   let cashing = $state(false); // the form of a cash payment (CashEntry.svelte) shows above the transactions
   // the form of an asset no statement shows (AssetEntry.svelte): "" a new one, above the net worth's accounts; an
   // account: its new value, above its transactions; null none
@@ -712,7 +712,8 @@
           n === asked &&
           !waiting &&
           ((rows = r.rows.map((x) => (x.revalued ? { ...x, payee: t(revaluedName(x.account)), narration: "" } : x))),
-          (listInfo = { editable: !!r.editable, accounts: r.accounts ?? [], valued: !!r.valued, ticker: r.ticker ?? null })),
+          (listInfo = { editable: !!r.editable, accounts: r.accounts ?? [], valued: !!r.valued, ticker: r.ticker ?? null,
+            opening: r.opening ?? null })),
       )
       .catch(() => {});
   });
@@ -782,7 +783,8 @@
       else if (range.prevStart && r.date.slice(0, 7) <= range.prevEnd) prev[at(r.date)] += amt(r) * sign;
     }
     const first = rows.find((r) => r.date >= range.start);
-    if (balance && start == null && first) start = first.balance - first.amount;
+    // no row before the period: the balance before its first row, or, with no row at all, before the period
+    if (balance && start == null) start = first ? first.balance - first.amount : listInfo.opening;
     const running = (s, from = 0) => s.map((v) => (from += v));
     // the running total up to the last day with data, not into the days after it
     const last = Math.max(...cur.map((v, i) => (v ? i : -1)));
@@ -2189,7 +2191,7 @@
       <div class="headline">
         <!-- an asset or a liability: its balance at the period's end, then what the filtered transactions moved -->
         {#if listView.account && booked(listView.account)}
-          <strong>{eur(rows.at(-1)?.balance)}</strong>
+          <strong>{eur(rows.at(-1)?.balance ?? listInfo.opening)}</strong>
         {:else}
           <strong>{listView.account ? eur(total) : delta(total)}</strong>
         {/if}

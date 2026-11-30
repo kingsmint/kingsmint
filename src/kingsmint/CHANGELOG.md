@@ -7,6 +7,8 @@ here is the installed version.
 
 ## Unreleased
 
+- The Kingsmint app shows an account's balance also in a month without its transactions: a property or a savings
+  account showed – and a balance line at 0.
 - `kingsmint rates` writes the prices of every currency the ledger uses, not only USD, and in its operating currency
   (CZK per USD through the ECB's EUR rates), so a ledger in another currency than EUR gets its rates too. It also
   writes the month-end closes and the last price of each ticker that an investment holds (`VWCE.DE`, `AAPL`) from

@@ -365,6 +365,9 @@ def test_assets_without_statements(ledger, tmp_path):
     assert listed["valued"] and [(r["amount"], "revalued" in r) for r in listed["rows"]] == [
         (150000.0, False), (60000.5, True), (-10000.5, True)]
     assert not methods["transactions"](start="2025-07", end="2025-07", account="Assets:Me:Bank:VUB:Current")["valued"]
+    quiet = methods["transactions"](start="2023-01", end="2023-02", account=flat)  # no row: the balance before
+    assert quiet["rows"] == [] and quiet["opening"] == 150000.0
+    assert "opening" not in methods["transactions"](start="2023-01", end="2023-01")  # income and expenses: no balance
 
     pad = next(r for r in listed["rows"] if r.get("revalued"))
     assert methods["entry"](hash=pad["hash"])["revalued"] == {"account": flat, "date": "2024-12-31", "value": 210000.5}
