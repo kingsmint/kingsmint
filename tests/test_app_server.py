@@ -1,9 +1,11 @@
 """The desktop app's server (app/server/server.py): Fava under /fava with the app's files, and the RPC methods."""
 import base64
+import datetime as dt
 import importlib.util
 import re
 import shutil
 import sys
+import types
 from pathlib import Path
 
 import pytest
@@ -332,3 +334,37 @@ def test_budgets_in_the_overview(tmp_path, monkeypatch):
     monkeypatch.setattr(budgets, "overview", lambda *a: 1 / 0)
     d = methods["dashboard"]()
     assert d["budgets"]["errors"] == ["Budgets: division by zero"] and "runway" in d
+
+
+def test_runway_once_per_load(monkeypatch):
+    """A switch of the period asks the overview again with the same entries: the runway's queries run once; a ledger
+    loaded again (new entries) or another day runs them again."""
+    import dashboard  # the module server.py uses: server/ is on sys.path
+
+    calls = []
+    monkeypatch.setattr(dashboard, "compute_runway", lambda entries, *a: calls.append(entries) or len(calls))
+    monkeypatch.setattr(dashboard, "_last_runway", (None, None, None, None))
+    entries, reloaded = [], []
+    assert dashboard.runway(entries, [], {}, "EUR") == dashboard.runway(entries, [], {}, "EUR") == 1
+    assert dashboard.runway(reloaded, [], {}, "EUR") == 2
+    assert calls == [entries, reloaded] and calls[0] is entries
+
+    later = types.SimpleNamespace(date=types.SimpleNamespace(today=lambda: dt.date(2099, 1, 1)))
+    monkeypatch.setattr(dashboard, "dt", later)  # another day, for dashboard only
+    assert dashboard.runway(reloaded, [], {}, "EUR") == 3
+
+
+def test_parsed_query_runs_again():
+    """A query parsed once (dashboard.parsed) runs on other entries as a query parsed again: the compiler keeps no
+    state in the parsed query."""
+    import beanquery
+    import dashboard
+
+    bql = "SELECT account, sum(position) WHERE account ~ '^Assets:' GROUP BY account ORDER BY account"
+    assert dashboard.parsed(bql) is dashboard.parsed(bql)
+    for n in (1, 2):
+        entries, errors, options = loader.load_string(
+            f'2024-01-01 open Assets:A\n2024-01-01 open Assets:B\n2024-01-01 open Income:X\n'
+            f'2024-01-02 * "x"\n  Assets:A  {n} EUR\n  Income:X\n2024-01-03 * "y"\n  Assets:B  {10 * n} EUR\n  Income:X\n')
+        conn = beanquery.connect("beancount:", entries=entries, errors=errors, options=options)
+        assert conn.execute(dashboard.parsed(bql)).fetchall() == conn.execute(bql).fetchall()

@@ -5,6 +5,7 @@ balances at the rate of the month's last day. Positive income and expenses; bala
 negative)."""
 
 import datetime as dt
+import functools
 import math
 from collections import defaultdict
 from dataclasses import asdict, dataclass
@@ -12,12 +13,20 @@ from decimal import Decimal
 from statistics import median
 
 import beanquery
+import beanquery.parser
 from beancount.core import account as acc
 from beancount.core.data import Custom, Open, Price, Query, Transaction
 from fava.beans.funcs import hash_entry
 
 CASH = "Expenses:Cash"  # cash spent when withdrawn; cash.beancount moves it to the categories
 GOAL = 6  # months of the baseline that the liquid money should cover
+
+
+@functools.lru_cache(maxsize=64)
+def parsed(bql: str):
+    """A query, parsed once: beanquery's parser takes ~0.2 s for a saved query, about as long as running it on 20k
+    entries. The app runs the same few queries again after each change."""
+    return beanquery.parser.parse(bql)
 
 
 def key(d: dt.date) -> int:
@@ -362,7 +371,24 @@ class RunwayEdit(Runway):
     meta: dict[str, dict[str, str]]  # the liquid, need and cut of each account
 
 
+_last_runway = (None, None, None, None)  # the entries, the currency, the day and their runway
+
+
 def runway(entries, errors, options, currency) -> Runway | None:
+    """compute_runway(), again only for other entries or on another day (the Baseline query counts from today()): a
+    ledger loaded again has new entries. The queries take most of the overview's time (~0.3 s on 20k entries), and a
+    switch of the period would run them with the same entries."""
+    global _last_runway
+    key = (entries, currency, dt.date.today())
+    last = _last_runway  # read once: RPC methods run in threads (rpc.py)
+    if last[0] is key[0] and last[1:3] == key[1:]:
+        return last[3]
+    r = compute_runway(entries, errors, options, currency)
+    _last_runway = (*key, r)
+    return r
+
+
+def compute_runway(entries, errors, options, currency) -> Runway | None:
     """The saved queries `Liquid money` and `Baseline` (as `kingsmint runway`): the liquid money now and its accounts
     (the query's rows, largest first), the monthly baseline in each of the query's columns (today, reduced,
     minimum), and the query `Baseline by account`, which shows what the baseline is made of. None in a ledger older
@@ -371,9 +397,9 @@ def runway(entries, errors, options, currency) -> Runway | None:
     if "Liquid money" not in queries or "Baseline" not in queries:
         return None
     conn = beanquery.connect("beancount:", entries=entries, errors=errors, options=options)
-    rows = [(a, inv.get_currency_units(currency).number) for a, inv in conn.execute(queries["Liquid money"]).fetchall()]
+    rows = [(a, inv.get_currency_units(currency).number) for a, inv in conn.execute(parsed(queries["Liquid money"])).fetchall()]
     liquid = sum((n for _, n in rows), Decimal(0))
-    cursor = conn.execute(queries["Baseline"])
+    cursor = conn.execute(parsed(queries["Baseline"]))
     row = cursor.fetchone() or [None] * len(cursor.description)
     return Runway(money(liquid), [LiquidAccount(a, money(n)) for a, n in sorted(rows, key=lambda r: -r[1]) if n],
                   {c.name: money(v) for c, v in zip(cursor.description, row)}, queries.get("Baseline by account"))
@@ -429,19 +455,20 @@ def runway_edit(entries, errors, options, currency, changes: dict) -> RunwayEdit
     """The runway with the edits `changes` (as `checked` takes them), for the runway's edit view. None in a ledger
     older than the queries."""
     entries = with_meta(entries, checked(entries, changes))
-    r = runway(entries, errors, options, currency)
+    r = compute_runway(entries, errors, options, currency)  # new entries on each call: no cache
     if r is None:
         return None
     conn = beanquery.connect("beancount:", entries=entries, errors=errors, options=options)
     queries = {e.name: e.query_string for e in entries if isinstance(e, Query)}
     # shortcut: the query by account, not by its root; a query edited without root(account, 3) counts each account as
     # not liquid, so the edit view offers no switch: then add the account's liquid: "false" by hand
-    counted = {a for a, _ in conn.execute(queries["Liquid money"].replace("root(account, 3)", "account")).fetchall()}
-    assets = conn.execute(f"SELECT account, convert(value(sum(position)), '{currency}') WHERE account ~ '^Assets:' "
-                          "GROUP BY account").fetchall()
+    by_account = parsed(queries["Liquid money"].replace("root(account, 3)", "account"))
+    counted = {a for a, _ in conn.execute(by_account).fetchall()}
+    assets = conn.execute(parsed(f"SELECT account, convert(value(sum(position)), '{currency}') "
+                                 "WHERE account ~ '^Assets:' GROUP BY account")).fetchall()
     rows = Rows([], [])
     if r.query:
-        cursor = conn.execute(r.query)
+        cursor = conn.execute(parsed(r.query))
         rows = Rows([c.name for c in cursor.description], cursor.fetchall())
     return RunwayEdit(
         **vars(r), by_account=rows,
