@@ -273,6 +273,13 @@
   const worth = $derived(
     d?.accounts?.length ? d.window.map((_, i) => sum(d.accounts.map((a) => a.history[i]))) : null,
   );
+  // the investment accounts: the money put in less taken out (server/dashboard.py), and the gain over it
+  const gains = $derived.by(() => {
+    const inv = d?.investments;
+    if (!inv || !worth) return null;
+    const own = d.accounts.filter((a) => a.kind === "investments");
+    return { ...inv, gain: d.window.map((_, i) => sum(own.map((a) => a.history[i])) - inv.invested[i]) };
+  });
   const runway = $derived(
     d?.runway?.baseline?.today ? { ...d.runway, months: d.runway.liquid / d.runway.baseline.today } : null,
   );
@@ -333,7 +340,10 @@
         title: t("netWorth"),
         empty: !worth && t("noBalances"),
         value: worth && eur(worth.at(-1)),
-        compare: [w != null && [t(L.during), `${delta(w)} (${pct(w / Math.abs(worth.at(-2)), "exceptZero")})`]],
+        compare: [
+          w != null && [t(L.during), `${delta(w)} (${pct(w / Math.abs(worth.at(-2)), "exceptZero")})`],
+          gains && [t("investGain"), delta(gains.gain.at(-1))],
+        ],
         spark: worth && { values: worth },
         state: w != null && (w < 0 ? "warn" : "good"),
         go: { name: "networth" },
@@ -1939,6 +1949,21 @@
                 <td class="spark-col"><Spark values={a.history} span={worth.at(-1) / 20} /></td>
               </tr>
             {/each}
+            {#if kind === "investments" && gains}
+              {#each [[t("invested"), gains.invested, eur], [t("investGain"), gains.gain, delta]] as [label, s, f]}
+                <tr>
+                  <td class="indent muted">
+                    {label}{#if s === gains.gain && gains.unpriced?.length}
+                      · {t("noPrice", { what: gains.unpriced.join(", ") })}
+                    {:else if s === gains.gain && gains.priced} · {t("pricedOn", { date: fullDay(gains.priced) })}{/if}
+                  </td>
+                  <td class="num">{f(s.at(-1))}</td>
+                  <td class="num">{prevOf(s) == null ? "–" : delta(s.at(-1) - prevOf(s))}</td>
+                  <td></td>
+                  <td class="spark-col"><Spark values={s} span={worth.at(-1) / 20} /></td>
+                </tr>
+              {/each}
+            {/if}
           {/if}
         {/each}
       </tbody>
