@@ -119,7 +119,7 @@ def make_app(ledger: Path, ui: Path):
         """BQL on the ledger Fava has loaded, so the ledger is loaded once; columns and rows."""
         l = fava.config["LEDGERS"].ledgers[0]
         l.changed()  # loads the ledger again after a change, as Fava does before it answers a page
-        cursor = beanquery.connect("beancount:", entries=l.all_entries, errors=l.errors, options=l.options).execute(bql)
+        cursor = beanquery.connect("beancount:", entries=l.all_entries, errors=l.errors, options=l.options).execute(dashboard.parsed(bql))
         return {"columns": [c.name for c in cursor.description], "rows": cursor.fetchall()}
 
     def loaded():

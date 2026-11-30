@@ -20,6 +20,8 @@ here is the installed version.
   value over it, with the date of the last price it uses. The net worth tile shows the gain too.
 - The Kingsmint app switches the overview's month or year faster: it runs the runway's queries once after the ledger
   changes, not on every switch.
+- The Kingsmint app reacts faster in the runway's edit view (about 0.3 s instead of 0.6 s on a ledger of 20k entries)
+  and in a repeated query: it parses a query once.
 
 ## 0.2.6
 

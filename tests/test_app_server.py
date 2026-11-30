@@ -352,3 +352,19 @@ def test_runway_once_per_load(monkeypatch):
     later = types.SimpleNamespace(date=types.SimpleNamespace(today=lambda: dt.date(2099, 1, 1)))
     monkeypatch.setattr(dashboard, "dt", later)  # another day, for dashboard only
     assert dashboard.runway(reloaded, [], {}, "EUR") == 3
+
+
+def test_parsed_query_runs_again():
+    """A query parsed once (dashboard.parsed) runs on other entries as a query parsed again: the compiler keeps no
+    state in the parsed query."""
+    import beanquery
+    import dashboard
+
+    bql = "SELECT account, sum(position) WHERE account ~ '^Assets:' GROUP BY account ORDER BY account"
+    assert dashboard.parsed(bql) is dashboard.parsed(bql)
+    for n in (1, 2):
+        entries, errors, options = loader.load_string(
+            f'2024-01-01 open Assets:A\n2024-01-01 open Assets:B\n2024-01-01 open Income:X\n'
+            f'2024-01-02 * "x"\n  Assets:A  {n} EUR\n  Income:X\n2024-01-03 * "y"\n  Assets:B  {10 * n} EUR\n  Income:X\n')
+        conn = beanquery.connect("beancount:", entries=entries, errors=errors, options=options)
+        assert conn.execute(dashboard.parsed(bql)).fetchall() == conn.execute(bql).fetchall()
