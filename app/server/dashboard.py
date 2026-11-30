@@ -362,7 +362,24 @@ class RunwayEdit(Runway):
     meta: dict[str, dict[str, str]]  # the liquid, need and cut of each account
 
 
+_last_runway = (None, None, None, None)  # the entries, the currency, the day and their runway
+
+
 def runway(entries, errors, options, currency) -> Runway | None:
+    """compute_runway(), again only for other entries or on another day (the Baseline query counts from today()): a
+    ledger loaded again has new entries. The queries take most of the overview's time (~0.3 s on 20k entries), and a
+    switch of the period would run them with the same entries."""
+    global _last_runway
+    key = (entries, currency, dt.date.today())
+    last = _last_runway  # read once: RPC methods run in threads (rpc.py)
+    if last[0] is key[0] and last[1:3] == key[1:]:
+        return last[3]
+    r = compute_runway(entries, errors, options, currency)
+    _last_runway = (*key, r)
+    return r
+
+
+def compute_runway(entries, errors, options, currency) -> Runway | None:
     """The saved queries `Liquid money` and `Baseline` (as `kingsmint runway`): the liquid money now and its accounts
     (the query's rows, largest first), the monthly baseline in each of the query's columns (today, reduced,
     minimum), and the query `Baseline by account`, which shows what the baseline is made of. None in a ledger older
@@ -429,7 +446,7 @@ def runway_edit(entries, errors, options, currency, changes: dict) -> RunwayEdit
     """The runway with the edits `changes` (as `checked` takes them), for the runway's edit view. None in a ledger
     older than the queries."""
     entries = with_meta(entries, checked(entries, changes))
-    r = runway(entries, errors, options, currency)
+    r = compute_runway(entries, errors, options, currency)  # new entries on each call: no cache
     if r is None:
         return None
     conn = beanquery.connect("beancount:", entries=entries, errors=errors, options=options)

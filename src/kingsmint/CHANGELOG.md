@@ -18,6 +18,8 @@ here is the installed version.
 - The Kingsmint app shows what the investments earned: under Investments in the net worth, **Invested** is the money
   put into the investment accounts less the money taken out, at the rate of its day, and **Investment gain** is their
   value over it, with the date of the last price it uses. The net worth tile shows the gain too.
+- The Kingsmint app switches the overview's month or year faster: it runs the runway's queries once after the ledger
+  changes, not on every switch.
 
 ## 0.2.6
 
