@@ -1,0 +1,16 @@
+; Payments recorded before the bank books them: typed in by hand, or from a pending card payment. When the
+; booked transaction is imported, it gets the category, the note and the tags written here. Cash payments go
+; to cash.beancount instead. An entry is data only: it changes no balance. The example uses made-up values.
+;   DATE custom "expected" BankAccount Amount Category
+; text: the merchant as you or the bank's pending item named it (optional; it only decides between two bookings
+; of the same amount); note: goes to the transaction's `note:`; tags: space separated, go to its first line.
+; The import matches an entry to the transaction of its account with the same amount, booked 0 to 7 days after
+; its date, when no other entry could take it, and writes `matched: "<id>"` under the entry. The entry stays as
+; the record. `uv run kingsmint expected` lists the entries not matched yet, with the transactions that could be
+; theirs; write `matched: "<id>"` by hand to confirm one, then `uv run kingsmint reimport`. Delete an entry
+; that the bank never booked (a cancelled payment).
+
+; 2026-01-15 custom "expected" Assets:Me:Bank:Current -12.30 EUR Expenses:Gifts
+;   text: "SHOP 185"
+;   note: "birthday present"
+;   tags: "gift family"

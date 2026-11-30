@@ -8,7 +8,8 @@ rules, reimport, reset, check, coverage, fava, rates, doctor). In the Kingsmint 
 live as comments in `accounts.beancount` and `rules.beancount`: read them before answering questions
 about the money, and record new facts there, next to the account or rule they explain. Values that no
 statement shows (property, loans before the first statement) live in `property.beancount`; cash payments
-the owner names live in `cash.beancount`.
+the owner names live in `cash.beancount`. Payments the owner records before the bank books them
+(category, note, tags) live in `expected.beancount`; `uv run kingsmint expected` lists those not matched yet.
 
 The owner's own reports live in `reports/*.toml`: `name`, `query` (BQL, as `uv run bean-query` runs it) and `view`
 (`table`, `bar` or `line`). The Kingsmint app shows each as a table, and `bar` and `line` also as a chart: the first

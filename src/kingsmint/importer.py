@@ -12,6 +12,8 @@ Account history CSVs (VUB "export pohybov na účte", Tatra download; the file n
 account IBAN) are split by year into ledger/<account>/csv-<year>.beancount, including years without
 movements; years that already have PDF statements are skipped.
 Files already in documents/ get the same name (used by `kingsmint import --force documents`).
+A payment in expected.beancount (`custom "expected"`) gives its category, note and tags to the transaction it is
+matched to: `matched:` under the entry, which the import writes when the match is unambiguous.
 """
 
 import csv
@@ -21,6 +23,8 @@ import hashlib
 import re
 import shutil
 import sys
+import unicodedata
+from dataclasses import dataclass, field
 from decimal import Decimal
 from pathlib import Path
 
@@ -38,6 +42,36 @@ KEPT, OTHER = {}, {}  # merge.collect() of the ledger before this import
 USED, WRITTEN = set(), set()  # ids merged, files written or deleted
 NAMES = []  # the payee rules of this import: (since, regex, name, "file:line"), the first match wins
 LEDGER = ROOT / "main.beancount"
+EXPECTED = []  # the expected payments (`custom "expected"`), by date; `matched` is set when this import matches one
+MATCHES = {}  # (file, line) of an expected entry -> the id this import matched it to; written to the file at the end
+NEAR = {}  # expected entry -> ids of the transactions in its window that this import rendered: a WARN when unmatched
+SAME = set()  # expected entries that had a candidate of their amount and stayed unmatched: the owner decides
+LATEST = {}  # (account, currency) -> the last booking day this import rendered: an entry's window is over before it
+WINDOW, STALE = 7, 14  # days: a booking comes 0..WINDOW days after the payment; an entry older than STALE is stale
+CANDIDATES = 10  # `kingsmint expected` shows this many candidates of an entry
+
+
+@dataclass(eq=False)
+class Expected:
+    """A payment recorded before the bank booked it: the booked transaction gets its category, note and tags."""
+    date: dt.date
+    account: str
+    amount: Decimal
+    currency: str
+    category: str
+    text: str = ""  # the merchant as the owner or the bank's pending item named it: a tie-breaker only
+    note: str = ""
+    tags: list = field(default_factory=list)
+    matched: str | None = None
+    filename: str = ""
+    lineno: int = 0
+
+    def __str__(self):
+        return f"{self.date} {self.amount:.2f} {self.currency} {self.account}"
+
+    def where(self):
+        return f"{Path(self.filename).name}:{self.lineno}"
+
 
 def read_csv(path):
     raw = path.read_bytes()
@@ -109,7 +143,112 @@ def load():
                  f"{Path(e.meta['filename']).name}:{e.meta['lineno']}")
                 for e in sorted((e for e in entries if isinstance(e, data.Custom) and e.type == "payee"),
                                 key=lambda e: (e.meta["filename"], e.meta["lineno"]))]
+    EXPECTED.clear()
+    MATCHES.clear()
+    NEAR.clear()
+    SAME.clear()
+    LATEST.clear()
+    found, wrong = expected_payments(entries)
+    for line in wrong:
+        print("ledger error:", line, file=sys.stderr)
+    EXPECTED.extend(found)
     return accounts, own, rules, ibkr
+
+
+def expected_payments(entries):
+    """([Expected], [error]): the `custom "expected"` entries in date order; one that is malformed or names an
+    account that is not opened is an error instead (the import, and the app's rule preview, leave it out)."""
+    opened = {e.account for e in entries if isinstance(e, data.Open)}
+    found, wrong = [], []
+    for e in sorted((e for e in entries if isinstance(e, data.Custom) and e.type == "expected"),
+                    key=lambda e: (e.date, e.meta["filename"], e.meta["lineno"])):
+        v, where = [x.value for x in e.values], f"{Path(e.meta['filename']).name}:{e.meta['lineno']}"
+        if len(v) != 3 or not isinstance(v[1], data.Amount) or not all(isinstance(x, str) for x in (v[0], v[2])):
+            wrong.append(f"{where}: an expected payment is DATE custom \"expected\" Account Amount Category")
+        elif missing := [a for a in (v[0], v[2]) if a not in opened]:
+            wrong.append(f"{where}: an expected payment names {missing[0]}, which is not opened in accounts.beancount")
+        else:
+            m = e.meta
+            found.append(Expected(e.date, v[0], v[1].number, v[1].currency, v[2], str(m.get("text") or ""),
+                                  str(m.get("note") or ""), tag_names(str(m.get("tags") or "")), m.get("matched"),
+                                  m["filename"], m["lineno"]))
+    return found, wrong
+
+
+def tag_names(text):
+    """Space separated tags as Beancount takes them (A-Z a-z 0-9 - _ / .): "#Záloha" -> "zaloha"."""
+    out = []
+    for word in text.split():
+        if not re.fullmatch(r"[A-Za-z0-9_/.-]+", word := word.lstrip("#")):
+            word = "".join(c for c in unicodedata.normalize("NFKD", word) if not unicodedata.combining(c)).lower()
+            word = re.sub(r"[^a-z0-9_/.-]+", "-", word).strip("-")
+        if word:
+            out.append(word)
+    return out
+
+
+def expect(account, currency, txns):
+    """Match the unmatched expected payments of `account` to the transactions [(Txn, id)] being rendered, in date
+    order. A candidate has the same balance change and is booked 0..WINDOW days after the payment. Matched: a payment
+    with one candidate that no other payment wants (several: the one whose text names the merchant), or payments
+    with the same category, note and tags, which take their candidates in date order (the result is the same either
+    way). Anything else waits for `kingsmint expected`."""
+    claimed = {e.matched for e in EXPECTED if e.matched}
+    free = [(t, tid) for t, tid in txns if tid not in claimed]
+    waiting = [e for e in EXPECTED if not e.matched and e.account == account and e.currency == currency]
+    near = lambda e, t: 0 <= (t.date - e.date).days <= WINDOW
+    if txns:
+        LATEST[(account, currency)] = max(LATEST.get((account, currency), dt.date.min), *(t.date for t, _ in txns))
+    groups = []  # ([payments], {ids}): the payments that share a candidate
+    for e in waiting:
+        if ids := {tid for t, tid in free if near(e, t) and (t.amount + t.fee) * e.amount > 0}:  # a payment, not income
+            NEAR.setdefault(e, set()).update(ids)
+        if not (ids := {tid for t, tid in free if near(e, t) and t.amount + t.fee == e.amount}):
+            continue
+        SAME.add(e)  # dropped below when it is matched
+        joined = [g for g in groups if g[1] & ids]
+        groups = [g for g in groups if not g[1] & ids]
+        groups.append(([*(x for g in joined for x in g[0]), e], ids.union(*(g[1] for g in joined))))
+    for es, ids in groups:
+        pool = [(t, tid) for t, tid in free if tid in ids]
+        if len(es) == 1 and len(pool) > 1 and es[0].text:
+            pool = [(t, tid) for t, tid in pool if es[0].text.lower() in f"{t.payee} {t.narration}".lower()]
+        pairs = []
+        if len(es) == 1 and len(pool) == 1:
+            pairs = [(es[0], pool[0][1])]
+        elif len(es) > 1 and len(pool) <= len(es) and len({(e.category, e.note, tuple(e.tags)) for e in es}) == 1:
+            for e in sorted(es, key=lambda e: (e.date, e.filename, e.lineno)):
+                if c := next((c for c in pool if near(e, c[0])), None):
+                    pool.remove(c)
+                    pairs.append((e, c[1]))
+        for e, tid in pairs:
+            e.matched = MATCHES[(e.filename, e.lineno)] = tid
+            print(f"ok   expected {e}: {tid}")
+
+
+def record_matches():
+    """Write `matched: "id"` under each expected entry this import matched, keeping the rest of its file as it is;
+    then a WARN for each payment with transactions in its window that stayed unmatched."""
+    files = {}
+    for (name, lineno), tid in MATCHES.items():
+        files.setdefault(name, []).append((lineno, tid))
+    for name, items in files.items():
+        p = Path(name)
+        ls = merge.lines(p.read_bytes().decode("utf-8"))  # bytes: the file's line ends stay as they are (CRLF too)
+        for lineno, tid in sorted(items, reverse=True):  # from the bottom: the lines above keep their numbers
+            # right under the directive (lineno counts from 1): metadata has no order, and a multi-line string
+            # further down cannot be split
+            end = "\r\n" if ls[lineno - 1].endswith("\r\n") or "\r\n" in ls[0] else "\n"  # the file's own line end
+            if not ls[lineno - 1].endswith("\n"):
+                ls[lineno - 1] += end
+            ls.insert(lineno, f'  matched: "{tid}"{end}')
+        p.write_bytes("".join(ls).encode("utf-8"))
+    for e, ids in NEAR.items():
+        # a WARN only when the owner must decide: a booking of its amount that was not clear, or its window is over
+        # (a later statement may still bring the booking: no WARN while the imported days end inside the window)
+        over = LATEST.get((e.account, e.currency), dt.date.min) > e.date + dt.timedelta(WINDOW)
+        if not e.matched and (e in SAME or over):
+            print(f"WARN expected {e} ({e.where()}): not matched; see `uv run kingsmint expected`")
 
 
 def categorize(t, own, rules, currency="EUR"):
@@ -155,13 +294,16 @@ def preview():
     # payees changed by hand: reimport keeps them, whatever the payee rules say; the rules match the bank's text
     named = {tid: (merge.bank_text(*merge.parts(base)[:2]) or '""')[1:-1] for tid, (_, base, _, mine) in kept.items()
              if base and mine != base and merge.parts(mine)[0].get("payee") != merge.parts(base)[0].get("payee")}
+    expected = {e.matched: e for e in EXPECTED if e.matched}
     changes, edits, names, changed = {}, [], {}, set()
     for e in loader.load_file(str(LEDGER))[0]:
         bank = e.postings[0] if isinstance(e, data.Transaction) and e.postings else None
         if bank and e.meta.get("id") in pinned and bank.account in iban_of:
             t = Txn(e.date, bank.units.number, named.get(e.meta.get("id"), bank_payee(e)), e.narration or "", e.meta.get("iban", ""),
                     vs=e.meta.get("vs", ""), ref=e.meta.get("ref", ""))
-            rule = match(t, {k: v for k, v in own.items() if k != iban_of[bank.account]}, rules, bank.units.currency)[0]
+            rule, _, why = match(t, {k: v for k, v in own.items() if k != iban_of[bank.account]}, rules, bank.units.currency)
+            if e.meta["id"] in expected and why != "own account":  # as render(): never on a transfer
+                rule = expected[e.meta["id"]].category
             if rule != pinned[e.meta["id"]]:  # the rules changed since the user's edit
                 edits.append(f"{e.date}  {t.payee} | {t.narration} | {t.amount}  id {e.meta['id']}: the rule now says {rule}")
             continue
@@ -179,6 +321,8 @@ def preview():
             changed.add(e.meta.get("id") or id(e))
         others = {k: v for k, v in own.items() if k != iban_of[bank.account]}
         new, _, why = match(t, others, rules, bank.units.currency)
+        if (x := expected.get(e.meta.get("id"))) and why != "own account":  # as render(): never on a transfer
+            new, why = x.category, x.where()
         old = auto[0].account
         if new != old:
             changes.setdefault((why, old, new), []).append(f"{t.date}  {t.payee} | {t.narration} | {t.iban} | {t.amount}")
@@ -199,6 +343,56 @@ def preview():
         print(f"    {line}")
     if edits:
         print("    to take the rule: `uv run kingsmint reset <id>`, then `uv run kingsmint reimport`")
+
+
+def show_expected(today=None):
+    """`kingsmint expected`: the expected payments not matched yet, each with its state and the transactions of its
+    account booked in its window, and the matches whose transaction is not in the ledger. Changes nothing."""
+    today = today or dt.date.today()
+    load()
+    ids, booked = set(), {}  # account -> imported transactions
+    for e in loader.load_file(str(LEDGER))[0]:
+        if isinstance(e, data.Transaction) and "id" in e.meta and e.postings:
+            ids.add(e.meta["id"])
+            booked.setdefault(e.postings[0].account, []).append(e)
+    claimed = {e.matched for e in EXPECTED if e.matched}
+    transfers = {e.meta["id"] for es in booked.values() for e in es
+                 if any(p.account in ("Assets:Transit", "Equity:Conversions") for p in e.postings[1:])}
+    for tid in sorted(claimed):
+        if len(twice := [x for x in EXPECTED if x.matched == tid]) > 1:
+            print(f"{tid} is matched by {len(twice)} entries ({', '.join(x.where() for x in twice)}); only one applies: "
+                  "delete the `matched:` line of the others")
+        if tid in transfers:
+            print(f"{tid} is a transfer between own accounts; an expected payment does not apply to it: delete its "
+                  "`matched:` line")
+    for x in EXPECTED:
+        if x.matched and x.matched not in ids:
+            print(f"{x} ({x.where()}): matched {x.matched}, but no transaction in ledger/ has this id; correct "
+                  "the id, or delete the line `matched:` so that the next import matches it again")
+    todo = [x for x in EXPECTED if not x.matched]
+    if not todo:
+        return print("no expected payments waiting")
+    for x in todo:
+        age = (today - x.date).days
+        state = "waiting" if age <= STALE else (f"stale ({age} days): maybe a cancelled payment; delete the entry, "
+                                                 "or match it")
+        print(f"{x} -> {x.category} ({x.where()})  {state}")
+        detail = [f"text: {x.text}" if x.text else "", f"note: {x.note}" if x.note else "",
+                  " ".join(f"#{t}" for t in x.tags)]
+        if any(detail):
+            print("    " + "  ".join(d for d in detail if d))
+        # any amount of the payment's sign (a fuel pre-authorisation of 100 may be booked as 43.20), nearest amount
+        # first; not a transfer between own accounts
+        near = sorted((e for e in booked.get(x.account, []) if e.meta["id"] not in claimed | transfers
+                       and 0 <= (e.date - x.date).days <= WINDOW and e.postings[0].units.number * x.amount > 0),
+                      key=lambda e: (abs(e.postings[0].units.number - x.amount), e.date))
+        for e in near[:CANDIDATES]:
+            print(f"    candidate {e.meta['id']}  {e.date}  {e.postings[0].units}  {e.payee or ''} | {e.narration}")
+        if len(near) > CANDIDATES:
+            print(f"    and {len(near) - CANDIDATES} more, further from its amount")
+        if not near:
+            print(f"    no payment of the account booked in {x.date} .. {x.date + dt.timedelta(days=WINDOW)}")
+    print('To match an entry by hand, write `matched: "<id>"` under it, then run `uv run kingsmint reimport`.')
 
 
 def bank_payee(e):
@@ -244,14 +438,20 @@ def q(s):
 def render(st, account, own, rules, source):
     out = [f"; generated by kingsmint from {source} -- `kingsmint reimport` keeps edits to transactions, not to other lines", "",
            f"{st.start} balance {account} {st.opening:.2f} {st.currency}", ""]
-    seen = {}
+    seen, txns = {}, []
     for t in sorted(st.txns, key=lambda t: t.date):
         n = seen[key] = seen.get(key := (t.date, t.amount + t.fee), -1) + 1
-        other, splits = categorize(t, {k: v for k, v in own.items() if k != st.iban}, rules, st.currency)
+        txns.append((t, txn_id(st.iban, t, n), match(t, {k: v for k, v in own.items() if k != st.iban}, rules, st.currency)))
+    expect(account, st.currency, [(t, tid) for t, tid, (*_, why) in txns if why != "own account"])
+    expected = {e.matched: e for e in EXPECTED if e.matched}
+    for t, tid, (other, splits, why) in txns:
+        # the owner's category, note and tags from the payment they recorded; never on a transfer between own accounts
+        if (e := expected.get(tid) if why != "own account" else None):
+            other, splits = e.category, []
         flag = "!" if other.endswith("Uncategorized") else "*"
         name = rename(t, NAMES)[0]  # one name for a merchant whose bank text changes from store to store
-        out.append(f"{t.date} {flag} {q(name or t.payee)} {q(t.narration)}")
-        out.append(f"  id: {q(txn_id(st.iban, t, n))}")  # `kingsmint reimport` keeps edits by it
+        out.append(f"{t.date} {flag} {q(name or t.payee)} {q(t.narration)}" + "".join(f" #{x}" for x in (e.tags if e else [])))
+        out.append(f"  id: {q(tid)}")  # `kingsmint reimport` keeps edits by it
         out.append(f"  document: {q(source)}")  # Fava opens the statement from the transaction
         if name is not None and name != t.payee:
             out.append(f"  bank_payee: {q(t.payee)}")  # rules match it, not the name
@@ -261,6 +461,8 @@ def render(st, account, own, rules, source):
             out.append(f"  vs: {q(t.vs)}")
         if t.ref:
             out.append(f"  ref: {q(t.ref)}")
+        if e and e.note:
+            out.append(f"  note: {q(e.note)}")
         out.append(f"  {account}  {t.amount + t.fee:.2f} {st.currency}")
         if t.fee:
             out.append(f"  Expenses:Bank:Fees  {-t.fee:.2f} {st.currency}")
@@ -412,6 +614,7 @@ def main(args, clear=False):
                 import_account_csv(f, read_csv(f), accounts, own, rules, force)
         except Exception as e:
             print(f"FAIL {f.name}: {type(e).__name__}: {e}")
+    record_matches()
     merge.report_orphans(ROOT, KEPT, OTHER, USED, WRITTEN)
 
 

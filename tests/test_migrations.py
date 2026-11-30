@@ -5,7 +5,7 @@ from pathlib import Path
 from kingsmint import cli, migrations
 
 TEMPLATE = Path(__file__).parent.parent / "template"
-NEW = ["main.beancount", "CLAUDE.md", "AGENTS.md", ".gitignore", "budgets.beancount"]
+NEW = ["main.beancount", "CLAUDE.md", "AGENTS.md", ".gitignore", "budgets.beancount", "expected.beancount"]
 
 
 def old_ledger(tmp_path):
@@ -18,6 +18,8 @@ def old_ledger(tmp_path):
     claude = (tmp_path / "CLAUDE.md").read_text()
     claude = claude.replace(led.paragraph("CLAUDE.md", "The owner's own reports") + "\n\n", "")
     claude = claude.replace(led.paragraph("CLAUDE.md", "Budgets live in") + "\n\n", "")
+    claude = claude.replace(" Payments the owner records before the bank books them\n(category, note, tags) live in "
+                            "`expected.beancount`; `uv run kingsmint expected` lists those not matched yet.", "")
     claude = claude.replace(" In the Kingsmint app, Fava already runs at\n`$KINGSMINT_FAVA_URL`: do not start another one, "
                             "and link its pages as the `explain` skill says.", "")
     claude = claude.replace("(skills `import`,\n`categorize`, `explain`, `add-bank`: from the `kingsmint` Claude Code "
@@ -25,7 +27,7 @@ def old_ledger(tmp_path):
                             "(the `kingsmint` Claude Code\nplugin: skills `import`, `categorize`, `explain`, `add-bank`).")
     (tmp_path / "CLAUDE.md").write_text(claude)
     main = (tmp_path / "main.beancount").read_text()
-    main = main.replace('include "budgets.beancount"\n', "")
+    main = main.replace('include "budgets.beancount"\n', "").replace('include "expected.beancount"\n', "")
     main = main.replace("AND account !~ '^Assets:(Me|Co):(Property|Loans)(:|$)' ", "")
     main = main.replace("; Fava: the Trends report, expenses by year with the change against the year before (in kingsmint)\n"
                         '2000-01-01 custom "fava-extension" "kingsmint.fava"\n', "")
@@ -35,17 +37,18 @@ def old_ledger(tmp_path):
     (tmp_path / "main.beancount").write_text(main)
     (tmp_path / "AGENTS.md").unlink()
     (tmp_path / "budgets.beancount").unlink()
+    (tmp_path / "expected.beancount").unlink()
     gitignore = (tmp_path / ".gitignore").read_text().split("# copies of kingsmint")[0]
     (tmp_path / ".gitignore").write_text(gitignore)
     (tmp_path / ".kingsmint-version").write_text("0.1.8\n")
     for name in NEW:
-        assert name in ("AGENTS.md", "budgets.beancount") or \
+        assert name in ("AGENTS.md", "budgets.beancount", "expected.beancount") or \
             (tmp_path / name).read_text() != (TEMPLATE / name).read_text()
 
 
 def changelog(tmp_path, monkeypatch):
     log = tmp_path / "CHANGELOG.md"
-    log.write_text("## 0.2.6\n\n### Ledger\n\n- step of 0.2.6\n\n"
+    log.write_text("## 0.2.7\n\n### Ledger\n\n- step of 0.2.7\n\n## 0.2.6\n\n### Ledger\n\n- step of 0.2.6\n\n"
                    "## 0.2.1\n\n- no ledger change\n\n## 0.2.0\n\n### Ledger\n\n- step of 0.2.0\n\n"
                    "## 0.1.9\n\n### Ledger\n\n- step of 0.1.9\n\n## 0.1.8\n\n### Ledger\n\n- old\n")
     monkeypatch.setattr(cli, "CHANGELOG", log)
@@ -59,10 +62,10 @@ def test_apply(tmp_path, monkeypatch, capsys):
     monkeypatch.setattr(cli, "check_text", lambda: "")
     monkeypatch.chdir(ledger)
     cli.upgrade(["--apply"])
-    assert "ledger is at kingsmint 0.2.6" in capsys.readouterr().out
+    assert "ledger is at kingsmint 0.2.7" in capsys.readouterr().out
     for name in NEW:
         assert (ledger / name).read_text() == (TEMPLATE / name).read_text(), name
-    assert (ledger / ".kingsmint-version").read_text() == "0.2.6\n"
+    assert (ledger / ".kingsmint-version").read_text() == "0.2.7\n"
 
 
 def test_owner_text_goes_to_the_agent(tmp_path, monkeypatch, capsys):
@@ -92,3 +95,17 @@ def test_a_failing_check_undoes(tmp_path, monkeypatch, capsys):
     cli.upgrade(["--apply"])
     assert "made `kingsmint check` fail" in capsys.readouterr().out
     assert {n: (ledger / n).read_text() for n in NEW if (ledger / n).exists()} == before
+
+
+def test_expected_payments(tmp_path):
+    """0.2.7 adds expected.beancount and its include to a ledger of 0.2.6, and nothing the second time."""
+    shutil.copytree(TEMPLATE, tmp_path, dirs_exist_ok=True)
+    (tmp_path / "expected.beancount").unlink()
+    main = (tmp_path / "main.beancount").read_text().replace('include "expected.beancount"\n', "")
+    (tmp_path / "main.beancount").write_text(main)
+    led = migrations.Ledger(tmp_path, TEMPLATE)
+    assert migrations.v0_2_7(led) == []
+    for name in ("main.beancount", "expected.beancount", "CLAUDE.md"):
+        assert (tmp_path / name).read_text() == (TEMPLATE / name).read_text(), name
+    again = migrations.Ledger(tmp_path, TEMPLATE)
+    assert migrations.v0_2_7(again) == [] and again.before == {}

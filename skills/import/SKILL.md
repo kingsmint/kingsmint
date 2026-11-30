@@ -31,17 +31,26 @@ or else in the language the user writes in.
    - `FAIL … no account with iban` (PDF), `FAIL … must start with an IBAN` (CSV), or `no account with
      ibkr` (broker): a new account. Run `uv run kingsmint scan`, propose the account as "Accounts from
      statements" below describes, and add its `open` when the user confirms. Import again.
-3. Run `uv run kingsmint check`. A failing `balance` usually means a missing statement month; find the gap.
+   Lines about payments in `expected.beancount` come besides: `ok   expected …` matched one to its
+   booking; tell the user which payment got its category.
+3. Run `uv run kingsmint expected` after every import, also without a WARN line: a cancelled payment has no
+   candidate and gives no WARN. Go through the payments it lists with the user, one at a time: the payment (date,
+   amount, the user's note), then each candidate (date, amount, the bank's text). Do not choose for the user.
+   - They confirm a candidate: write `matched: "<id>"` under the entry.
+   - `stale` and they say it was cancelled or paid another way: delete the entry.
+   - `waiting` and no candidate fits: leave it; the booking may come with the next statement.
+   Then run `uv run kingsmint reimport` once, and `uv run kingsmint expected` again to show what is left.
+4. Run `uv run kingsmint check`. A failing `balance` usually means a missing statement month; find the gap.
    On the account's first statement it means the account had money before the oldest statement: add
    `<open date> pad <account> Equity:Opening-Balances` under its `open`.
    `FAIL Assets:Transit`: a transfer between own accounts has one side only, because the other
-   account's statement for that period is missing. Find which one with step 4. When an account has
+   account's statement for that period is missing. Find which one with step 5. When an account has
    no more statements to import (closed, or history ends), add `statements_until` to its `open`.
-4. Run `uv run kingsmint coverage` and report it: per account, the first and last imported day,
+5. Run `uv run kingsmint coverage` and report it: per account, the first and last imported day,
    every `missing` period (between statements, and from the last one to the end of last month), and
    the accounts `never imported`. These are what the user must download next.
-5. Run the `categorize` skill on the new transactions.
-6. Commit: `Import <banks> <months>`.
+6. Run the `categorize` skill on the new transactions.
+7. Commit: `Import <banks> <months>`.
 
 ## Accounts from statements
 

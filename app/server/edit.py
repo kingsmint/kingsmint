@@ -278,6 +278,9 @@ def rule_preview(root: Path, e, entries, account: str) -> dict:
         edited, named = hand_edits(root)
     except ValueError as err:
         raise EditError(str(err)) from None
+    # a transaction an expected payment matched keeps that payment's category, as a hand edit does; only the entries
+    # the import takes (a transfer between own accounts never matches this rule: the rule does not apply to it)
+    matched = {x.matched for x in importer.expected_payments(entries)[0] if x.matched}
     rows = []
     for x, t, others in statement_txns(entries, named):
         if importer.match(t, others, [rule], x.postings[0].units.currency)[0] != account:
@@ -286,7 +289,7 @@ def rule_preview(root: Path, e, entries, account: str) -> dict:
         now = [p.account for p in x.postings[1:] if p not in fixed(x, shape)]
         rows.append({"date": x.date.isoformat(), "payee": x.payee or x.narration, "amount": float(t.amount),
                      "currency": x.postings[0].units.currency, "accounts": now, "hash": hash_entry(x),
-                     "id": x.meta["id"], "edited": x.meta["id"] in edited})
+                     "id": x.meta["id"], "edited": x.meta["id"] in edited or x.meta["id"] in matched})
     rows.sort(key=lambda r: r["date"], reverse=True)
     return {"counterparty": label, "regex": regex, "rows": rows,
             # not the transaction itself: the change that offers the rule moves it, also while still being saved
