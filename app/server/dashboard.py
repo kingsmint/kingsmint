@@ -60,12 +60,13 @@ def kind(account: str) -> str:
 
 
 def valued(entries) -> set[str]:
-    """The asset accounts no statement shows, whose value the owner enters (edit.revalue): not a bank's, not
-    Assets:Transit, and neither it nor a sibling has an `iban` or `ibkr` (a broker's :Securities is the sibling of its
-    :Cash)."""
-    opens = [e for e in entries if isinstance(e, Open) and e.account.startswith("Assets:")]
+    """The asset and liability accounts no statement shows, whose value the owner enters (edit.revalue): not a bank's
+    asset, not Assets:Transit, and neither it nor a sibling has an `iban` or `ibkr` (a broker's :Securities is the
+    sibling of its :Cash). A bank's mortgage is one: the payments to it come from the current account's statements."""
+    opens = [e for e in entries if isinstance(e, Open) and e.account.startswith(("Assets:", "Liabilities:"))]
     fed = {acc.parent(e.account) for e in opens if {"iban", "ibkr"} & e.meta.keys()}
-    return {e.account for e in opens if e.account != "Assets:Transit" and "Bank" not in e.account.split(":")
+    return {e.account for e in opens if e.account != "Assets:Transit"
+            and not (e.account.startswith("Assets:") and "Bank" in e.account.split(":"))
             and acc.parent(e.account) not in fed and not {"iban", "ibkr"} & e.meta.keys()}
 
 

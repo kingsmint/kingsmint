@@ -103,6 +103,8 @@
   // the form of an asset no statement shows (AssetEntry.svelte): "" a new one, above the net worth's accounts; an
   // account: its new value, above its transactions; null none
   let valuing = $state(null);
+  // a new value's name: a debt's is its new balance
+  const revaluedName = (account) => (account.startsWith("Liabilities:") ? "debtRevalued" : "assetRevalued");
   async function removeValue(r) {
     const x = await rpc("asset_value_remove", { account: r.account, date: r.date }).catch((e) => ({ error: String(e) }));
     if (x.saved) up();
@@ -709,7 +711,7 @@
         (r) =>
           n === asked &&
           !waiting &&
-          ((rows = r.rows.map((x) => (x.revalued ? { ...x, payee: t("assetRevalued"), narration: "" } : x))),
+          ((rows = r.rows.map((x) => (x.revalued ? { ...x, payee: t(revaluedName(x.account)), narration: "" } : x))),
           (listInfo = { editable: !!r.editable, accounts: r.accounts ?? [], valued: !!r.valued })),
       )
       .catch(() => {});
@@ -1313,7 +1315,7 @@
       <div class="txn">
         <div class="headline">
           <div class="who">
-            <h2>{t("assetRevalued")}</h2>
+            <h2>{t(revaluedName(r.account))}</h2>
             <span class="muted">{accountLabel(r.account)} · {new Intl.DateTimeFormat(app.lang, { dateStyle: "full" }).format(new Date(r.date))}</span>
           </div>
           <strong>{cents(r.value)}</strong>
@@ -1333,7 +1335,7 @@
         {#if valuing === r.account}
           <AssetEntry account={r.account} at={r} done={(x) => (x && up(), assetDone(x))} />
         {/if}
-        <p class="muted note">{t("assetValueNote")}</p>
+        <p class="muted note">{t(r.account.startsWith("Liabilities:") ? "debtValueNote" : "assetValueNote")}</p>
       </div>
     {:else}
       {@const others = txn.history.filter((h) => h.hash !== txn.hash)}
@@ -2270,7 +2272,7 @@
               {#if valuing !== listView.account}
                 <wa-button size="small" variant="brand" appearance="outlined" title={t("assetValueTitle")}
                   onclick={() => (valuing = listView.account)}
-                  ><wa-icon slot="start" name="plus"></wa-icon>{t("assetValueAction")}</wa-button
+                  ><wa-icon slot="start" name="plus"></wa-icon>{t(listView.account.startsWith("Liabilities:") ? "debtRevalued" : "assetValueAction")}</wa-button
                 >
               {/if}
             {:else if listInfo.editable && !cashing}

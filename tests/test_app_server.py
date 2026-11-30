@@ -392,6 +392,35 @@ def test_assets_without_statements(ledger, tmp_path):
     assert (root / "property.beancount").read_text() == before
 
 
+def test_debts_without_statements(ledger, tmp_path):
+    """A debt that no statement shows: opened with what is owed, then a new balance; what it grew by beyond the
+    payments goes to Expenses:Loans:Interest, an essential expense."""
+    root = tmp_path / "ledger"
+    shutil.copytree(ledger, root)
+    ui = tmp_path / "ui"
+    ui.mkdir()
+    shutil.copy(SERVER.parent / "ui" / "i18n.json", ui)
+    methods = server.make_app(root / "main.beancount", ui).state.methods
+    debt = "Liabilities:Pôžička-Od-Rodičov"
+    ok = {"saved": True, "error": "", "version": False}
+    assert methods["asset_save"](kind="liabilities", owner="Me", name="pôžička od rodičov", date="2024-01-01",
+                                 value="5000") == ok
+    assert methods["asset_value"](account=debt, date="2024-12-31", value="5100") == ok
+    text = (root / "property.beancount").read_text()
+    assert text.endswith(f'\n2024-01-01 open {debt}\n2024-01-01 * "pôžička od rodičov" "Value when acquired"\n'
+                         f'  {debt}  -5000.00 EUR\n  Equity:Opening-Balances\n'
+                         '\n2000-01-01 open Expenses:Loans:Interest  ; a debt\'s interest and fees\n  need: "essential"\n'
+                         f'\n2024-12-31 pad {debt} Expenses:Loans:Interest\n2025-01-01 balance {debt}  -5100.00 EUR\n')
+    _, errors, _ = loader.load_file(str(root / "main.beancount"))
+    assert not errors
+    listed = methods["transactions"](start="2024-01", end="2024-12", account=debt)
+    assert listed["valued"] and [r["amount"] for r in listed["rows"]] == [-5000.0, -100.0]
+    assert methods["entry"](hash=listed["rows"][1]["hash"])["revalued"]["value"] == 5100.0  # what is owed
+    d = methods["dashboard"](period="2024-12")
+    assert next(a for a in d["accounts"] if a["account"] == debt)["kind"] == "liabilities"
+    assert d["flows"]["Expenses:Loans:Interest"][-1] == 100.0
+
+
 def test_budgets_in_the_overview(tmp_path, monkeypatch):
     """The budgets go with the overview: the forms only when main.beancount loads budgets.beancount, and a budgets
     failure leaves the rest of the overview."""

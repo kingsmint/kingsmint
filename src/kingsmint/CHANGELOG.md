@@ -7,6 +7,10 @@ here is the installed version.
 
 ## Unreleased
 
+- The Kingsmint app enters a debt that no statement shows, in the same form: **+ Asset or debt**, kind **Loans and
+  mortgages**, opens `Liabilities:<Name>` with what you owed on a day. **+ New balance** in its transactions, also in a
+  bank's mortgage, enters what you owe now: what it differs by from your payments goes to `Expenses:Loans:Interest`
+  (the app opens it as an essential expense).
 - The Kingsmint app enters assets that no statement shows, without the agent: **+ Asset** in the net worth opens a
   property, a fund, money lent or another thing you own, as `Assets:<Me|Co>:<Property|Investments|Loans>:<Name>` (`Byt-Košice`), with
   what it was worth on a day (against `Equity:Opening-Balances`). Leave the value empty when you paid it from an account,
