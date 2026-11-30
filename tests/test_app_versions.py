@@ -42,7 +42,7 @@ def test_versions(tmp_path):
     assert not (d / "documents/s.pdf").exists() and read("inbox/s.pdf") == "pdf" and done.back == ["s.pdf"]
     history = versions.history(d)
     assert [v.message for v in history] == [
-        f"Restore {first}: New ledger", history[1].message, "Unsaved changes", "Before fixing check problems",
+        f"Restore {first}: New ledger", history[1].message, "Changes since the last version", "Before fixing check problems",
         "Import statements", "New ledger"]
     assert history[1].message.endswith(": Before fixing check problems") and history[3].empty and not history[4].empty
     with pytest.raises(versions.VersionError, match="bad version id"):

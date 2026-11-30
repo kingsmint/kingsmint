@@ -38,6 +38,8 @@ or else in the language the user writes in.
    - One transaction (a refund, a gift, a one-time purchase, a payment the general rule gets wrong): an
      edit of that transaction in `ledger/`, as "Editing one transaction" below shows. What the user
      explained goes into its `note:`.
+   - An answer the user is not sure of ("probably groceries") for one transaction: the edit with that category, the
+     flag `!` and `note: "<what is not sure>"`. The owner removes the flag in the app once sure.
    - "I don't know": the same choice, with the account `Expenses:Uncategorized:Unidentified` (or
      `Income:Uncategorized:Unidentified`): a rule with the comment `; asked <today>, unknown` for a
      counterparty that comes again, else an edit with `note: "asked <today>, unknown"`.
@@ -90,7 +92,7 @@ The tree grows from the user's transactions; there is no default tree.
 
 ## Editing one transaction
 
-The owner also changes transactions in the Kingsmint app (category, split, payee, note) and adds rules there for a
+The owner also changes transactions in the Kingsmint app (category, split, payee, note, flag) and adds rules there for a
 counterparty: the app writes the same edits to `ledger/` and to the top of `rules.beancount`, with a comment
 `; <counterparty>: from the app, <date>`. Treat them as the owner's answers.
 
@@ -112,13 +114,15 @@ comments:
 ```
 
 - Keep the `id` and the bank account posting as kingsmint wrote them: the id ties the edit to the
-  statement row. Set the flag to `*` once the transaction has its category.
+  statement row.
+- The flag `!` marks an Uncategorized transaction (set `*` once it has its category) or one the owner flagged
+  to come back to it, for any reason, written in its `note:`. Keep a flag the owner set; it does not change sums.
 - A split: one posting per category with its amount; one posting may stay without an amount.
 - Postings edited by hand stay when the rules change later; `kingsmint rules` lists those where a rule
   now says another account.
 - Put a comment on its own line or after a posting; `check` fails on a comment after a metadata value
   (`key: "x" ; text`), which `reimport` cannot read.
-- `uv run kingsmint reset <id>` gives a transaction back the postings and flag kingsmint wrote; notes, tags
+- `uv run kingsmint reset <id>` gives a transaction back the postings and flag kingsmint wrote; the owner's flag, notes, tags
   and narration stay. Then `reimport` applies the current rules.
 
 ## Tags

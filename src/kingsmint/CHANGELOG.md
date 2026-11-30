@@ -7,6 +7,12 @@ here is the installed version.
 
 ## Unreleased
 
+- The Kingsmint app flags a transaction to come back to it, for any reason, as a mail app does: a click on the flag at
+  the end of its row in the list (it shows when the mouse is on the row), or **Flag** in its detail; the reason goes in
+  its note. **Flagged (N)** above the list keeps only the flagged ones. The sums do not change. A flag is no version of
+  its own: the history shows it under **Changes since the last version** until the next version takes it along. A new
+  category, a reimport and `kingsmint reset` keep the flag; Uncategorized transactions keep their own `!` and show as
+  uncategorized, not as flagged. The categorize skill flags a transaction whose category the owner was not sure of.
 - The Kingsmint app makes the sample again when its first start failed, for example in `uv sync`. Before, it opened the
   broken sample again with the same error.
 

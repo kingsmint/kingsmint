@@ -37,7 +37,7 @@ def test_edit_and_rule_both_apply():
 
 
 def test_both_change_postings_keeps_mine():
-    mine = txn("!", account="Expenses:Fun")
+    mine = txn("*", account="Expenses:Fun")
     text, conflicts = merge_txn(BASE, mine, RULED)
     assert conflicts == ["postings"] and "Expenses:Fun" in text and text.startswith("2025-06-01 *")
 
@@ -103,6 +103,17 @@ def test_renamed_account_reaches_edited_postings():
     theirs = BASE.replace("Assets:Bank", "Assets:Main")
     text, conflicts = merge_txn(BASE, mine, theirs)
     assert conflicts == [] and "  Assets:Main  -10.00 EUR\n" in text and "Expenses:Fun" in text and "Assets:Bank" not in text
+
+
+def test_owners_flag_stays_when_the_import_flagged_the_same():
+    """The import flagged it as Uncategorized (base !); the owner gave it a category and flagged it (mine !, the same
+    as base); a rule now categorizes it (theirs *): the flag is the owner's, and a reset keeps it too."""
+    from kingsmint.merge import reset
+    mine = txn("!", account="Expenses:Food", meta='  note: "refund pending"\n')
+    text, _ = merge_txn(BASE, mine, RULED)
+    assert text.startswith('2025-06-01 ! "Shop"')
+    assert reset(mine, RULED).startswith('2025-06-01 ! "Shop"')
+    assert merge_txn(BASE, txn("*", account="Expenses:Food"), RULED)[0].startswith('2025-06-01 * "Shop"')
 
 
 def test_reset_takes_postings_and_flag_keeps_annotations():

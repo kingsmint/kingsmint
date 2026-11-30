@@ -1722,6 +1722,38 @@ select.lang {
 .dashboard .chip.pick-tag:hover {
   background: var(--wa-color-neutral-fill-quiet);
 }
+.dashboard .flag-toggle {
+  flex: none;
+  padding: 0.2em;
+  border: 0;
+  border-radius: var(--wa-border-radius-s);
+  background: none;
+  color: var(--wa-color-text-quiet);
+  line-height: 1;
+  cursor: pointer;
+  opacity: 0;
+}
+.dashboard :is(.item, tr):hover .flag-toggle,
+.dashboard .flag-toggle:focus-visible,
+.dashboard .flag-toggle.on {
+  opacity: 1;
+}
+.dashboard .flag-toggle:hover {
+  background: var(--wa-color-neutral-fill-quiet);
+}
+.dashboard .flag-toggle.on,
+.dashboard wa-icon.flag {
+  flex: none;
+  color: var(--wa-color-warning-on-quiet);
+}
+.dashboard .flag-toggle.on wa-icon::part(svg),
+.dashboard wa-icon.flag::part(svg) {
+  fill: currentColor;
+}
+.dashboard .txns td.flag-cell {
+  width: 1.8em;
+  text-align: center;
+}
 .dashboard .filter input[type="search"] {
   flex: 1 1 14em;
   max-width: 24em;

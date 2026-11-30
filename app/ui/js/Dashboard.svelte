@@ -622,7 +622,9 @@
     if (JSON.stringify(args) !== rowsOf) (rows = null), (chosen = []);
     rowsOf = JSON.stringify(args);
     rpc("transactions", args)
-      .then((r) => n === asked && ((rows = r.rows), (listInfo = { editable: !!r.editable, accounts: r.accounts ?? [] })))
+      // rows asked while a change waits (the file watcher's reload after an earlier change) would take back what
+      // shows already, such as a flag clicked twice; the last change loads them again
+      .then((r) => n === asked && !waiting && ((rows = r.rows), (listInfo = { editable: !!r.editable, accounts: r.accounts ?? [] })))
       .catch(() => {});
   });
   // spending as a positive number when the filter is an Expenses account, as the overview shows it
@@ -630,7 +632,13 @@
   // a row's amount as it counts: a cash payment counts 0 (spent when withdrawn), but in a tag its amount, as the
   // tag's total (dashboard.spent): what the tag cost
   const amt = (r) => (listView.tag && r.cash != null ? r.cash : r.amount);
+  // the owner's mark (flag !): a transaction to come back to, for any reason; Uncategorized also has !, as the import
+  // flags it, but shows as its category, not as a mark
+  const marked = (flag, accounts) => flag === "!" && !accounts.some((a) => a.endsWith("Uncategorized"));
+  const markedRow = (r) => marked(r.flag, [r.account, ...r.others]);
+  const markedTxn = (x) => marked(x.flag, x.postings.map((p) => p.account));
   const matches = (r) =>
+    (!listView.flagged || markedRow(r)) &&
     (!listView.tag || r.tags?.includes(listView.tag)) &&
     (!listView.payee || r.payee === listView.payee) &&
     (!search ||
@@ -649,6 +657,10 @@
       })
       .reverse();
   });
+  // the flagged transactions among the rows the other filters show; a split's rows are one transaction
+  const flaggedCount = $derived(
+    new Set((rows ?? []).filter((r) => r.date >= range.start && markedRow(r) && matches(r) && inDays(r)).map(keyOf)).size,
+  );
   // the same filter in the period before
   const before = $derived(
     rows && range.prevStart && !listView.days
@@ -979,6 +991,18 @@
     if (key === "payee") txn.payee = before;
     else txn.meta.note = before;
   }
+  async function toggleFlag() {
+    const ref = refOf(txn);
+    const before = txn.flag;
+    txn.flag = before === "!" ? "*" : "!"; // shows at once; the transaction the server gives back replaces it
+    const saved = save("entry_save", ref, { flagged: txn.flag === "!" });
+    const undo = () => {
+      if (shows(ref)) txn.flag = before;
+      save("entry_save", ref, { flagged: before === "!" });
+    };
+    toast(Message, { text: t("txnSaved"), action: t("runwayUndo"), act: undo });
+    if (!(await saved) && !waiting && shows(ref)) txn.flag = before;
+  }
   // Enter saves what was typed, Esc and a click elsewhere leave it
   function typingKey(e, key) {
     if (e.key === "Enter") typed(key, e.currentTarget.value);
@@ -1012,6 +1036,12 @@
   }
   // A tag on the transaction that shows: its chips show the transaction the server gives back, which has the tag as
   // the server wrote it (edit.tag_slug)
+  function flagRow(r) {
+    const flagged = !markedRow(r);
+    // shows at once; the rows loaded after the change replace it. All the rows of a split are one transaction
+    rows?.filter((x) => x.id === r.id).forEach((x) => (x.flag = flagged ? "!" : "*"));
+    save("entry_save", refOf(r), { flagged }); // an error's toast says so
+  }
   const tagTxn = (args) => save("tags_save", refOf(txn), args);
   const keyOf = (r) => r.id ?? r.hash;
   const tagView = (tag) => ({ name: "txns", tag, all: true }); // a tag's transactions, over all its dates
@@ -1134,6 +1164,19 @@
   {/if}
 {/snippet}
 
+<!-- a row's flag, as in a mail app: it shows when the mouse is on the row and stays when flagged; a click flags the
+     transaction or removes its flag. Uncategorized has no flag to set: its ! is the import's -->
+{#snippet flagToggle(r)}
+  {@const on = markedRow(r)}
+  {#if listInfo.editable && r.id && ![r.account, ...r.others].some((a) => a.endsWith("Uncategorized"))}
+    <button type="button" class="flag-toggle" class:on title={t(on ? "unflag" : "flag")} aria-pressed={on}
+      onclick={(e) => (e.stopPropagation(), flagRow(r))}><wa-icon name="flag"></wa-icon></button
+    >
+  {:else if on}
+    <wa-icon name="flag" class="flag" title={t("flaggedTitle")}></wa-icon>
+  {/if}
+{/snippet}
+
 {#snippet tagButtons(r)}
   {#each r.tags ?? [] as tag}
     <button type="button" class="pick hashtag" title={t("openTag")}
@@ -1197,7 +1240,7 @@
             <span class="muted">
               {new Intl.DateTimeFormat(app.lang, { dateStyle: "full" }).format(new Date(txn.date))}{#if txn.narration && txn.narration !== txn.payee}{` · ${txn.narration}`}{/if}
             </span>
-            {#if txn.flag === "!"}<span class="tag" title={t("flaggedTitle")}>{t("flagged")}</span>{/if}
+            {#if markedTxn(txn)}<span class="tag" title={t("flaggedTitle")}><wa-icon name="flag"></wa-icon> {t("flagged")}</span>{/if}
             {#if recOf(txn.payee)?.state === "confirmed"}
               <button type="button" class="tag link-tag" title={t("recurringTitle")} onclick={() => go({ name: "recurring" })}
                 >{t("recurring")}</button
@@ -1219,6 +1262,11 @@
           {/if}
           <button type="button" class="action" onclick={() => editInFava(txn.hash)}>{t("editInFava")} <wa-icon name="external-link"></wa-icon></button>
           {@render markButton(txn.payee)}
+          {#if txn.editable && !txn.postings.some((p) => p.account.endsWith("Uncategorized"))}
+            <button type="button" class="action" title={t("flaggedTitle")} onclick={toggleFlag}
+              ><wa-icon name="flag"></wa-icon> {markedTxn(txn) ? t("unflag") : t("flag")}</button
+            >
+          {/if}
           {#if listView !== view}
             <button type="button" class="action close" title={t("closeDetail")} onclick={up}
               ><wa-icon name="panel-right-close"></wa-icon> {t("close")}</button
@@ -1968,6 +2016,16 @@
           {/each}
         </wa-dropdown>
       {/if}
+      {#if listView.flagged}
+        <span class="chip">
+          <b><wa-icon name="flag"></wa-icon> {t("flaggedFilter")}</b>
+          <button type="button" title={t("removeFilter")} onclick={() => go({ ...listView, flagged: undefined })}><wa-icon name="x"></wa-icon></button>
+        </span>
+      {:else if flaggedCount}
+        <button type="button" class="chip pick-tag" title={t("flaggedTitle")} onclick={() => go({ ...listView, flagged: true })}
+          ><wa-icon name="flag"></wa-icon> {t("flaggedFilter")} ({flaggedCount})</button
+        >
+      {/if}
       {#if listView.days}
         <span class="chip">
           <span>{t("days")}</span>
@@ -2130,6 +2188,7 @@
                   >{r.balance == null ? t("running") : t("balance")} {cents(r.balance ?? r.run)}</span
                 >
               </span>
+              {@render flagToggle(r)}
             </li>
           {/each}
         </ul>
@@ -2142,7 +2201,7 @@
               <th class="num" title={listView.account && booked(listView.account) ? "" : t("runningTitle")}
                 >{listView.account && booked(listView.account) ? t("balance") : t("running")}</th
               >
-              <th></th>
+              <th></th><th></th>
             </tr>
           </thead>
           <tbody>
@@ -2150,7 +2209,7 @@
               {@const m = r.date.slice(0, 7)}
               {#if (listView.all || unit === "year") && (i === 0 || shown[i - 1].date.slice(0, 7) !== m)}
                 <tr class="group">
-                  <td colspan="3">{periodName(m)}</td><td class="num">{cents(sums[m])}</td><td></td><td></td>
+                  <td colspan="3">{periodName(m)}</td><td class="num">{cents(sums[m])}</td><td></td><td></td><td></td>
                 </tr>
               {/if}
               <tr class="link" class:on={isOpen(r)} class:chosen={chosen.includes(keyOf(r))} title={rowTitle}
@@ -2177,6 +2236,7 @@
                 <td class="num">{@render amountOf(r)}</td>
                 <td class="num muted">{cents(r.balance ?? r.run)}</td>
                 <td class="doc">{@render statementButton(r)}</td>
+                <td class="flag-cell">{@render flagToggle(r)}</td>
               </tr>
             {/each}
           </tbody>

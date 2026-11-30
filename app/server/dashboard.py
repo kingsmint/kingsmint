@@ -181,7 +181,7 @@ def transactions(entries, options, rate, start: str, end: str, account: str | No
                              "account": p.account, "amount": money(0 if cash else n if booked else -n),
                              **({"cash": money(-n)} if cash else {}), "hash": hash_entry(e), "id": e.meta.get("id"),
                              "others": [o.account for o in e.postings if o.account != p.account],
-                             "document": "document" in e.meta, "tags": sorted(e.tags or ())}
+                             "document": "document" in e.meta, "tags": sorted(e.tags or ()), "flag": e.flag}
                             | ({"balance": money(balance)} if booked else {}))
     payees = defaultdict(lambda: [Decimal(0), 0])
     for r in rows:

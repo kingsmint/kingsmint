@@ -115,14 +115,14 @@ class Restored:
 
 def restore(ledger: Path, id: str | None = None) -> Restored:
     """Returns to version `id`, or without it, undoes the last change: the files become as they were, saved as a new
-    version. Unsaved changes are saved first. Statements in documents/ that the old version lacks go to inbox/; one
+    version. Changes since the last version are saved first. Statements in documents/ that the old version lacks go to inbox/; one
     whose name is taken there by another file gets a number (s-2.pdf). Receipts of cash payments go with the version."""
     if id is not None and not re.fullmatch(r"[0-9a-f]{4,}", id):
         raise VersionError(f"bad version id {id}")
     if not enabled(ledger):  # else jj finds a repository above the ledger and restores that one
         raise VersionError("This ledger has no versions")
     if dirty(ledger):
-        jj(ledger, "commit", "-m", "Unsaved changes")
+        jj(ledger, "commit", "-m", "Changes since the last version")
     # undo goes to the version before the newest one that changed files: marks such as "Before importing statements"
     # change nothing
     target = jj(ledger, "log", "--no-graph", "-r", id or "latest(::@- ~ empty())-", "-T", "commit_id").strip()

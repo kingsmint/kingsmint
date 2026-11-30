@@ -293,6 +293,25 @@ def test_cash_save(ledger, tmp_path):
     assert (root / "cash.beancount").read_text() == before
 
 
+@pytest.mark.skipif(not shutil.which("jj"), reason="needs jj")
+def test_flags_make_no_version(ledger, tmp_path):
+    """A flag is no version of its own: the history shows it as a change since the last version."""
+    root = tmp_path / "ledger"
+    shutil.copytree(ledger, root)
+    ui = tmp_path / "ui"
+    ui.mkdir()
+    shutil.copy(SERVER.parent / "ui" / "i18n.json", ui)
+    server.versions.init(root, "Start")
+    methods = server.make_app(root / "main.beancount", ui).state.methods
+    d = methods["dashboard"]()
+    rows = [r for r in methods["transactions"](start=d["period"], end=d["period"])["rows"]
+            if r["id"] and not any(a.endswith("Uncategorized") for a in [r["account"], *r["others"]])]
+    ids = list(dict.fromkeys(r["id"] for r in rows))[:2]
+    for tid in ids:
+        assert not methods["entry_save"](id=tid, flagged=True)["error"]
+    assert [v.message for v in server.versions.history(root)] == ["Start"] and server.versions.dirty(root)
+
+
 def test_budgets_in_the_overview(tmp_path, monkeypatch):
     """The budgets go with the overview: the forms only when main.beancount loads budgets.beancount, and a budgets
     failure leaves the rest of the overview."""
