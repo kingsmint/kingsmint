@@ -40,11 +40,16 @@
   const id = untrack(() => api?.id ?? "dashboard");
   const start = untrack(() => params ?? {});
 
-  let unit = $state(start.unit ?? "month"); // "month" or "year"
-  let period = $state(start.period ?? null); // the chosen month (YYYY-MM) or year (YYYY); null: the last full month, or its year
+  // a saved period that fits its unit (a layout may keep a pair that does not: a year with a month), else none
+  const fits = (u, p) => (typeof p === "string" && (u === "year" ? /^\d{4}$/ : /^\d{4}-\d\d$/).test(p) ? p : null);
+  // a saved view the overview can show: an account's view names its account. The script's effects read it outside
+  // the template's boundary, where an error has no way back
+  const sound = (v) => (v && typeof v.name === "string" && (v.name !== "account" || typeof v.account === "string") ? v : null);
+  let unit = $state(start.unit === "year" ? "year" : "month"); // "month" or "year"
+  let period = $state(fits(start.unit, start.period)); // the chosen month (YYYY-MM) or year (YYYY); null: the last full month, or its year
   let d = $state(null); // what rpc("dashboard") gives
   // what shows: the overview, a report's detail ("cashflow", "networth", "savings", "runway"), or an account's
-  let view = $state(start.view ?? { name: "overview" });
+  let view = $state(sound(start.view) ?? { name: "overview" });
   // another view, as a step of the window's history: of this panel
   function go(next) {
     if (next.name !== "txns" && next.name !== "txn") search = "";
@@ -208,9 +213,9 @@
       .catch((e) => period === d?.period && (months24 = { period, error: String(e) }));
   });
   const trendSet = $derived(app.appSettings.trends ?? {}); // { on, min, depth }: depth null for all accounts
-  const showTrends = $derived(view.name === "account" && view.account.startsWith("Expenses") && (view.trends ?? !!trendSet.on));
+  const showTrends = $derived(view.name === "account" && !!view.account?.startsWith("Expenses") && (view.trends ?? !!trendSet.on));
   // the view a pin keeps: with the mode that shows, so its name ("Food – Trends") and what it opens agree
-  const pinView = $derived(view.name === "account" && view.account.startsWith("Expenses") ? { ...view, trends: showTrends } : view);
+  const pinView = $derived(view.name === "account" && view.account?.startsWith("Expenses") ? { ...view, trends: showTrends } : view);
   function setTrends(change) {
     assign({ appSettings: { ...app.appSettings, trends: { ...trendSet, ...change } } });
     invoke("save_app_settings", { settings: app.appSettings });
@@ -496,17 +501,45 @@
   }
 
   let loads = 0; // the last request: an older answer that comes later is dropped, it is of another period or unit
+  let failure = $state(""); // the server's error of the last load: shown with Try again, not the old numbers alone
   async function load() {
     const n = ++loads;
     try {
       const r = await rpc("dashboard", period ? { unit, period } : { unit });
       if (n !== loads) return;
       d = r;
-    } catch {
-      return; // no ledger's server yet: the start screen
+      failure = "";
+    } catch (e) {
+      // no ledger's server yet: the start screen; with a ledger open, an error the owner sees and can leave
+      if (n === loads && app.current) {
+        failure = String(e);
+        invoke("log", { message: `overview: ${e}` });
+      }
+      return;
     }
     loadTags();
   }
+  // the way back from an error: the overview of the last full month, as a ledger opens
+  function startOver(reset) {
+    failure = "";
+    cashing = false;
+    unit = "month";
+    period = null;
+    go({ name: "overview" });
+    d = null; // not the numbers that broke the view: "Loading" until the new ones come
+    broken = null;
+    reset?.();
+    load();
+  }
+  // the view whose content broke (the boundary's onerror): another view, also by going back, shows again
+  let broken = $state(null);
+  $effect(() => {
+    if (broken && broken.view !== view) {
+      const { reset } = broken;
+      broken = null;
+      reset();
+    }
+  });
   // the recurring payments do not depend on the period: they load at the start and after the ledger changed
   function loadRec() {
     rpc("recurring")
@@ -548,9 +581,9 @@
     const restore = (e) => {
       if (api) return;
       const saved = e.detail ?? {};
-      view = saved.view ?? { name: "overview" };
-      unit = saved.unit ?? "month";
-      period = saved.period ?? null;
+      view = sound(saved.view) ?? { name: "overview" };
+      unit = saved.unit === "year" ? "year" : "month";
+      period = fits(unit, saved.period);
       history.replaceState({ dashboard: $state.snapshot(view), panel: id }, "");
       reload();
     };
@@ -1489,6 +1522,15 @@
 
 <div class="overview-scroll" bind:this={root} bind:clientWidth={width}>
 <div class="dashboard" class:split={listView !== view}>
+  <!-- an error in a view leaves its message and the way back, not an empty page; the app's output logs it -->
+  <svelte:boundary onerror={(e, reset) => (invoke("log", { message: `overview: ${e?.stack ?? e}` }), (broken = { view, reset }))}>
+  {#if failure}
+    <div class="load-error" role="alert">
+      <p><b>{t("overviewFailed")}</b> <span class="muted">{failure}</span></p>
+      <wa-button size="small" appearance="filled" onclick={load}>{t("tryAgain")}</wa-button>
+      <wa-button size="small" variant="brand" onclick={() => startOver()}>{t("backToOverview")}</wa-button>
+    </div>
+  {/if}
   <header>
     {#if view.name === "overview"}
       <h1>{t("overview")}</h1>
@@ -2453,5 +2495,12 @@
       </p>
     {/if}
   {/if}
+  {#snippet failed(error, reset)}
+    <div class="load-error" role="alert">
+      <p><b>{t("overviewCrashed")}</b> <span class="muted">{String(error?.message ?? error)}</span></p>
+      <wa-button size="small" variant="brand" onclick={() => startOver(reset)}>{t("backToOverview")}</wa-button>
+    </div>
+  {/snippet}
+  </svelte:boundary>
 </div>
 </div>

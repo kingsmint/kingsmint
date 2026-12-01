@@ -7,6 +7,9 @@ here is the installed version.
 
 ## Unreleased
 
+- The Kingsmint app's overview has a way back after an error: a view that breaks shows what broke and **Back to the
+  overview**; another view, also by going back, shows again. Numbers the server cannot give show its error with
+  **Try again**, not the old numbers alone. Both go to the app's output. A saved layout whose period does not fit its month or year opens the last full month.
 - The Kingsmint app's overview no longer gets stuck with **Year** on and a month's numbers (cash flow 0 €): a year asked
   with a month, as a layout saved while the overview loaded could keep, shows that month's year.
 - The Kingsmint app opens the transactions of an amount clicked in the trends again. Before, a click on a month

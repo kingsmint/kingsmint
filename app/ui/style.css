@@ -2409,3 +2409,20 @@ wa-toast-item[variant="danger"]::part(toast-item) {
   flex: 1;
   margin: 0;
 }
+
+/* the overview's error: what failed and the way back, above the view */
+.dashboard .load-error {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5em 0.75em;
+  margin: 0 0 1em;
+  padding: 0.75em 1em;
+  border: 1px solid var(--wa-color-danger-border-normal);
+  border-radius: var(--wa-border-radius-l);
+  background: var(--wa-color-danger-fill-quiet);
+}
+.dashboard .load-error p {
+  flex: 1 1 20em;
+  margin: 0;
+}
