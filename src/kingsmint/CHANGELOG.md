@@ -162,10 +162,23 @@ here is the installed version.
   `docs/psd2.schema.json`, from any aggregator. They go to the account's `documents/` folder and to
   `ledger/<account>/psd2-<YYYY-MM>.beancount`, with the same transaction ids as a PDF statement gives. A day that a
   PDF or CSV statement covers comes from the statement: its PSD2 transactions go away, and edits to them stay.
+  An account history CSV covers only the years it wrote. A transfer to an own account between its first and last
+  PSD2 day is a transfer (`Assets:Transit`), also when that account had no booking that day.
 - A PSD2 day in another currency than its account (one IBAN with several currencies) is refused with a FAIL line,
   not posted to the account.
 - `kingsmint psd2-check` compares PSD2 days with the statements of the same days: how many transactions get the
   statement's id, and why the others do not (a day off, or a fee the bank gives as a transaction of its own).
+- `kingsmint psd2` connects a bank through the kingsmint server: `psd2 banks` lists the banks, and `psd2 connect` opens
+  the bank in the system browser, waits until the bank confirms, and keeps the consent in `.kingsmint/psd2/`, sealed
+  by the server, so any device of the ledger can fetch with it; nothing to copy. `psd2 complete` waits again, or takes
+  the bank's last page's address when its hand-over failed. `psd2 fetch` puts the new days in `inbox/` for `import`, and lists today's and pending payments,
+  which are never imported; the import skill asks about the pending ones and records them in `expected.beancount`.
+  `psd2 device SERVER` keeps the server's address in `.kingsmint/psd2/server.json`, with a random id of the ledger,
+  and makes this device's key for them in the system keychain, never in the ledger: each ledger on a computer has its
+  own key, since the server binds a key to one ledger. It prints the fingerprint the server allows.
+  When an account of a consent fails (the bank's daily limit, an expired consent), `fetch` says which and why, and the
+  next fetch starts from the last one that got every account, so no days are missed. Days of an account that is not
+  in `accounts.beancount` are not written to `inbox/`.
 - `custom "psd2-fee"` rules in `rules.beancount` join such a fee to its transaction, as the statement shows it, so
   that both get the statement's id.
 
