@@ -18,7 +18,21 @@ or else in the language the user writes in.
    propose them to the user in one message, in plain words, with the why. After the user agrees, apply them so that
    the owner's own edits stay, run `uv run kingsmint upgrade --done`, and commit `Upgrade the ledger to kingsmint
    <version>` with the changes and their why in the body. When the user declines, go on without them.
-1. List `inbox/`. Remove exact duplicates (same checksum, or the same text from `kingsmint.pdf.pdf_text`) before importing.
+1. When `.kingsmint/psd2/` has `*.consent` files, run `uv run kingsmint psd2 fetch` first: it puts the banks' new
+   days in `inbox/`. A `FAIL` or `WARN` line does not stop the import; tell the user and go on:
+   - `the bank's limit of daily access`: that bank waits until tomorrow; the next fetch gets the missed days.
+   - `the consent expired or was revoked`: connect that bank again (see "Connect a bank" below).
+   - `HTTP 429 too many requests` (no bank status): the kingsmint server's limit; fetch again later.
+   - `this device has no key`: run `uv run kingsmint psd2 device`, then as for `allowlist`.
+   - `allowlist: <fingerprint>`: this device is not allowed on the kingsmint server; give the user the
+     fingerprint for the server's operator, and go on with statements only.
+   - `not an account in accounts.beancount`: the consent includes an account the ledger does not track. Ask the
+     user whether to add it ("Accounts from statements" below); otherwise leave it.
+   Lines `pending …` are card payments not booked yet. Ask the user
+   about each one without `(expected.beancount:…)`, one at a time, with its date, amount and text: what it was for.
+   When they give a category, a note or tags, add it to `expected.beancount` as its header comment shows (the
+   account and amount from the line); when they do not know, skip it. `booked` lines come with tomorrow's day file.
+   List `inbox/`. Remove exact duplicates (same checksum, or the same text from `kingsmint.pdf.pdf_text`) before importing.
 2. Run `uv run kingsmint import`. `nothing to import`: tell the user where to put statements and stop.
    Otherwise every file ends on one line:
    - `ok`: imported and archived to `documents/<account>/` as `<start>_<end>.<IBAN>`.
@@ -86,6 +100,22 @@ the statements show, so such a file never becomes a second transaction for a pay
 `documents/` is a document, not a statement: `kingsmint reimport` prints `skip … a document` and does not read it, so
 never give a statement such a name. `kingsmint check` fails when a
 `document…:` value names a file that is not in the folder of one of the entry's accounts.
+
+## Connect a bank (PSD2)
+
+When the user wants the bank's data without downloading statements, and `.kingsmint/psd2/server.json` is missing: ask
+for the kingsmint server's address, run `uv run kingsmint psd2 device <address>`, and give the user the fingerprint it
+prints for the server's operator to allow. Then `uv run kingsmint psd2 banks <country>` lists
+the banks. `uv run kingsmint psd2 connect <bank id>` opens the bank in the user's browser and waits up to 10
+minutes (run it with a timeout that long): tell the user to confirm at the bank. It ends with `consent in …` when the
+bank's page has handed the answer over. On `has not confirmed`, ask whether the user is done at the bank, and run the
+`psd2 complete <consent id>` it prints, which waits again. When the bank's last page says kingsmint did not get the
+answer, ask for that page's address and run `uv run kingsmint psd2 complete <consent id> "<address>"`. On `the bank
+refused the consent`, connect again. Statements stay the master: a statement imported later replaces the bank's days,
+with the same ids.
+
+A consent ends after 90 to 180 days, set by the bank. To renew it, connect the same bank again; after `complete`
+says `consent in …`, delete the old `.consent` file and its `.fetched` file.
 
 ## Accounts from statements
 

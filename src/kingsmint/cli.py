@@ -12,6 +12,11 @@
   check                        validate the ledger, and that transfers between own accounts have both sides
   coverage                     the periods each account's imported statements cover, and the gaps
   psd2-check                   PSD2 days that a statement also covers: do their transactions get the statement's ids
+  psd2 device [SERVER]         the ledger's kingsmint server, and this device's key for it (in the system keychain)
+  psd2 banks COUNTRY           the banks the server connects, with their ids
+  psd2 connect BANK_ID [DAYS]  a consent at the bank: opens it in the browser, waits, keeps the consent
+  psd2 complete ID [ADDRESS]   waits for the bank again, or takes the page the bank opened (ADDRESS)
+  psd2 fetch [YYYY-MM-DD]      new day files of each consent to inbox/, and today's and pending payments; then `import`
   fava [FAVA OPTIONS]          open Fava on http://localhost:5050
   rates                        prices of the currencies (ECB) and tickers (Yahoo Finance) the ledger holds
   doctor                       check the tools and the ledger files
@@ -33,7 +38,7 @@ from beancount import loader
 from beancount.core import data, inventory
 from beancount.parser import printer
 
-from kingsmint import importer, merge, migrations, rates, roles, sample
+from kingsmint import importer, merge, migrations, psd2_client, rates, roles, sample
 from kingsmint.banks import CSV_PARSERS, PARSERS
 from kingsmint.pdf import pdf_text
 
@@ -377,6 +382,8 @@ def main():
         show_coverage()
     elif cmd == "psd2-check" and not args:
         importer.check_psd2()
+    elif cmd == "psd2" and psd2_client.main(args):
+        pass
     elif cmd == "fava":  # port 5050: 5000 is taken by AirPlay on macOS
         run(["fava", "--port", "5050", *args, "main.beancount"])
     elif cmd == "rates":
