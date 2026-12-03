@@ -314,6 +314,21 @@ def test_flags_make_no_version(ledger, tmp_path):
     assert [v.message for v in server.versions.history(root)] == ["Start"] and server.versions.dirty(root)
 
 
+def test_overview_takes_a_period_of_the_other_unit(ledger, tmp_path):
+    """A page that changed only its unit (a layout saved meanwhile) asks a year with a month, or a month with a year: the
+    overview answers with that month's year, or that year's December, not an error."""
+    ui = tmp_path / "ui"
+    ui.mkdir()
+    shutil.copy(SERVER.parent / "ui" / "i18n.json", ui)
+    methods = server.make_app(ledger / "main.beancount", ui).state.methods
+    month = methods["dashboard"]()["periods"][3]
+    assert methods["dashboard"](unit="year", period=month)["period"] == month[:4]
+    year = methods["dashboard"](unit="year")["periods"][-1]
+    assert methods["dashboard"](unit="month", period=year)["period"] == f"{year}-12"
+    now = methods["dashboard"](unit="year")["period"]  # the year that is not over: its last full month, not December
+    assert methods["dashboard"](unit="month", period=now)["period"] == methods["dashboard"]()["period"]
+
+
 def test_budgets_in_the_overview(tmp_path, monkeypatch):
     """The budgets go with the overview: the forms only when main.beancount loads budgets.beancount, and a budgets
     failure leaves the rest of the overview."""
