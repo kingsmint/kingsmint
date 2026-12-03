@@ -256,9 +256,16 @@
         r.account.split(":").forEach((_, k, p) => keep.add(p.slice(0, k + 1).join(":")));
     return { cols, col, rows: all.filter((r) => !r.level || keep.has(r.account)) };
   });
+  // a month's (YYYY-MM) last day: "-31" of November is not a date in WebKit, and the days' chip fails to show
+  const monthEnd = (m) => `${m}-${new Date(+m.slice(0, 4), +m.slice(5, 7), 0).getDate()}`;
   // a cell's transactions: the account over the period's days, without changing the overview's period
   const trendTxns = (account, c) =>
-    go({ name: "txns", account, all: true, days: [c.label.length === 4 ? `${c.label}-01-01` : `${c.label}-01`, `${c.end}-31`] });
+    go({
+      name: "txns",
+      account,
+      all: true,
+      days: [c.label.length === 4 ? `${c.label}-01-01` : `${c.label}-01`, monthEnd(c.end)],
+    });
 
   // a rise over the average is a warning for spending, not for income
   const over = (a, s) => a.startsWith("Expenses") && avgOf(s) > 0 && s.at(-1) > avgOf(s) * 1.15;
@@ -712,9 +719,9 @@
     const pad = (i) => String(i + 1).padStart(2, "0");
     const keys = cur.map((_, i) =>
       months
-        ? months[i].length === 4 ? [`${months[i]}-01-01`, `${months[i]}-12-31`] : [`${months[i]}-01`, `${months[i]}-31`]
+        ? months[i].length === 4 ? [`${months[i]}-01-01`, `${months[i]}-12-31`] : [`${months[i]}-01`, monthEnd(months[i])]
         : year
-        ? [`${d.period}-${pad(i)}-01`, `${d.period}-${pad(i)}-31`]
+        ? [`${d.period}-${pad(i)}-01`, monthEnd(`${d.period}-${pad(i)}`)]
         : [`${p}-${pad(i)}`, `${p}-${pad(i)}`],
     );
     const label = (i) =>

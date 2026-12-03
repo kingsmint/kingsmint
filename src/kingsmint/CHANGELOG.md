@@ -7,6 +7,9 @@ here is the installed version.
 
 ## Unreleased
 
+- The Kingsmint app opens the transactions of an amount clicked in the trends again. Before, a click on a month
+  shorter than 31 days, or on the year that is not over, changed only the path at the top and left the table. The same
+  for a bar of such a month picked in the chart of the transactions.
 - The Kingsmint app flags a transaction to come back to it, for any reason, as a mail app does: a click on the flag at
   the end of its row in the list (it shows when the mouse is on the row), or **Flag** in its detail; the reason goes in
   its note. **Flagged (N)** above the list keeps only the flagged ones. The sums do not change. A flag is no version of
