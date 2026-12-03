@@ -1101,6 +1101,7 @@ select.lang {
 }
 .dashboard header {
   display: flex;
+  flex-wrap: wrap; /* the period under the crumbs when both do not fit */
   align-items: center;
   justify-content: space-between;
   gap: 1em;
@@ -1957,6 +1958,10 @@ select.lang {
   pointer-events: none;
   opacity: 0.5;
   transition: opacity 0.15s 0.2s;
+}
+/* a transaction's postings beside its payee's payments only when both have room; else one under the other */
+.dashboard .txn .panels {
+  grid-template-columns: repeat(auto-fit, minmax(min(32em, 100%), 1fr)); /* min(): never wider than the detail */
 }
 .dashboard .txn .headline {
   align-items: center;

@@ -7,6 +7,8 @@ here is the installed version.
 
 ## Unreleased
 
+- The Kingsmint app shows a transaction's detail in one column in a narrow panel: its postings, then the payee's
+  payments. Before, the two columns were too narrow, and the period at the top covered the transaction's date.
 - The Kingsmint app's overview has a way back after an error: a view that breaks shows what broke and **Back to the
   overview**; another view, also by going back, shows again. Numbers the server cannot give show its error with
   **Try again**, not the old numbers alone. Both go to the app's output. A saved layout whose period does not fit its month or year opens the last full month.
