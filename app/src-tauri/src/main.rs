@@ -618,17 +618,21 @@ fn save_app_settings(settings: serde_json::Value, app: State<App>) -> Result<(),
     std::fs::write(&app.settings_file, serde_json::to_vec_pretty(&settings).unwrap()).map_err(|e| e.to_string())
 }
 
-/// Copies statements (PDF, CSV) into inbox/; returns the names it skipped. An existing file of the same name stays.
+/// Copies files into inbox/: statements, and any other file for the agent to read (an Excel export, say); returns
+/// the names it skipped. An existing file of the same name stays.
 #[tauri::command]
 fn inbox_add(paths: Vec<String>, app: State<App>) -> Result<Vec<String>, String> {
     let dir = app.ledger.lock().unwrap().as_ref().map(|l| l.dir.join("inbox")).ok_or("No ledger is open")?;
-    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    copy_to_inbox(&dir, &paths)
+}
+
+fn copy_to_inbox(dir: &Path, paths: &[String]) -> Result<Vec<String>, String> {
+    std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
     let mut skipped = vec![];
     for p in paths.iter().map(PathBuf::from) {
         let name = p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-        let ext = p.extension().map(|e| e.to_string_lossy().to_lowercase()).unwrap_or_default();
-        if !p.is_file() || !matches!(ext.as_str(), "pdf" | "csv") {
-            skipped.push(format!("{name} (not a PDF or CSV statement)"));
+        if !p.is_file() {
+            skipped.push(format!("{name} (not a file)"));
         } else if dir.join(&name).exists() {
             skipped.push(format!("{name} (already in inbox/)"));
         } else {
@@ -1085,6 +1089,21 @@ fn main() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn inbox_takes_any_file() {
+        let tmp = std::env::temp_dir().join(format!("kingsmint-inbox-{}", std::process::id()));
+        let (src, inbox) = (tmp.join("src"), tmp.join("inbox"));
+        std::fs::create_dir_all(&src).unwrap();
+        for name in ["a.pdf", "b.xlsx"] {
+            std::fs::write(src.join(name), "x").unwrap();
+        }
+        let paths: Vec<String> = ["a.pdf", "b.xlsx", "missing.pdf"].iter().map(|n| src.join(n).to_string_lossy().into()).collect();
+        assert_eq!(copy_to_inbox(&inbox, &paths).unwrap(), ["missing.pdf (not a file)"]);
+        assert!(inbox.join("b.xlsx").is_file());
+        assert_eq!(copy_to_inbox(&inbox, &paths[1..2]).unwrap(), ["b.xlsx (already in inbox/)"]);
+        std::fs::remove_dir_all(tmp).unwrap();
+    }
 
     #[test]
     #[cfg(not(windows))]

@@ -35,6 +35,9 @@ class Statement:
     name: str
     detail: str  # bank, IBAN, currency, period, holder; or why kingsmint cannot read it
     account: str | None = None  # where it goes: an account, "NEW", or None when kingsmint cannot read it
+    # ready: goes to `account`; new: a new account; bank: a bank kingsmint does not know yet; other: not a PDF or CSV,
+    # for the agent; failed: kingsmint failed to read it
+    state: str = "other"
 
 
 def statements(ledger: Path) -> list[Statement]:
@@ -45,8 +48,14 @@ def statements(ledger: Path) -> list[Statement]:
             continue
         name, rest = line.split("  ", 1)
         detail, _, account = rest.partition("  -> ")
-        found.append(Statement(name, detail.replace("  ", " · "), account or None))
-    return found
+        state = ("failed" if detail.startswith("FAIL") else "new" if account == "NEW" else "ready" if account
+                 else "bank")  # "unknown bank", "the name must start with the account IBAN"
+        found.append(Statement(name, detail.replace("  ", " · "), account or None, state))
+    # scan lists only PDF and CSV files; the agent reads the others
+    listed = {s.name for s in found}
+    inbox = ledger / "inbox"
+    others = sorted(f.name for f in inbox.iterdir() if f.is_file() and not f.name.startswith(".")) if inbox.is_dir() else []
+    return found + [Statement(n, "") for n in others if n not in listed and Path(n).suffix.lower() not in (".pdf", ".csv")]
 
 
 @dataclass

@@ -28,6 +28,11 @@ or else in the language the user writes in.
      the better source (full month, newer layout), rerun with `--force`.
    - `skip … unknown bank`: no parser matches. Use the `add-bank` skill.
    - `FAIL … sum`: the parser misread a row. Fix the parser with the `add-bank` skill.
+   - A file in `inbox/` that `kingsmint import` did not name (not a PDF or CSV, such as an Excel file): read it and
+     tell the user what it is. A bank's export: convert it to CSV as the `add-bank` skill expects and import it.
+     The owner's own bookkeeping: propose categories and rules from it with the `categorize` skill, write none of
+     its transactions into `ledger/` (they would not reconcile and would double the statements), and leave the
+     file in `inbox/` until the user says what to do with it.
    - `FAIL … no account with iban` (PDF), `FAIL … must start with an IBAN` (CSV), or `no account with
      ibkr` (broker): a new account. Run `uv run kingsmint scan`, propose the account as "Accounts from
      statements" below describes, and add its `open` when the user confirms. Import again.

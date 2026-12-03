@@ -5,7 +5,8 @@
   import { t } from "./i18n.js";
   import { INBOX_ACTIONS, removeFile } from "./inbox.js";
   import { app } from "./app.svelte.js";
-import { active, assign } from "./state.js";
+  import { accountLabel } from "./accounts.js";
+  import { active, assign } from "./state.js";
   import { rpc } from "./util.js";
 
   let inbox = $state(null); // { statements, coverage, imported, month }
@@ -69,17 +70,21 @@ import { active, assign } from "./state.js";
       <h2>{t("waiting")}{inbox.statements.length ? ` (${inbox.statements.length})` : ""}</h2>
       {#each inbox.statements as s (s.name)}
         <div class="row wa-split">
-          <div class="wa-cluster wa-gap-s">
+          <div class="file wa-stack wa-gap-3xs">
             <span class="name">{s.name}</span>
-            <span class="muted">{s.account || s.detail.startsWith("FAIL") ? s.detail : t("cannotRead")}</span>
+            <span class="muted">{s.state === "bank" ? t("newBankNote") : s.state === "other" ? t("forAgentNote") : s.detail}</span>
           </div>
           <div class="wa-cluster wa-gap-xs">
-            {#if s.account === "NEW"}
+            {#if s.state === "ready"}
+              <wa-tag size="small" variant="success" title={s.account}>{accountLabel(s.account)}</wa-tag>
+            {:else if s.state === "new"}
               <wa-tag size="small" variant="warning">{t("newAccount")}</wa-tag>
-            {:else if s.account}
-              <wa-tag size="small" variant="success">{s.account}</wa-tag>
+            {:else if s.state === "bank"}
+              <wa-tag size="small" variant="warning">{t("newBank")}</wa-tag>
+            {:else if s.state === "failed"}
+              <wa-tag size="small" variant="danger">{t("readFailed")}</wa-tag>
             {:else}
-              <wa-tag size="small" variant="danger">{t("needsParser")}</wa-tag>
+              <wa-tag size="small" variant="neutral">{t("forAgent")}</wa-tag>
             {/if}
             <wa-button size="small" appearance="plain" title={t("removeFile")} onclick={() => removeFile(s.name)}
               ><wa-icon name="x" label={t("removeFile")}></wa-icon></wa-button
@@ -116,7 +121,7 @@ import { active, assign } from "./state.js";
       <h2>{t("importedPeriods")}</h2>
       {#each inbox.coverage as c (c.account)}
         <div class="row wa-split">
-          <span class="mono">{c.account}</span>
+          <span title={c.account}>{accountLabel(c.account)}</span>
           <span>
             {#if c.period}{c.period}{:else}<wa-tag size="small" variant="danger">{t("neverImported")}</wa-tag>{/if}
             {#if c.missing.length}<span class="missing">{c.missing.join(", ")}</span>{/if}

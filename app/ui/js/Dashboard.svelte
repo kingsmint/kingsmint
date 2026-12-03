@@ -2523,7 +2523,7 @@
           <tr>
             <th>{t("need")}</th><th class="num">{t("baseline_today")}</th><th class="num">{t("baseline_reduced")}</th>
             <th class="num">{t("share")}</th>
-            {#if editing}<th>need</th><th class="num" title="cut">{t("cutKept")}</th>{/if}
+            {#if editing}<th>{t("need")}</th><th class="num">{t("cutKept")}</th>{/if}
           </tr>
         </thead>
         <tbody>
