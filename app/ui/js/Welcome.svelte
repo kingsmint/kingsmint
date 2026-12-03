@@ -1,9 +1,11 @@
-<!-- The start screen, while no ledger is open: the ledgers opened before, open a folder, the sample, a new ledger. -->
+<!-- The start screen, while no ledger is open. The first time (no ledger opened before): what Kingsmint is and one
+     button that makes the ledger in ~/Kingsmint and asks for the statements. Later: the ledgers opened before, open a
+     folder, the sample, a new ledger. -->
 <script>
   import { app } from "./app.svelte.js";
   import { t } from "./i18n.js";
   import LedgerItem from "./LedgerItem.svelte";
-  import { create, openDir, openPicked, sample } from "./ledger.js";
+  import { addStatements, create, openDir, openPicked, sample } from "./ledger.js";
   import { APP_LANGUAGES, setLang } from "./settings.js";
 
   let title = $state("");
@@ -21,21 +23,36 @@
   <header class="wa-split wa-align-items-start">
     <div>
       <h1>Kingsmint</h1>
-      <p class="lead">{t("lead")}</p>
+      {#if app.recent.length || app.welcomeError}<p class="lead">{t("lead")}</p>{/if}
     </div>
     <wa-select size="small" value={app.lang} onchange={(e) => setLang(e.target.value)}>
       {#each APP_LANGUAGES as [code, label] (code)}<wa-option value={code}>{label}</wa-option>{/each}
     </wa-select>
   </header>
 
-  {#if app.recent.length}
-    <wa-card>
-      <div class="wa-stack wa-gap-2xs" id="recent-list">
-        <h2>{t("recentLedgers")}</h2>
-        {#each app.recent as dir (dir)}<LedgerItem {dir} onclick={() => openDir(dir)} />{/each}
+  {#if !app.recent.length && !app.welcomeError}
+    <div class="first wa-stack wa-gap-m">
+      <p>{t("introWhat")}</p>
+      <p>{t("introAgent")}</p>
+      <p>{t("privacy")}</p>
+      <div class="wa-stack wa-gap-2xs">
+        <div><wa-button variant="brand" onclick={addStatements}>{t("addStatements")}</wa-button></div>
+        <p class="lead">{t("ledgerFolder")}</p>
       </div>
-    </wa-card>
-  {/if}
+      <div class="wa-cluster wa-gap-xs">
+        <wa-button size="small" appearance="plain" onclick={sample}>{t("trySample")}</wa-button>
+        <wa-button size="small" appearance="plain" onclick={openPicked}>{t("openHave")}</wa-button>
+      </div>
+    </div>
+  {:else}
+    {#if app.recent.length}
+      <wa-card>
+        <div class="wa-stack wa-gap-2xs" id="recent-list">
+          <h2>{t("recentLedgers")}</h2>
+          {#each app.recent as dir (dir)}<LedgerItem {dir} onclick={() => openDir(dir)} />{/each}
+        </div>
+      </wa-card>
+    {/if}
 
   <div class="wa-grid wa-gap-m choices">
     <wa-card>
@@ -73,5 +90,6 @@
       <div><wa-button type="submit" size="small" variant="brand">{t("chooseEmpty")}</wa-button></div>
     </div>
   </wa-card>
+  {/if}
   <p id="error">{app.welcomeError}</p>
 </form>

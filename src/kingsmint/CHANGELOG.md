@@ -7,6 +7,11 @@ here is the installed version.
 
 ## Unreleased
 
+- The Kingsmint app's first start has one button: the start screen says what Kingsmint does, that an agent with your
+  own subscription reads the statements, and that they stay on this computer; **Add statements** makes the ledger in
+  ~/Kingsmint and opens the file dialog while the ledger is prepared, then shows the files in the Inbox. Python and
+  the ledger's libraries download in the background as soon as the app first starts, so the wait is shorter; uv's
+  lines are under **Details**. Once a ledger was opened, the start screen is as before.
 - The Kingsmint app's Inbox takes any file: the file dialog offers every file, and a file that is not a PDF or CSV
   statement, such as an Excel export, shows as **for the agent**. The agent reads it and asks what to do with it; a
   spreadsheet of the owner's own bookkeeping gives categories and rules, not transactions. A statement of a bank

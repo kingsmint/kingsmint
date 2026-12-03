@@ -92,6 +92,28 @@ export function closeMenu() {
   app.menuOpen = false;
 }
 
+// The first start's button: the ledger in ~/Kingsmint, and the file dialog while its first start installs Python. It
+// ends in the inbox, with the chosen files, also when the dialog was cancelled.
+export async function addStatements() {
+  const dir = await invoke("default_ledger", { title: t("myLedger"), language: app.lang }).catch((e) =>
+    fail(String(e).includes("is not empty") ? t("defaultBusy") : e),
+  );
+  if (!dir) return;
+  const ready = opened(dir);
+  const paths = await window.__TAURI__.dialog.open({ multiple: true });
+  // copied at once: the folder is there, so the files stay also when the first start fails; the inbox page waits
+  const added = paths?.length
+    ? invoke("inbox_add", { paths }).then(
+        (skipped) => assign({ inboxError: skipped.length ? t("notAdded", { files: skipped.join(", ") }) : "" }),
+        (e) => assign({ inboxError: String(e) }),
+      )
+    : null;
+  await Promise.all([ready, added]);
+  if (app.current !== dir || app.status.failed) return;
+  pane("inbox");
+  refreshInbox();
+}
+
 export const sample = () => {
   closeMenu();
   invoke("sample_ledger", { title: t("sampleTitle"), language: app.lang }).then(opened, fail);

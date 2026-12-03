@@ -508,15 +508,77 @@ fn open_ledger(dir: String, app: State<App>) -> Result<String, String> {
 #[tauri::command]
 fn new_ledger(dir: String, title: String, language: String, app: State<App>, handle: tauri::AppHandle) -> Result<String, String> {
     let d = PathBuf::from(&dir);
-    let busy = std::fs::read_dir(&d)
+    empty_for_ledger(&d)?;
+    make_ledger(&d, &title, &language, &handle)?;
+    open(&app, &d, Start::New)
+}
+
+/// The first start's ledger, in ~/Kingsmint: opened when it is there, else created as `new_ledger` does.
+/// The title comes from the UI, which has the translations.
+#[tauri::command]
+fn default_ledger(title: String, language: String, app: State<App>, handle: tauri::AppHandle) -> Result<String, String> {
+    let d = handle.path().home_dir().map_err(|e| e.to_string())?.join("Kingsmint");
+    if ledger_or_empty(&d)? {
+        return open(&app, &d, Start::Existing);
+    }
+    let before = entries(&d);
+    if let Err(e) = make_ledger(&d, &title, &language, &handle) {
+        remove_new(&d, &before); // a half-made ledger would open as a ledger on the next click
+        return Err(e);
+    }
+    open(&app, &d, Start::New)
+}
+
+fn entries(d: &Path) -> Vec<std::ffi::OsString> {
+    std::fs::read_dir(d).into_iter().flatten().flatten().map(|e| e.file_name()).collect()
+}
+
+/// Removes the entries of `d` that are not in `before`: what a failed make_ledger copied. The person's own inbox/ and
+/// banks/, there before, stay.
+fn remove_new(d: &Path, before: &[std::ffi::OsString]) {
+    for e in std::fs::read_dir(d).into_iter().flatten().flatten().filter(|e| !before.contains(&e.file_name())) {
+        let _ = if e.file_type().is_ok_and(|t| t.is_dir()) { std::fs::remove_dir_all(e.path()) } else { std::fs::remove_file(e.path()) };
+    }
+}
+
+/// True when `d` holds a ledger; false when it is (made) empty for a new one; an error when it holds other files.
+fn ledger_or_empty(d: &Path) -> Result<bool, String> {
+    if d.join("main.beancount").is_file() {
+        return Ok(true);
+    }
+    std::fs::create_dir_all(d).map_err(|e| format!("{}: {e}", d.display()))?;
+    empty_for_ledger(d).map(|_| false)
+}
+
+fn empty_for_ledger(d: &Path) -> Result<(), String> {
+    let dir = d.display();
+    let busy = std::fs::read_dir(d)
         .map_err(|e| format!("{dir}: {e}"))?
         .flatten()
         .any(|e| !matches!(e.file_name().to_str(), Some("inbox" | "banks" | ".DS_Store")));
     if busy {
         return Err(format!("{dir} is not empty; pick an empty folder (inbox/ with statements and banks/ with parsers are fine)"));
     }
-    make_ledger(&d, &title, &language, &handle)?;
-    open(&app, &d, Start::New)
+    Ok(())
+}
+
+/// On the first start, fills uv's cache in a throwaway ledger (Python, Fava, kingsmint), so the first real ledger's
+/// `uv sync` takes seconds, not the minutes the person would wait for. Errors only go to stderr.
+fn warm_up(handle: &tauri::AppHandle) {
+    let Ok(d) = handle.path().app_data_dir().map(|d| d.join("warm")) else { return };
+    if venv_bin(&d, "kingsmint").exists() {
+        return; // after a sync that worked: uv makes .venv before it downloads, so a failed one is tried again
+    }
+    if !d.join("main.beancount").is_file() {
+        if let Err(e) = std::fs::create_dir_all(&d).map_err(|e| e.to_string()).and_then(|_| make_ledger(&d, "Warm-up", "en", handle)) {
+            return eprintln!("kingsmint: warm-up: {e}");
+        }
+    }
+    match quiet(uv()).arg("sync").current_dir(&d).stdin(Stdio::null()).output() {
+        Ok(out) if out.status.success() => eprintln!("kingsmint: warm-up done in {}", d.display()),
+        Ok(out) => eprintln!("kingsmint: warm-up: uv sync failed ({}): {}", out.status, String::from_utf8_lossy(&out.stderr)),
+        Err(e) => eprintln!("kingsmint: warm-up: cannot run uv: {e}"),
+    }
 }
 
 /// The sample ledger, in the app's data folder: made once per language, then opened again as it is. One whose
@@ -1050,8 +1112,14 @@ fn main() {
                 .or_else(|| std::env::args_os().nth(1))
                 .map(PathBuf::from)
                 .or_else(|| recent(&state).first().map(PathBuf::from));
-            if let Some(dir) = start {
-                open(&state, &dir, Start::Existing).ok(); // a moved or deleted ledger: the user picks again
+            match start {
+                Some(dir) => {
+                    open(&state, &dir, Start::Existing).ok(); // a moved or deleted ledger: the user picks again
+                }
+                None => {
+                    let handle = app.handle().clone();
+                    std::thread::spawn(move || warm_up(&handle));
+                }
             }
             app.manage(state);
             if !cfg!(debug_assertions) {
@@ -1076,7 +1144,7 @@ fn main() {
             })?;
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![log, setup_log, rpc, agents, agent_version, ledger_dir, recent_ledgers, open_ledger, new_ledger, sample_ledger, server_url, app_settings, save_app_settings, inbox_add, inbox_remove, inbox_reveal, open_url, feedback, check_updates, claude_extension, claude_extension_install, load_tabs, save_tabs, conversations, pty_start, pty_write, pty_resize, pty_kill])
+        .invoke_handler(tauri::generate_handler![log, setup_log, rpc, agents, agent_version, ledger_dir, recent_ledgers, open_ledger, new_ledger, default_ledger, sample_ledger, server_url, app_settings, save_app_settings, inbox_add, inbox_remove, inbox_reveal, open_url, feedback, check_updates, claude_extension, claude_extension_install, load_tabs, save_tabs, conversations, pty_start, pty_write, pty_resize, pty_kill])
         .build(tauri::generate_context!())
         .expect("cannot build the app")
         .run(|handle, event| {
@@ -1089,6 +1157,27 @@ fn main() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn default_ledger_folder() {
+        let tmp = std::env::temp_dir().join(format!("kingsmint-default-{}", std::process::id()));
+        let d = tmp.join("Kingsmint");
+        assert!(!ledger_or_empty(&d).unwrap()); // made, empty: a new ledger goes there
+        std::fs::create_dir_all(d.join("inbox")).unwrap();
+        assert!(!ledger_or_empty(&d).unwrap()); // statements already put in inbox/ stay
+        std::fs::write(d.join("notes.txt"), "x").unwrap();
+        assert!(ledger_or_empty(&d).unwrap_err().contains("is not empty"));
+        std::fs::write(d.join("main.beancount"), "").unwrap();
+        assert!(ledger_or_empty(&d).unwrap()); // a ledger: opened
+        let e = tmp.join("Empty");
+        std::fs::create_dir_all(e.join("inbox")).unwrap();
+        let before = entries(&e);
+        std::fs::create_dir_all(e.join("ledger")).unwrap(); // what a failed make_ledger copied
+        std::fs::write(e.join("main.beancount"), "").unwrap();
+        remove_new(&e, &before);
+        assert_eq!(entries(&e), ["inbox"]);
+        std::fs::remove_dir_all(tmp).unwrap();
+    }
 
     #[test]
     fn inbox_takes_any_file() {

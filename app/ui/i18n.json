@@ -511,7 +511,15 @@
       "newBankNote": "Kingsmint does not know this bank yet. The agent learns it during the import.",
       "forAgent": "for the agent",
       "forAgentNote": "Not a PDF or CSV statement. The agent reads it and asks you what to do with it.",
-      "readFailed": "error"
+      "readFailed": "error",
+      "introWhat": "Kingsmint turns your bank statements into a picture of your money: spending, income, net worth, and how long your savings last.",
+      "introAgent": "An AI agent (Claude or ChatGPT, with your own subscription) reads and sorts the statements.",
+      "privacy": "Your statements stay on this computer. Kingsmint has no server and no account. The agent you choose reads them, under your own account with its provider.",
+      "addStatements": "Add statements",
+      "ledgerFolder": "Your ledger will be in ~/Kingsmint",
+      "defaultBusy": "The folder Kingsmint in your home folder already holds other files. Make the ledger in another folder below, or open that folder if it is a ledger.",
+      "openHave": "Open a ledger you have…",
+      "myLedger": "My ledger"
     },
     "sk": {
       "trySample": "Vyskúšať ukážku",
@@ -917,7 +925,7 @@
       "andMore": "a ďalších {n}",
       "ruleApplying": "Používam…",
       "postings": "Zaúčtovanie",
-      "details": "Údaje",
+      "details": "Podrobnosti",
       "payeeHistory": "Príjemca za 12 mesiacov",
       "payeeCount": "{n}×",
       "tags": "Štítky",
@@ -1024,7 +1032,15 @@
       "newBankNote": "Túto banku kingsmint ešte nepozná. Agent sa ju naučí pri importe.",
       "forAgent": "prečíta agent",
       "forAgentNote": "Nie je to výpis v PDF ani CSV. Agent ho prečíta a opýta sa, čo s ním.",
-      "readFailed": "chyba"
+      "readFailed": "chyba",
+      "introWhat": "Kingsmint urobí z bankových výpisov prehľad tvojich peňazí: výdavky, príjmy, majetok a ako dlho ti vydržia úspory.",
+      "introAgent": "Výpisy číta a triedi AI agent (Claude alebo ChatGPT, s tvojím vlastným predplatným).",
+      "privacy": "Výpisy ostávajú v tomto počítači. Kingsmint nemá server ani účet. Číta ich agent, ktorého si vyberieš, pod tvojím vlastným účtom u jeho poskytovateľa.",
+      "addStatements": "Pridať výpisy",
+      "ledgerFolder": "Pokladnica bude v ~/Kingsmint",
+      "defaultBusy": "Priečinok Kingsmint v tvojom domovskom priečinku už obsahuje iné súbory. Vytvor pokladnicu v inom priečinku nižšie, alebo ten priečinok otvor, ak je to pokladnica.",
+      "openHave": "Otvoriť pokladnicu, ktorú máš…",
+      "myLedger": "Moja pokladnica"
     }
   },
   "agent": {
