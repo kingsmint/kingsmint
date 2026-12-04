@@ -26,13 +26,11 @@ or else in the language the user writes in.
      Compare them; delete the worse one (from `inbox/` or `documents/`) and import again.
    - `skip … exists`: the month is already imported. Compare the two statements; when the new one is
      the better source (full month, newer layout), rerun with `--force`.
-   - `skip … unknown bank`: no parser matches. Use the `add-bank` skill.
+   - `skip … unknown bank`: no parser matches. Read the file first: a bank statement goes to the `add-bank` skill;
+     anything else (a receipt, a contract, an invoice) is under "Files that are not statements" below.
    - `FAIL … sum`: the parser misread a row. Fix the parser with the `add-bank` skill.
-   - A file in `inbox/` that `kingsmint import` did not name (not a PDF or CSV, such as an Excel file): read it and
-     tell the user what it is. A bank's export: convert it to CSV as the `add-bank` skill expects and import it.
-     The owner's own bookkeeping: propose categories and rules from it with the `categorize` skill, write none of
-     its transactions into `ledger/` (they would not reconcile and would double the statements), and leave the
-     file in `inbox/` until the user says what to do with it.
+   - A file in `inbox/` that `kingsmint import` did not name (not a PDF or CSV, such as an Excel file): see "Files
+     that are not statements" below.
    - `FAIL … no account with iban` (PDF), `FAIL … must start with an IBAN` (CSV), or `no account with
      ibkr` (broker): a new account. Run `uv run kingsmint scan`, propose the account as "Accounts from
      statements" below describes, and add its `open` when the user confirms. Import again.
@@ -56,6 +54,38 @@ or else in the language the user writes in.
    the accounts `never imported`. These are what the user must download next.
 6. Run the `categorize` skill on the new transactions.
 7. Commit: `Import <banks> <months>`.
+
+## Files that are not statements
+
+A receipt, a contract, an invoice, a payslip, a bank's export, the owner's own spreadsheet. `ledger/` holds only what
+the statements show, so such a file never becomes a second transaction for a payment that a statement shows. Read it
+(`uv run python -I`), tell the user what it is and what you propose, and change nothing before they agree:
+
+- A receipt or an invoice of a payment that a statement shows (card, transfer): find the transaction by date and
+  amount (the `categorize` skill, "Editing one transaction"). Move the file to
+  `documents/<the bank account, with / for :>/<date>.<name>.<ext>` and add `document-receipt: "<that file name>"` to
+  the transaction in `ledger/`; its `document:` names the statement and stays. When the receipt shows another
+  category, change it in the same edit. Split the payment into several categories only when the user asks. The
+  statement with the payment is not imported yet: an entry in `expected.beancount`; the file stays in `inbox/` until
+  the import books the payment.
+- A receipt of a payment in cash: an entry in `cash.beancount`, as its example shows; the file goes to
+  `documents/Expenses/Cash/<date>.<name>.<ext>`.
+- A payslip: link it to the salary like a receipt. Split gross pay, tax and contributions only when the user asks.
+- A purchase or loan contract (a flat, a car, a mortgage): propose the entries in `property.beancount` (the asset at
+  its price, a loan from before the first statement) and the category of its payments in the statements: the asset
+  or the loan, not an expense (the `categorize` skill, step 4). The file goes to
+  `documents/<the asset or loan account, with / for :>/<date signed>.<name>.<ext>`, named by `document:` on the entry
+  in `property.beancount`.
+- A bank's export (an Excel file or similar): convert it to CSV as the `add-bank` skill expects and import it.
+- The owner's own bookkeeping: propose categories and rules from it with the `categorize` skill, write none of its
+  transactions into `ledger/` (they would not reconcile and would double the statements), and leave the file in
+  `inbox/` until the user says what to do with it.
+- Anything else (an insurance policy, a warranty): tell the user what it is and leave it in `inbox/` until they say.
+
+`<name>` is short, ASCII, without spaces (`lidl`, `purchase-contract`). A file named `<YYYY-MM-DD>.<name>` in
+`documents/` is a document, not a statement: `kingsmint reimport` prints `skip … a document` and does not read it, so
+never give a statement such a name. `kingsmint check` fails when a
+`document…:` value names a file that is not in the folder of one of the entry's accounts.
 
 ## Accounts from statements
 

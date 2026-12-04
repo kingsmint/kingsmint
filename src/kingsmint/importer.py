@@ -585,13 +585,21 @@ def scan(paths):
             print(f"{f.name}  FAIL {type(e).__name__}: {e}")
 
 
+def document(f):
+    """A receipt or a contract in documents/<account>/<YYYY-MM-DD>.<name>, linked by `document…:` metadata: not a statement,
+    whose name is <start>_<end>.<IBAN>."""
+    return re.match(r"\d{4}-\d\d-\d\d\.", f.name) and f.resolve().is_relative_to((ROOT / "documents").resolve())
+
+
 def main(args, clear=False):
     """Import statements; `clear`: delete the generated files first (reimport)."""
     force = "--force" in args
     paths = [Path(a) for a in args if a != "--force"] or [ROOT / "inbox"]
     # PDFs first: an account history CSV skips the years that PDF statements already cover
-    files = sorted((f for p in paths for f in ([p] if p.is_file() else p.rglob("*")) if f.suffix.lower() in (".pdf", ".csv")),
-                   key=lambda f: (f.suffix.lower() == ".csv", f.name))
+    found = [f for p in paths for f in ([p] if p.is_file() else p.rglob("*")) if f.suffix.lower() in (".pdf", ".csv")]
+    for f in filter(document, found):  # said: a statement named so by hand would be missing from the ledger
+        print(f"skip {f.name}: a document (<date>.<name> in documents/), not a statement")
+    files = sorted((f for f in found if not document(f)), key=lambda f: (f.suffix.lower() == ".csv", f.name))
     if not files:
         return print(f"nothing to import in {', '.join(map(str, paths))}")
     accounts, own, rules, ibkr = load()  # before `clear`: without the generated files, the ledger shows false errors

@@ -7,6 +7,11 @@ here is the installed version.
 
 ## Unreleased
 
+- A receipt, a contract or an invoice dropped into the Inbox is no longer taken for a statement. The agent links a
+  receipt of a card payment to the transaction (`document-receipt:`) and may correct its category, books a cash
+  receipt in `cash.beancount`, and turns a purchase or loan contract into entries in `property.beancount`; the file
+  moves to `documents/<account>/<date>.<name>`. `kingsmint reimport` leaves such files alone, so a link survives it.
+  The Inbox says that a PDF kingsmint cannot read may be another document, not only a new bank's statement.
 - The Kingsmint app's first start has one button: the start screen says what Kingsmint does, that an agent with your
   own subscription reads the statements, and that they stay on this computer; **Add statements** makes the ledger in
   ~/Kingsmint and opens the file dialog while the ledger is prepared, then shows the files in the Inbox. Python and
