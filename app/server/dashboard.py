@@ -71,10 +71,11 @@ def valued(entries) -> set[str]:
 
 
 def ticker(entries, account: str | None, currency: str) -> str | None:
-    """The commodity an account holds, other than the operating currency, when its `open` names only that one (a fund
-    or a stock that edit.add_asset opened with its ticker); else None."""
+    """The commodity of an account that edit.add_asset opened with a ticker (its `open` has `ticker:` and names only
+    that commodity); else None. An account in another currency (a EUR mortgage) is not one."""
     o = next((e for e in entries if isinstance(e, Open) and e.account == account), None)
-    return o.currencies[0] if o and o.currencies and len(o.currencies) == 1 and o.currencies[0] != currency else None
+    return o.currencies[0] if o and "ticker" in o.meta and o.currencies and len(o.currencies) == 1 \
+        and o.currencies[0] != currency else None
 
 
 def money(n) -> float | None:

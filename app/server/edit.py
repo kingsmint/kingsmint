@@ -15,7 +15,7 @@ import unicodedata
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
 
-from beancount.core.data import Balance, Close, Open, Pad
+from beancount.core.data import Balance, Close, Open, Pad, Transaction
 from beancount.parser import parser
 from fava.beans.funcs import hash_entry
 
@@ -427,6 +427,9 @@ def account_part(name: str) -> str:
 
 
 TICKER = re.compile(r"[A-Z](?:[A-Z0-9'._-]{0,22}[A-Z0-9])?")  # a commodity as Beancount takes it: VWCE, VWCE.DE
+# the ECB's currencies: not a ticker, as kingsmint rates writes their rates
+CURRENCIES = set("EUR USD JPY BGN CZK DKK GBP HUF PLN RON SEK CHF ISK NOK TRY AUD BRL CAD CNY HKD IDR ILS INR KRW MXN "
+                 "MYR NZD PHP SGD THB ZAR".split())
 
 
 def add_asset(root: Path, entries, currency: str, kind: str, owner: str, name: str, date: str, value=None,
@@ -453,7 +456,7 @@ def add_asset(root: Path, entries, currency: str, kind: str, owner: str, name: s
     if ticker := (ticker or "").strip().upper():
         if kind != "investments":
             raise EditError("A ticker is for an investment")
-        if not TICKER.fullmatch(ticker) or ticker == currency:
+        if not TICKER.fullmatch(ticker) or ticker in CURRENCIES | {currency}:
             raise EditError(f"Not a ticker: {ticker!r}")
         try:
             count = Decimal(str(units).replace(",", "."))
@@ -465,7 +468,9 @@ def add_asset(root: Path, entries, currency: str, kind: str, owner: str, name: s
             raise EditError("The price per unit")
         if not is_open(entries, OPENING, day):
             raise EditError(f"{OPENING!r} is not open on {day}")
-        block = (f'\n{day} open {account} {ticker}\n  liquid: "false"\n{day} * "{title}" "Value when acquired"\n'
+        # ticker: what kingsmint rates asks Yahoo Finance for, and what makes a new value a new price
+        block = (f'\n{day} open {account} {ticker}\n  liquid: "false"\n  ticker: "{ticker}"\n'
+                 f'{day} * "{title}" "Value when acquired"\n'
                  f"  {account}  {count.normalize():f} {ticker} {{{amount_of(value)} {currency}}}\n  {OPENING}\n")
         path = root / "property.beancount"
         write(path, appended(path, block))
@@ -540,6 +545,9 @@ def revalue(root: Path, entries, currency: str, account: str, date: str, value, 
         path = root / "property.beancount"
         write(path, appended(path, f"\n{day} price {held}  {number} {currency}\n"))
         return f"Price: {held} {day} {number} {currency}"
+    opened = next(e for e in entries if isinstance(e, Open) and e.account == account)
+    if opened.currencies and currency not in opened.currencies:
+        raise EditError(f"{account} holds {', '.join(opened.currencies)}: change its value in Fava")
     path, text = root / "property.beancount", None
     if replace:
         entries, text = without_value(root, entries, account, replace)
@@ -551,6 +559,16 @@ def revalue(root: Path, entries, currency: str, account: str, date: str, value, 
         raise EditError(f"{account} has a value on {day} already")
     debt = account.startswith("Liabilities:")
     other, number = (INTEREST, -number) if debt else (REVALUATION, number)
+    # a pad with nothing to pad is an error of the ledger (Unused Pad entry). The balance on `day`: from the last
+    # `balance` before it, as the padding amounts were computed with the replaced value in place; no pad lies between
+    last = max((e for e in entries if isinstance(e, Balance) and e.account == account and e.date <= day),
+               key=lambda e: e.date, default=None)
+    now = (last.amount.number if last else Decimal(0)) + sum(
+        (p.units.number for e in entries if isinstance(e, Transaction) and e.flag != "P" and e.date <= day
+         and (not last or e.date >= last.date) for p in e.postings
+         if p.account == account and p.units.currency == currency), Decimal(0))
+    if now == number:
+        raise EditError(f"{account} is worth {abs(number)} {currency} on {day} already")
     block = "" if any(isinstance(e, Open) and e.account == other for e in entries) else (
         f"\n{min(day, dt.date(2000, 1, 1))} open {INTEREST}  ; a debt's interest and fees\n  need: \"essential\"\n"
         if debt else

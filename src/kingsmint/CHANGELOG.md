@@ -11,10 +11,11 @@ here is the installed version.
   account showed – and a balance line at 0.
 - `kingsmint rates` writes the prices of every currency the ledger uses, not only USD, and in its operating currency
   (CZK per USD through the ECB's EUR rates), so a ledger in another currency than EUR gets its rates too. It also
-  writes the month-end closes and the last price of each ticker that an investment holds (`VWCE.DE`, `AAPL`) from
-  Yahoo Finance, converted at the ECB rate of the day: Fava and the overview take only a price in the operating
-  currency. It says which tickers Yahoo does not know. The Kingsmint app runs it once a day, and at once after a new
-  ticker.
+  writes the month-end closes and the last price of each ticker of an investment (`ticker: "VWCE.DE"` in its `open`,
+  as the app writes it) from Yahoo Finance, converted at the ECB rate of the day: Fava and the overview take only a
+  price in the operating currency. It says which tickers Yahoo does not know; one Yahoo does not answer for keeps its
+  prices. The Kingsmint app runs it once a day, and at once after a new ticker, and saves the prices as their own
+  version "Prices", which **Undo** passes over.
 - An investment in the Kingsmint app takes a ticker (`VWCE.DE`): the form asks the units and the price of one, and books
   them at cost. **+ New price** in its transactions writes `price VWCE.DE …` to `property.beancount`: the units stay,
   and the net worth counts them at the last price.
@@ -71,6 +72,7 @@ here is the installed version.
   after `include "budgets.beancount"` in `main.beancount`, and add the template's sentence about
   `expected.beancount` to `CLAUDE.md`, after the one about `cash.beancount`. Why: payments recorded before the bank
   books them live there, and the agent needs to know where.
+
 ## 0.2.6
 
 - The Kingsmint app shows the trends without Fava: **Categories | Trends** in an expense account's view (Expenses, ⌘4,

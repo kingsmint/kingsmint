@@ -4,6 +4,7 @@ import datetime as dt
 import importlib.util
 import re
 import shutil
+import threading
 import sys
 import types
 from pathlib import Path
@@ -439,7 +440,7 @@ def test_investment_with_a_ticker(ledger, tmp_path):
                                  value="105,2", ticker=" vwce.de ", units="10,5") == ok
     assert methods["asset_value"](account=fund, date="2024-12-31", value="120") == ok
     text = (root / "property.beancount").read_text()
-    assert text.endswith(f'\n2024-01-15 open {fund} VWCE.DE\n  liquid: "false"\n'
+    assert text.endswith(f'\n2024-01-15 open {fund} VWCE.DE\n  liquid: "false"\n  ticker: "VWCE.DE"\n'
                          '2024-01-15 * "svetový fond" "Value when acquired"\n'
                          f'  {fund}  10.5 VWCE.DE {{105.20 EUR}}\n  Equity:Opening-Balances\n'
                          '\n2024-12-31 price VWCE.DE  120.00 EUR\n')
@@ -449,12 +450,61 @@ def test_investment_with_a_ticker(ledger, tmp_path):
     d = methods["dashboard"](period="2024-12")
     mine = next(a for a in d["accounts"] if a["account"] == fund)
     assert mine["valued"] and mine["history"][-1] == 1260.0 and mine["history"][-12] == 1104.6  # 10.5 × 120, × 105.2
-    for bad in (dict(kind="property"), dict(ticker="1X"), dict(ticker="EUR"), dict(units="0"), dict(units="x"),
+    for bad in (dict(kind="property"), dict(ticker="1X"), dict(ticker="EUR"), dict(ticker="usd"), dict(units="0"), dict(units="x"),
                 dict(value="")):
         args = dict(kind="investments", owner="Me", name="Iný fond", date="2024-01-15", value="1", ticker="X",
                     units="1") | bad
         assert methods["asset_save"](**args)["error"], bad
     assert methods["asset_value"](account=fund, date="2024-12-31", value="1", replace="2024-12-31")["error"]
+
+
+def test_a_value_that_cannot_be_entered(ledger, tmp_path):
+    """The value an asset has already (a pad with nothing to pad breaks the ledger), and an account in another
+    currency (a EUR mortgage of a CZK ledger: not a ticker, its price would be the rate of EUR) are refused, and the
+    file stays."""
+    root = tmp_path / "ledger"
+    shutil.copytree(ledger, root)
+    ui = tmp_path / "ui"
+    ui.mkdir()
+    shutil.copy(SERVER.parent / "ui" / "i18n.json", ui)
+    methods = server.make_app(root / "main.beancount", ui).state.methods
+    flat = "Assets:Me:Property:Byt"
+    assert methods["asset_save"](kind="property", owner="Me", name="Byt", date="2020-03-01", value="1000")["saved"]
+    assert methods["asset_save"](kind="liabilities", owner="Me", name="Pôžička", date="2020-03-01")["saved"]
+    assert methods["asset_value"](account="Liabilities:Pôžička", date="2020-06-30", value="0")["error"]  # owes 0 already
+    assert methods["asset_value"](account=flat, date="2024-12-31", value="1000")["error"]
+    assert methods["asset_value"](account=flat, date="2024-12-31", value="1200")["saved"]
+    # the same as the value it replaces is no change of the ledger: refused, as it would be the value before it
+    assert methods["asset_value"](account=flat, date="2024-12-31", value="1000", replace="2024-12-31")["error"]
+    assert methods["asset_value"](account=flat, date="2024-12-31", value="1300", replace="2024-12-31")["saved"]
+    # moved after a later value: the balance there is that value's, not what the stale padding gives
+    assert methods["asset_value"](account=flat, date="2025-01-31", value="1500")["saved"]
+    assert methods["asset_value"](account=flat, date="2025-03-31", value="1500", replace="2024-12-31")["error"]
+    assert methods["asset_value"](account=flat, date="2025-03-31", value="1600", replace="2024-12-31")["saved"]
+    with (root / "property.beancount").open("a") as f:
+        f.write("\n2020-01-01 open Liabilities:Hypoteka-Eur USD\n")
+    before = (root / "property.beancount").read_text()
+    methods = server.make_app(root / "main.beancount", ui).state.methods
+    assert methods["transactions"](start="2024-01", end="2024-12", account="Liabilities:Hypoteka-Eur")["ticker"] is None
+    assert "Fava" in methods["asset_value"](account="Liabilities:Hypoteka-Eur", date="2024-12-31", value="5")["error"]
+    assert (root / "property.beancount").read_text() == before
+    _, errors, _ = loader.load_file(str(root / "main.beancount"))
+    assert not errors
+
+
+def test_prices_once(tmp_path, monkeypatch):
+    """The price refresh saves prices.beancount as its own version, and tries again after a failure or a ticker Yahoo
+    did not answer for."""
+    from kingsmint import rates
+    saved = []
+    monkeypatch.setattr(server.versions, "save_prices", saved.append)
+    lock = threading.Lock()
+    monkeypatch.setattr(rates, "write", lambda root: ["X.DE: Yahoo Finance does not know it"])
+    assert server.prices_once(tmp_path, lock) is False and saved == [tmp_path]
+    monkeypatch.setattr(rates, "write", lambda root: [f"VWCE.DE: Yahoo Finance did not answer; {rates.AGAIN}"])
+    assert server.prices_once(tmp_path, lock) is True
+    monkeypatch.setattr(rates, "write", lambda root: (_ for _ in ()).throw(RuntimeError("cannot download")))
+    assert server.prices_once(tmp_path, lock) is True and len(saved) == 2
 
 
 def test_budgets_in_the_overview(tmp_path, monkeypatch):
