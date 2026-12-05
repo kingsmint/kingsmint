@@ -20,7 +20,7 @@ from beancount.core.data import Balance, Close, Commodity, Open, Pad, Price, Tra
 from beancount.parser import parser
 from fava.beans.funcs import hash_entry
 
-from dashboard import CASH, tickers, valued
+from dashboard import CASH, TYPES, meanings, tickers, valued
 from kingsmint import importer, merge
 from kingsmint.banks.common import Txn
 from ledger_settings import write
@@ -475,7 +475,7 @@ def add_asset(root: Path, entries, currency: str, kind: str, owner: str, name: s
               ticker: str | None = None, units=None) -> str:
     """Opens an asset that no statement shows in property.beancount, from `date`: Assets:<owner>:<Property|Investments|
     Loans>:<Name>, or Assets:<owner>:<Name> for `kind` other, with `liquid: "false"` (the runway leaves it out); or,
-    for `kind` liabilities, a debt Liabilities:<Name> (liabilities are not split by owner). A `value` is what it was
+    for `kind` liabilities, a debt Liabilities:<Name> (liabilities are not split by owner). `owner`: any name, or none. A `value` is what it was
     worth (or what was owed) on `date`, against Equity:Opening-Balances, as property.beancount's purchase price;
     without one, the bank payments categorized to the account give its value. An investment is a platform: its money
     and the units of tickers (trade); given a `ticker`, it starts with `units` of it worth `value` in all, at cost
@@ -483,8 +483,14 @@ def add_asset(root: Path, entries, currency: str, kind: str, owner: str, name: s
     rates downloads. Returns the version's message."""
     if kind not in ASSET_KINDS:
         raise EditError(f"A kind is one of {', '.join(ASSET_KINDS)}")
-    if owner not in ("Me", "Co"):
-        raise EditError("The owner is Me or Co")
+    # any owner's name: in the account as its part, and as `km-owner` when the part differs ("Jana Nová" -> Jana-Nová)
+    who = plain(owner or "", "Owner")
+    if (part := account_part(who)) in TYPES + ("Transit",):
+        raise EditError(f"{who!r} is not an owner's name")
+    # the name says the owner where the part is the name, and where a type word follows it or the owner is known
+    named = part == who and (kind not in ("other", "liabilities") or part in {m["owner"] for m in meanings(entries).values()})
+    owned = f'  km-owner: "{who}"\n' if who and not named and kind != "liabilities" else ""
+    owner = part
     title = plain(name or "", "Name")
     if not (part := account_part(title)):
         raise EditError("Name the asset with letters or digits")
@@ -507,12 +513,12 @@ def add_asset(root: Path, entries, currency: str, kind: str, owner: str, name: s
             raise EditError("What the units were worth then")
         if not is_open(entries, OPENING, day):
             raise EditError(f"{OPENING!r} is not open on {day}")
-        block = (f'{opening}  liquid: "false"\n{commodity(entries, ticker, day)}{day} * "{title}" "Value when acquired"\n'
+        block = (f'{opening}{owned}  liquid: "false"\n{commodity(entries, ticker, day)}{day} * "{title}" "Value when acquired"\n'
                  f"  {account}  {count.normalize():f} {ticker} {{{{{amount_of(value)} {currency}}}}}\n  {OPENING}\n")
         path = root / "property.beancount"
         write(path, appended(path, block))
         return f"Asset: {account}"
-    block = opening + ("" if debt else '  liquid: "false"\n')
+    block = opening + owned + ("" if debt else '  liquid: "false"\n')
     if value not in (None, ""):
         number = -amount_of(value) if debt else amount_of(value)
         if not is_open(entries, OPENING, day):
@@ -642,7 +648,7 @@ def trade(root: Path, entries, currency: str, account: str, date: str, ticker: s
     a sale gives `total` less the fee to the account's money, takes the units first in first out, and its gain goes to
     Income:Investments:Gains. `now`: `units` is what the account holds now; the units more than it held are bought
     for all its money. Returns the version's message."""
-    if account not in valued(entries) or account.split(":")[2:3] != ["Investments"]:
+    if account not in valued(entries) or meanings(entries)[account]["kind"] != "investments":
         raise EditError(f"{account!r} is not an investment whose trades you enter")
     o = next(e for e in entries if isinstance(e, Open) and e.account == account)
     if o.currencies:  # an investment the app opened for one ticker before

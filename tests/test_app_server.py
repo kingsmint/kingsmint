@@ -351,14 +351,16 @@ def test_assets_without_statements(ledger, tmp_path):
     text = (root / "property.beancount").read_text()
     assert text.endswith(f'\n2020-03-01 open {flat}\n  liquid: "false"\n2020-03-01 * "Byt Ružinov" "Value when acquired"\n'
                          f'  {flat}  150000.00 EUR\n  Equity:Opening-Balances\n'
-                         '\n2024-01-01 open Assets:Co:Auto\n  liquid: "false"\n'
+                         '\n2024-01-01 open Assets:Co:Auto\n  km-owner: "Co"\n  liquid: "false"\n'
                          '\n2000-01-01 open Equity:Revaluation  ; an asset\'s value above or below what it cost\n'
                          f'\n2024-12-31 pad {flat} Equity:Revaluation\n2025-01-01 balance {flat}  210000.50 EUR\n'
                          f'\n2025-06-30 pad {flat} Equity:Revaluation\n2025-07-01 balance {flat}  200000.00 EUR\n')
     _, errors, _ = loader.load_file(str(root / "main.beancount"))
     assert not errors
     d = methods["dashboard"]()
-    assert next(a for a in d["accounts"] if a["account"] == "Assets:Co:Auto")["history"][-1] == 0  # shows with no value
+    auto = next(a for a in d["accounts"] if a["account"] == "Assets:Co:Auto")
+    assert auto["history"][-1] == 0 and auto["owner"] == "Co" and auto["name"] == "Auto"  # shows with no value
+    assert d["owners"] == ["Co", "Me"]
     mine = next(a for a in d["accounts"] if a["account"] == flat)
     assert mine["valued"] and mine["kind"] == "property" and mine["history"][-1] == 200000.0
     assert not any(a.startswith("Income") and "Revaluation" in a for a in d["flows"])
@@ -385,7 +387,7 @@ def test_assets_without_statements(ledger, tmp_path):
     assert not errors
 
     before = (root / "property.beancount").read_text()
-    for bad in (dict(kind="car"), dict(owner="Ja"), dict(name=" "), dict(name="Byt \"A\""), dict(name="Byt Ružinov"),
+    for bad in (dict(kind="car"), dict(owner="Bank"), dict(owner='"'), dict(name=" "), dict(name="Byt \"A\""), dict(name="Byt Ružinov"),
                 dict(date="2020-02-30"), dict(value="-1"), dict(value="x")):
         args = dict(kind="property", owner="Me", name="Chata", date="2020-03-01") | bad
         assert methods["asset_save"](**args)["error"], bad
@@ -394,6 +396,16 @@ def test_assets_without_statements(ledger, tmp_path):
         args = dict(account=flat, date="2026-01-31", value="1") | bad
         assert methods["asset_value"](**args)["error"], bad
     assert (root / "property.beancount").read_text() == before
+    # any owner: a name the account part cannot hold also goes to km-owner; a known owner's other asset needs none
+    assert methods["asset_save"](kind="property", owner="Jana Nová", name="Chata", date="2020-03-01")["saved"]
+    assert methods["asset_save"](kind="other", owner="Me", name="Bicykel", date="2020-03-01")["saved"]
+    text = (root / "property.beancount").read_text()
+    assert text.endswith('\n2020-03-01 open Assets:Jana-Nová:Property:Chata\n  km-owner: "Jana Nová"\n  liquid: "false"\n'
+                         '\n2020-03-01 open Assets:Me:Bicykel\n  liquid: "false"\n')
+    d = methods["dashboard"]()
+    assert d["owners"] == ["Co", "Jana Nová", "Me"]
+    chata = next(a for a in d["accounts"] if a["account"] == "Assets:Jana-Nová:Property:Chata")
+    assert (chata["owner"], chata["name"]) == ("Jana Nová", "Chata")
 
 
 def test_debts_without_statements(ledger, tmp_path):

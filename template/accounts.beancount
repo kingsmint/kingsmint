@@ -1,6 +1,9 @@
-; Accounts. Assets are split by owner (Me / Co); income and expenses are not: all money is yours,
-; and the paying account already shows who paid. Then by type: Assets:<Me|Co>:Bank:<Bank>:<Kind>,
-; Assets:Me:Investments:<Broker>:Cash and :Securities, Assets:Me:Property:<Place>, Assets:Me:Loans (money lent).
+; Accounts. Assets are split by owner, any name (Me, a partner, a child, a company); income and expenses
+; are not: the money is shared, and the paying account already shows who paid. A company with its own
+; bookkeeping gets its own ledger. Then by type: Assets:<owner>:Bank:<Bank>:<Kind>,
+; Assets:<owner>:Investments:<Broker>:Cash and :Securities, Assets:<owner>:Property:<Place>, Assets:<owner>:Loans
+; (money lent). An account whose name does not say this says it on its `open`: `km-kind` (current, savings,
+; investments, property, loans, other), `km-owner`, `km-name` (the name the app shows).
 ; `iban` metadata tells the importer which account a statement belongs to, and marks transfers
 ; between own accounts (they go through Assets:Transit, which must return to 0).
 ; `statements_until`: the last day with imported history; later transfers to it go through rules.

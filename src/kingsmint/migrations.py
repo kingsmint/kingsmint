@@ -5,6 +5,7 @@ it changes nothing that is already as the template has it, and a part the owner 
 Optional steps of the CHANGELOG (suggestions to the owner) are not migrations.
 """
 
+import re
 from pathlib import Path
 
 
@@ -134,6 +135,41 @@ def v0_2_7(led: Ledger) -> list[str]:
                        "expected.beancount"):
         left.append("In `CLAUDE.md`, after the sentence about `cash.beancount`, add the sentence about "
                     "`expected.beancount` from the template.")
+    left += owners(led)
+    return left
+
+
+# 0.2.7: the runway takes the assets of any owner and reads `km-kind`; the comments say that owners are any names
+OLD_LIQUID = ("WHERE account ~ '^Assets:(Me|Co):' AND account !~ '^Assets:(Me|Co):(Property|Loans)(:|$)' AND "
+              "coalesce(str(open_meta(account, 'liquid')), '') != 'false' GROUP BY account")
+OLD_RUNWAY = ('; Runway = liquid money / baseline. Mark illiquid assets with liquid: "false"; property and loans given\n'
+              "; (Assets:Me:Property, Assets:Me:Loans, and the same under Co) count as illiquid by their name too.\n")
+OLD_MODEL = "- Assets are split by owner (`Assets:Me`, `Assets:Co`); income and expenses are not: all money is the owner's.\n"
+OLD_ACCOUNTS = ("; Accounts. Assets are split by owner (Me / Co); income and expenses are not: all money is yours,\n"
+                "; and the paying account already shows who paid. Then by type: Assets:<Me|Co>:Bank:<Bank>:<Kind>,\n"
+                "; Assets:Me:Investments:<Broker>:Cash and :Securities, Assets:Me:Property:<Place>, Assets:Me:Loans (money "
+                "lent).\n")
+
+
+def owners(led: Ledger) -> list[str]:
+    left = []
+    main = (led.template / "main.beancount").read_text(encoding="utf-8")
+    liquid = re.search(r"WHERE account ~ '\^Assets:' .*? GROUP BY account", main)[0]
+    if not led.replace("main.beancount", OLD_LIQUID, liquid, liquid):
+        left.append("In `main.beancount`, in the query `Liquid money`, take the `WHERE` from the template: every "
+                    "`Assets` account but `Assets:Transit`, property and loans (by `km-kind` or name) and "
+                    "`liquid: \"false\"`, of any owner, not only `Me` and `Co`. Keep the owner's own conditions.")
+    runway = main[main.index("; Runway = "):main.index('2000-01-01 query "Baseline"')]
+    led.replace("main.beancount", OLD_RUNWAY, runway, "by their km-kind")  # comments only: an owner's own text stays
+    model = (led.template / "CLAUDE.md").read_text(encoding="utf-8")
+    if not led.replace("CLAUDE.md", OLD_MODEL,
+                       model[model.index("- Assets are split by owner"):model.index("- Money between")], "km-kind"):
+        left.append("In `CLAUDE.md`, under Model, replace the line about owners (`Assets:Me`, `Assets:Co`) with the "
+                    "template's two lines: owners are any names, and the `km-` metadata of an account's `open`.")
+    accounts = (led.template / "accounts.beancount").read_text(encoding="utf-8")
+    if not led.replace("accounts.beancount", OLD_ACCOUNTS, accounts[:accounts.index("; `iban` metadata")], "km-kind"):
+        left.append("In `accounts.beancount`, in the header, say what the template's header says of owners (any names) "
+                    "and of the `km-` metadata.")
     return left
 
 

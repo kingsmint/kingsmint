@@ -10,13 +10,16 @@
   import { t } from "./i18n.js";
   import { rpc } from "./util.js";
 
-  // account: the asset to value, or none for a new one of `kind` (edit.ASSET_KINDS); at: its value to change; company:
-  // the ledger has a company's accounts (Assets:Co:), so a new asset asks whose it is; done(r): after a save, what rpc
-  // gave and the date; after a cancel, null
-  let { account = null, at = null, company = false, kind = "property", done } = $props();
+  // account: the asset to value, or none for a new one of `kind` (edit.ASSET_KINDS); at: its value to change; owners:
+  // the ledger's, picked when there are several, and a new one can be typed; done(r): after a save, what rpc gave and
+  // the date; after a cancel, null
+  let { account = null, at = null, owners = [], kind = "property", done } = $props();
 
   const today = new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);
-  let owner = $state("Me");
+  // a new ledger's first owner is Me, as accounts.beancount names it
+  let owner = $state(untrack(() => (owners.includes("Me") || !owners.length ? "Me" : owners[0])));
+  let other = $state(false); // a new owner, typed
+  let typed = $state("");
   let name = $state("");
   // the value to change only starts the form: what one types then is the form's
   let date = $state(untrack(() => at?.date) ?? today);
@@ -25,7 +28,7 @@
   let units = $state("");
   let busy = $state(false);
   let error = $state("");
-  const bad = $derived(/["\\]/.test(name) ? t("assetNameChars") : "");
+  const bad = $derived(/["\\]/.test(name + typed) ? t("assetNameChars") : "");
   const debt = $derived(account ? account.startsWith("Liabilities:") : kind === "liabilities");
   // what one types, with a comma or a dot: the server takes both
   const num = (v) => Number(String(v ?? "").trim().replace(",", "."));
@@ -35,6 +38,7 @@
   const ok = $derived(
     date &&
       !bad &&
+      (!other || typed.trim()) &&
       (account ? has(value) : name.trim() && (priced ? num(units) > 0 && has(value) : blank(value) || has(value))),
   );
   const valueLabel = $derived(
@@ -68,7 +72,7 @@
       ? rpc("asset_value", { account, date, value: v, replace: at?.date })
       : rpc("asset_save", {
           kind,
-          owner,
+          owner: other ? typed : owner,
           name,
           date,
           value: v,
@@ -94,15 +98,21 @@
         <span>{t("assetName")}</span>
         <input type="text" bind:value={name} placeholder={t(`assetNameHint_${kind}`)} use:focus onkeydown={enter} />
       </label>
-      {#if company && !debt}
-        <!-- whose: only a ledger with a company's accounts asks -->
-        <div class="owner">
-          <span>{t("assetOwner")}</span>
-          <wa-radio-group orientation="horizontal" size="small" value={owner} onchange={(e) => (owner = e.currentTarget.value)}>
-            <wa-radio appearance="button" value="Me">{t("assetOwnerMe")}</wa-radio>
-            <wa-radio appearance="button" value="Co">{t("assetOwnerCo")}</wa-radio>
-          </wa-radio-group>
-        </div>
+      {#if !debt}
+        <!-- whose: picked where the ledger has several owners; a new one typed -->
+        {#if other}
+          <label class="owner">
+            <span>{t("assetOwner")}</span>
+            <input type="text" bind:value={typed} placeholder={t("assetOwnerHint")} onkeydown={enter} />
+          </label>
+        {:else if owners.length > 1}
+          <div class="owner">
+            <span>{t("assetOwner")}</span>
+            <wa-radio-group orientation="horizontal" size="small" value={owner} onchange={(e) => (owner = e.currentTarget.value)}>
+              {#each owners as o (o)}<wa-radio appearance="button" value={o}>{o}</wa-radio>{/each}
+            </wa-radio-group>
+          </div>
+        {/if}
       {/if}
       {#if !debt && kind === "investments"}
         <label class="ticker">
@@ -134,7 +144,11 @@
   </div>
   <p class="muted note">{note}</p>
   <div class="foot">
-    <span></span>
+    {#if !account && !debt && !other}
+      <wa-button size="small" appearance="plain" onclick={() => (other = true)}>{t("assetOwnerNew")}</wa-button>
+    {:else}
+      <span></span>
+    {/if}
     <div class="buttons">
       <wa-button size="small" appearance="filled" onclick={() => done(null)}>{t("cancel")}</wa-button>
       <wa-button size="small" variant="brand" disabled={busy || !ok} onclick={submit}>{t("save")}</wa-button>

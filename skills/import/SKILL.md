@@ -92,17 +92,24 @@ never give a statement such a name. `kingsmint check` fails when a
 `uv run kingsmint scan` prints one line per file: bank, IBAN (or broker account), currency, period,
 `holder`, `type`, and the account it belongs to, or `NEW`. Derive each new account from it:
 
-- Owner: `Assets:Co` when the holder is a company (`s.r.o.`, `a.s.`, `spol.`, `GmbH`, `Ltd`, `Inc`, ...),
-  `Assets:Me` when it is a person. A joint holder ("A and B") is `Assets:Me`; the other person is a
-  partner who shares the assets: propose `Equity:<First name>` for the money they send.
-- Name: `Assets:<Me|Co>:Bank:<Bank>:<Kind>`. `<Bank>` is the short name people use, in ASCII (`VUB`,
+- Owner: any name, in ASCII without spaces. Use the owners `accounts.beancount` already has; for a new one,
+  `Me` for the user, `Co` for the user's company (`s.r.o.`, `a.s.`, `spol.`, `GmbH`, `Ltd`, `Inc`, ...),
+  the first name for another person (a child's account: `Assets:Jana`). A joint holder ("A and B") is the user's
+  owner; the other person is a partner who shares the assets: propose `Equity:<First name>` for the money they
+  send. Income and expenses are not split by owner. A company with its own bookkeeping belongs in its own ledger:
+  ask before adding its accounts.
+- Name: `Assets:<owner>:Bank:<Bank>:<Kind>`. `<Bank>` is the short name people use, in ASCII (`VUB`,
   `Tatra`, `Fio`). `<Kind>` comes from `type` and the currency: `Current` for a current account,
   `Savings` for a savings account, the currency code (`USD`) for a second currency at the same bank and
-  owner. A broker is `Assets:<Me|Co>:Investments:<Broker>:Cash` with `ibkr` metadata, plus
+  owner. A broker is `Assets:<owner>:Investments:<Broker>:Cash` with `ibkr` metadata, plus
   `:Securities "FIFO"` next to it; `<Broker>` is `IBKR` or the introducing broker such as `Lynx`.
 - An account history CSV has no holder. Import the PDFs first, then look for transfers to its IBAN:
   `uv run bean-query -q main.beancount "SELECT date, account, payee, narration, position WHERE entry_meta('iban') = '<IBAN>'"`.
   The user's own name or "Sporenie" from their account shows the owner and the kind.
+- A ledger with its own names (the user's own Beancount files, another language, no owner part such as
+  `Assets:Checking`): keep them, and never rename an account. Where a name does not show the kind or the owner,
+  add metadata to the account's `open`: `km-kind` (`current`, `savings`, `investments`, `property`, `loans`,
+  `other`), `km-owner` (any name), and `km-name` for the name the Kingsmint app shows.
 
 Ask the user, in one numbered list, only when the statements cannot show it: no holder and no
 transfers, two accounts that would get the same name (ask for a short name), or a type that is neither

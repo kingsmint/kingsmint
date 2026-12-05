@@ -12,6 +12,13 @@ here is the installed version.
   ⌘N opens the cash payment over the view that shows, without going to the transactions first; its button above the
   transactions shows ⌘N. The form starts with the category of the page it opens over (Food: its categories, Groceries and Restaurants, one click away under the field). A click beside the
   cash payment's dialog keeps it open, so a filled form and its receipt are not lost.
+- An owner of assets can have any name, not only `Me` and `Co`: a partner, a child, several companies
+  (`Assets:Jana:Bank:VUB:Current`). The runway counts the money of every owner. The Kingsmint app's asset form
+  offers the ledger's owners when it has several, and **Another owner** takes a new name; the net worth shows an
+  owner's badge with its name when the ledger has more than one owner. A ledger with its own account names (an
+  existing Beancount ledger, another language) says what an account is in metadata on its `open`: `km-kind`
+  (current, savings, investments, property, loans, other), `km-owner`, and `km-name`, the name the app shows. The
+  metadata wins over the name; the agent adds it and never renames the owner's accounts.
 - The Kingsmint app's net worth reads at a glance: its total and change on top, a bar of what it is made of, and the
   chart on a click; then a card per group (money, the current and savings accounts together; investments; property;
   money lent; other; debts) with its total and its accounts by their short names (`Byt Kosice`, `VUB · Current`),
@@ -111,6 +118,11 @@ here is the installed version.
 
 ### Ledger
 
+- In `main.beancount`, in the query `Liquid money`, take the `WHERE` from the template: every `Assets` account but
+  `Assets:Transit`, property and loans (by `km-kind`, else by name) and `liquid: "false"`. Before, only `Assets:Me`
+  and `Assets:Co` counted, so the money of another owner (`Assets:Jana`) was left out of the runway. Also take the
+  comments above the query, the header of `accounts.beancount` and the line about owners in `CLAUDE.md` from the
+  template: owners are any names, and `km-` metadata says what an account's name does not.
 - Create `expected.beancount` as in the kingsmint template (its header comment), add `include "expected.beancount"`
   after `include "budgets.beancount"` in `main.beancount`, and add the template's sentence about
   `expected.beancount` to `CLAUDE.md`, after the one about `cash.beancount`. Why: payments recorded before the bank
