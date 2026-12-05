@@ -23,5 +23,8 @@ their own directory (`ROOT = Path.cwd()`).
 - A commit message says what changed in the first line, and in the body why: the problem, what the user
   reported, what was tested. `src/kingsmint/CHANGELOG.md` gets a line for each change a user notices; a change to `template/` also gets
   a line under `### Ledger`, saying what to change in an existing ledger and why.
+- The app's pages (`app/ui`) take their layout from Web Awesome's utility classes in the markup (`wa-stack`,
+  `wa-cluster`, `wa-split`, `wa-grid`, `wa-gap-*`, `wa-align-*`, `wa-caption-s`, `wa-color-text-quiet`), as CUBE CSS
+  composes; `style.css` holds only a block's own look that no utility gives: its border, colors, states.
 - Skills follow the writing rules for agent documents: steps with a clear end condition, reference only
   where a branch needs it.

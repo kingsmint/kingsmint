@@ -12,14 +12,15 @@ import binascii
 import datetime as dt
 import re
 import unicodedata
+from collections import defaultdict
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
 
-from beancount.core.data import Balance, Close, Open, Pad, Transaction
+from beancount.core.data import Balance, Close, Commodity, Open, Pad, Price, Transaction
 from beancount.parser import parser
 from fava.beans.funcs import hash_entry
 
-from dashboard import CASH, ticker, valued
+from dashboard import CASH, tickers, valued
 from kingsmint import importer, merge
 from kingsmint.banks.common import Txn
 from ledger_settings import write
@@ -419,6 +420,44 @@ OPENING = "Equity:Opening-Balances"
 REVALUATION = "Equity:Revaluation"
 # a debt's new balance: what it grew by beyond the payments is interest (or a fee), an expense fixed by contract
 INTEREST = "Expenses:Loans:Interest"
+# a sale's gain and a trade's fee, as the broker import (kingsmint.banks.intl.ibkr) books them
+GAINS = "Income:Investments:Gains"
+FEES = "Expenses:Investments:Fees"
+
+
+def ticker_of(ticker: str, currency: str) -> str:
+    """A ticker as the page sends it, as a commodity: " vwce.de " -> "VWCE.DE"; not a currency."""
+    ticker = (ticker or "").strip().upper()
+    if not TICKER.fullmatch(ticker) or ticker in CURRENCIES | {currency}:
+        raise EditError(f"Not a ticker: {ticker!r}")
+    return ticker
+
+
+def units_of(units) -> Decimal:
+    try:
+        count = Decimal(str(units).replace(",", "."))
+    except InvalidOperation:
+        raise EditError(f"Not a number of units: {units!r}") from None
+    if not count.is_finite():
+        raise EditError(f"Not a number of units: {units!r}")
+    return count
+
+
+def commodity(entries, ticker: str, day: dt.date) -> str:
+    """The `commodity` of a new ticker, with `ticker:` (its symbol at Yahoo Finance: kingsmint rates downloads its
+    prices); none when the ledger declares it already."""
+    if any(isinstance(e, Commodity) and e.currency == ticker for e in entries):
+        return ""
+    return f'{day} commodity {ticker}\n  ticker: "{ticker}"\n'
+
+
+def opened(entries, account: str, day: dt.date, name: str) -> str:
+    """The block that opens `account` when the ledger has none: an investment's gains and fees, as the broker import
+    books them."""
+    if any(isinstance(e, Open) and e.account == account for e in entries):
+        return ""
+    return f"\n{min(day, dt.date(2000, 1, 1))} open {account}  ; {name}\n" + (
+        '  need: "income-linked"\n' if account == FEES else "")
 
 
 def account_part(name: str) -> str:
@@ -438,9 +477,10 @@ def add_asset(root: Path, entries, currency: str, kind: str, owner: str, name: s
     Loans>:<Name>, or Assets:<owner>:<Name> for `kind` other, with `liquid: "false"` (the runway leaves it out); or,
     for `kind` liabilities, a debt Liabilities:<Name> (liabilities are not split by owner). A `value` is what it was
     worth (or what was owed) on `date`, against Equity:Opening-Balances, as property.beancount's purchase price;
-    without one, the bank payments categorized to the account give its value. An investment with a `ticker` holds only
-    that commodity: `units` of it at the price `value` per unit, at cost (implicit_prices makes that the price of the
-    day); revalue then writes its new price. Returns the version's message."""
+    without one, the bank payments categorized to the account give its value. An investment is a platform: its money
+    and the units of tickers (trade); given a `ticker`, it starts with `units` of it worth `value` in all, at cost
+    (implicit_prices makes that the price of the day), and the ticker's `commodity` gets `ticker:`, which kingsmint
+    rates downloads. Returns the version's message."""
     if kind not in ASSET_KINDS:
         raise EditError(f"A kind is one of {', '.join(ASSET_KINDS)}")
     if owner not in ("Me", "Co"):
@@ -453,29 +493,26 @@ def add_asset(root: Path, entries, currency: str, kind: str, owner: str, name: s
     account = f"Liabilities:{part}" if debt else ":".join(x for x in ("Assets", owner, ASSET_KINDS[kind], part) if x)
     if any(isinstance(e, Open) and e.account == account for e in entries):
         raise EditError(f"{account} is open already")
+    # an investment is a platform (XTB, a fund's account): money and the units of tickers bought there, sold first in
+    # first out
+    opening = f'\n{day} open {account}' + (' "FIFO"' if kind == "investments" else "") + "\n"
     if ticker := (ticker or "").strip().upper():
         if kind != "investments":
             raise EditError("A ticker is for an investment")
-        if not TICKER.fullmatch(ticker) or ticker in CURRENCIES | {currency}:
-            raise EditError(f"Not a ticker: {ticker!r}")
-        try:
-            count = Decimal(str(units).replace(",", "."))
-        except InvalidOperation:
-            raise EditError(f"Not a number of units: {units!r}") from None
-        if not count.is_finite() or count <= 0:
+        ticker = ticker_of(ticker, currency)
+        count = units_of(units)
+        if count <= 0:
             raise EditError("The units are more than 0")
         if value in (None, ""):
-            raise EditError("The price per unit")
+            raise EditError("What the units were worth then")
         if not is_open(entries, OPENING, day):
             raise EditError(f"{OPENING!r} is not open on {day}")
-        # ticker: what kingsmint rates asks Yahoo Finance for, and what makes a new value a new price
-        block = (f'\n{day} open {account} {ticker}\n  liquid: "false"\n  ticker: "{ticker}"\n'
-                 f'{day} * "{title}" "Value when acquired"\n'
-                 f"  {account}  {count.normalize():f} {ticker} {{{amount_of(value)} {currency}}}\n  {OPENING}\n")
+        block = (f'{opening}  liquid: "false"\n{commodity(entries, ticker, day)}{day} * "{title}" "Value when acquired"\n'
+                 f"  {account}  {count.normalize():f} {ticker} {{{{{amount_of(value)} {currency}}}}}\n  {OPENING}\n")
         path = root / "property.beancount"
         write(path, appended(path, block))
         return f"Asset: {account}"
-    block = f"\n{day} open {account}\n" + ("" if debt else '  liquid: "false"\n')
+    block = opening + ("" if debt else '  liquid: "false"\n')
     if value not in (None, ""):
         number = -amount_of(value) if debt else amount_of(value)
         if not is_open(entries, OPENING, day):
@@ -530,24 +567,43 @@ def unvalue(root: Path, entries, currency: str, account: str, date: str) -> str:
     return f"Value removed: {account} {date}"
 
 
-def revalue(root: Path, entries, currency: str, account: str, date: str, value, replace: str | None = None) -> str:
+def revalue(root: Path, entries, currency: str, account: str, date: str, value, replace: str | None = None,
+            ticker: str | None = None) -> str:
     """The value of an asset that no statement shows (dashboard.valued) at the end of `date`, in property.beancount as
     its example: `pad` on the day, `balance` the day after. The difference goes to Equity:Revaluation, not to income,
     so the savings rate stays. A debt's `value` is what is owed, in positive; what it differs by from the payments goes
     to Expenses:Loans:Interest. The ledger gets the account the difference goes to when it has none. `replace`: the
-    date of its value that this one replaces. Returns the version's message."""
+    date of its value that this one replaces. An investment that holds tickers gets the price of one of them,
+    `ticker`, instead: its units stay; a price the app wrote on that day is replaced. Returns the version's message."""
     if account not in valued(entries):
         raise EditError(f"{account!r} is not an asset whose value you enter")
-    if held := ticker(entries, account, currency):  # its units stay: a new price of the ticker
+    if held := tickers(entries, account, currency):  # its units stay: a new price of a ticker
+        if ticker not in held:
+            raise EditError(f"A price of one of {', '.join(held)}")
         day, number = day_of(date), amount_of(value)
         if replace:
-            raise EditError(f"Change a price of {held} in Fava")
+            raise EditError(f"Change a price of {ticker} in Fava")
         path = root / "property.beancount"
-        write(path, appended(path, f"\n{day} price {held}  {number} {currency}\n"))
-        return f"Price: {held} {day} {number} {currency}"
-    opened = next(e for e in entries if isinstance(e, Open) and e.account == account)
-    if opened.currencies and currency not in opened.currencies:
-        raise EditError(f"{account} holds {', '.join(opened.currencies)}: change its value in Fava")
+        text, old = None, [e for e in entries if isinstance(e, Price) and e.currency == ticker and e.date == day
+                           and Path(e.meta.get("filename", "")).resolve() == path.resolve()]
+        if old:  # the price of that day as the app writes it, one line, with the blank line before it; not a buy's
+            lines = path.read_text(encoding="utf-8").splitlines(keepends=True)
+            drop = []
+            for e in old:
+                i = e.meta["lineno"] - 1
+                if not lines[i].startswith(f"{day} price {ticker} "):
+                    continue  # implicit_prices' price of a buy on that day: its transaction's line
+                if i + 1 < len(lines) and lines[i + 1][:1] in (" ", "\t"):
+                    raise EditError(f"The price of {ticker} on {day} was changed by hand: change it in Fava")
+                drop.append(i)
+            for i in sorted(drop, reverse=True):
+                del lines[i - (i > 0 and lines[i - 1] == "\n"):i + 1]
+            text = "".join(lines)
+        write(path, appended(path, f"\n{day} price {ticker}  {number} {currency}\n", text))
+        return f"Price: {ticker} {day} {number} {currency}"
+    o = next(e for e in entries if isinstance(e, Open) and e.account == account)
+    if o.currencies and currency not in o.currencies:
+        raise EditError(f"{account} holds {', '.join(o.currencies)}: change its value in Fava")
     path, text = root / "property.beancount", None
     if replace:
         entries, text = without_value(root, entries, account, replace)
@@ -576,6 +632,83 @@ def revalue(root: Path, entries, currency: str, account: str, date: str, value, 
     block += f"\n{day} pad {account} {other}\n{after} balance {account}  {number} {currency}\n"
     write(path, appended(path, block, text))
     return f"Value: {account} {day} {number} {currency}"
+
+
+def trade(root: Path, entries, currency: str, account: str, date: str, ticker: str, units, total=None, fee=None,
+          outside: bool = False, now: bool = False) -> str:
+    """A buy (`units` more than 0) or a sale (less than 0) of a ticker on an investment that no statement shows, in
+    property.beancount, as the broker import books one: a buy holds the units at the cost `total` and pays `total`
+    and the `fee` from the account's money, or from outside the tracked accounts (`outside`: Equity:Opening-Balances);
+    a sale gives `total` less the fee to the account's money, takes the units first in first out, and its gain goes to
+    Income:Investments:Gains. `now`: `units` is what the account holds now; the units more than it held are bought
+    for all its money. Returns the version's message."""
+    if account not in valued(entries) or account.split(":")[2:3] != ["Investments"]:
+        raise EditError(f"{account!r} is not an investment whose trades you enter")
+    o = next(e for e in entries if isinstance(e, Open) and e.account == account)
+    if o.currencies:  # an investment the app opened for one ticker before
+        raise EditError(f"{account} holds only {', '.join(o.currencies)}: change its trades in Fava")
+    day, ticker, count = day_of(date), ticker_of(ticker, currency), units_of(units)
+    if not is_open(entries, account, day):
+        raise EditError(f"{account!r} is not open on {day}")
+    dated = [(e.date, p) for e in entries if isinstance(e, Transaction) for p in e.postings if p.account == account]
+    postings = [p for d, p in dated if d <= day]
+
+    def least(commodity: str) -> Decimal:
+        """The least the account holds of `commodity` from `day` on: a trade on a day before others (one copies a
+        platform's history in any order) may take only what the later ones leave."""
+        held = sum((p.units.number for d, p in dated if d <= day and p.units.currency == commodity), Decimal(0))
+        low = held
+        for d, p in sorted(((d, p) for d, p in dated if d > day and p.units.currency == commodity), key=lambda x: x[0]):
+            held += p.units.number
+            low = min(low, held)
+        return low
+
+    held = sum((p.units.number for p in postings if p.units.currency == ticker), Decimal(0))
+    money = least(currency)
+    if now:
+        if count < held:
+            raise EditError(f"{account} held {held:f} {ticker} on {day}: enter a sale")
+        if count == held:
+            raise EditError(f"{account} holds {held:f} {ticker} on {day} already")
+        if money <= 0:
+            raise EditError(f"{account} has no money on {day} that later trades leave: enter a buy")
+        count, total, fee, outside = count - held, money, None, False
+    if count == 0:
+        raise EditError("The units are more or less than 0")
+    total, fee = amount_of(total), amount_of(fee) if fee not in (None, "") else Decimal(0)
+    if total <= 0:
+        raise EditError("What the units cost, or what they sold for, in all")
+    if count < 0 and -count > (left := least(ticker)):
+        raise EditError(f"{account} holds {left:f} {ticker} on {day} and after it, with its later sales")
+    lots = defaultdict(Decimal)  # the units of each lot still held on the day
+    for p in postings:
+        if p.units.currency == ticker and p.cost:
+            lots[p.cost.number, p.cost.date] += p.units.number
+    if count < 0 and o.booking is None and sum(n != 0 for n in lots.values()) > 1:  # which units are sold?
+        raise EditError(f"{account} has no \"FIFO\" in its open: enter the sale in Fava")
+    if count > 0 and not outside and money < total + fee:
+        raise EditError(f"{account} has {money} {currency} on {day} that later trades leave: categorize the payments "
+                        "to it first, or pay from outside the tracked accounts")
+    if outside and not is_open(entries, OPENING, day):
+        raise EditError(f"{OPENING!r} is not open on {day}")
+    platform = account.split(":")[-1].replace("-", " ")
+    units_text = f"{count.normalize():f}"
+    block = opened(entries, FEES, day, "an investment's fees") if fee else ""
+    if count > 0:
+        what = f"Units now {(held + count).normalize():f} {ticker}" if now else f"Buy {units_text} {ticker}"
+        block += (f"\n{commodity(entries, ticker, day)}{day} * \"{platform}\" \"{what}\"\n"
+                  f"  {account}  {units_text} {ticker} {{{{{total} {currency}}}}}\n"
+                  + (f"  {FEES}  {fee} {currency}\n" if fee else "")
+                  + (f"  {OPENING}\n" if outside else f"  {account}  {-(total + fee)} {currency}\n"))
+    else:
+        block += opened(entries, GAINS, day, "an investment's gains")
+        block += (f"\n{day} * \"{platform}\" \"Sell {(-count).normalize():f} {ticker}\"\n"
+                  f"  {account}  {units_text} {ticker} {{}} @@ {total} {currency}\n"
+                  f"  {account}  {total - fee} {currency}\n"
+                  + (f"  {FEES}  {fee} {currency}\n" if fee else "") + f"  {GAINS}\n")
+    path = root / "property.beancount"
+    write(path, appended(path, block))
+    return f"{'Sale' if count < 0 else 'Buy'}: {account} {units_text} {ticker}"
 
 
 def tag_slug(tag: str) -> str:

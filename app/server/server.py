@@ -41,7 +41,7 @@ import ledger_settings
 import ledger_state
 import rpc
 from babel.numbers import format_decimal
-from beancount.core.data import Open, Transaction
+from beancount.core.data import Commodity, Open, Transaction
 from fava.application import create_app
 from fava.beans.funcs import hash_entry
 from fava.helpers import FavaAPIError
@@ -146,7 +146,9 @@ def make_app(ledger: Path, ui: Path):
         return dashboard.transactions(l.all_entries, l.options, rate, start, end, account) | {
             "editable": edit is not None, "accounts": open_accounts(l.all_entries),
             "valued": account in dashboard.valued(l.all_entries),  # the owner enters its value (edit.revalue)
-            "ticker": dashboard.ticker(l.all_entries, account, (l.options["operating_currency"] or ["EUR"])[0])}
+            # an investment: its trades and its tickers' prices
+            "investment": account in dashboard.valued(l.all_entries) and (account or "").split(":")[2:3] == ["Investments"],
+            "tickers": dashboard.tickers(l.all_entries, account, (l.options["operating_currency"] or ["EUR"])[0])}
 
     def open_accounts(entries):
         return sorted(o.account for o in entries if isinstance(o, Open) and not o.account.startswith("Equity:"))
@@ -299,25 +301,53 @@ def make_app(ledger: Path, ui: Path):
             PRICES.set()
         return r
 
-    def asset_value(account: str, date: str, value: str, replace: str | None = None) -> dict:
-        """The value of an asset that no statement shows on a day (edit.revalue), in place of the one on `replace`; a
-        version of it."""
-        return written(edit.revalue, account, date, value, replace)
+    def asset_value(account: str, date: str, value: str, replace: str | None = None, ticker: str | None = None) -> dict:
+        """The value of an asset that no statement shows on a day (edit.revalue), in place of the one on `replace`, or
+        the price of its `ticker`; a version of it."""
+        return written(edit.revalue, account, date, value, replace, ticker)
+
+    def asset_trade(account: str, date: str, ticker: str, units: str, total: str | None = None, fee: str | None = None,
+                    outside: bool = False, now: bool = False) -> dict:
+        """A buy or a sale of a ticker on an investment (edit.trade); a version of it. A new ticker's prices download
+        at once."""
+        l, _ = loaded()
+        before = {e.currency for e in l.all_entries if isinstance(e, Commodity)}
+        r = written(edit.trade, account, date, ticker, units, total, fee, outside, now)
+        if r.get("saved") and str(ticker).strip().upper() not in before:
+            PRICES.set()
+        return r
 
     def asset_value_remove(account: str, date: str) -> dict:
         """Removes the value of an asset on a day (edit.unvalue); a version of it."""
         return written(edit.unvalue, account, date)
 
+    def error_key(e) -> tuple:
+        """A ledger error, the same before and after a change that moves lines: its message and its entry's day."""
+        return e.message, getattr(getattr(e, "entry", None), "date", None)
+
     def written(change, *args) -> dict:
         """`change(root, entries, currency, *args)` written, and a version of it named by the message it returns."""
+        files = [root / "property.beancount", root / "cash.beancount"]  # what the changes write
         try:
             can_edit()
             l, _ = loaded()
+            before = {f: f.read_bytes() for f in files if f.exists()}
+            errors = Counter(error_key(e) for e in l.errors)
             message = change(root, l.all_entries, (l.options["operating_currency"] or ["EUR"])[0], *args)
         except ValueError as err:  # edit.EditError too
             return {"error": str(err)}
-        error = save_version(message)
         l.load_file()
+        grown = Counter(error_key(e) for e in l.errors) - errors
+        if new := [e.message for e in l.errors if error_key(e) in grown]:
+            # a change the ledger cannot book (Beancount drops the entry it breaks): the files as they were
+            for f in files:
+                if f in before:
+                    f.write_bytes(before[f])
+                elif f.exists():
+                    f.unlink()
+            l.load_file()
+            return {"error": f"The ledger would not take it: {new[0]}"}
+        error = save_version(message)
         return {"saved": True, "error": error, "version": not error and versions.enabled(root)}
 
     def changed(hash: str | None, **result) -> dict:
@@ -500,7 +530,7 @@ def make_app(ledger: Path, ui: Path):
     app.state.methods = {"query": query, "dashboard": overview, "transactions": transactions, "entry": entry,
                          "entry_save": exclusive(entry_save), "rule_preview": rule_preview,
                          "rule_save": exclusive(rule_save), "entry_reset": exclusive(entry_reset), "cash_save": exclusive(cash_save),
-                         "asset_save": exclusive(asset_save), "asset_value": exclusive(asset_value),
+                         "asset_save": exclusive(asset_save), "asset_trade": exclusive(asset_trade), "asset_value": exclusive(asset_value),
                          "asset_value_remove": exclusive(asset_value_remove),
                          "recurring": recurring, "recurring_set": exclusive(recurring_set),
                          "reports": reports, "tags": tags, "tags_save": exclusive(tags_save),
