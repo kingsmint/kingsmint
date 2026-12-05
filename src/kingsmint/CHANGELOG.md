@@ -7,6 +7,11 @@ here is the installed version.
 
 ## Unreleased
 
+- The Kingsmint app's forms of a budget (a category's or a tag's), of a new recurring payment and of a cash payment
+  open in a dialog in the middle of the window, as the forms of assets do, so the page under them does not move.
+  ⌘N opens the cash payment over the view that shows, without going to the transactions first; its button above the
+  transactions shows ⌘N. The form starts with the category of the page it opens over (Food: its categories, Groceries and Restaurants, one click away under the field). A click beside the
+  cash payment's dialog keeps it open, so a filled form and its receipt are not lost.
 - The Kingsmint app's net worth reads at a glance: its total and change on top, a bar of what it is made of, and the
   chart on a click; then a card per group (money, the current and savings accounts together; investments; property;
   money lent; other; debts) with its total and its accounts by their short names (`Byt Kosice`, `VUB · Current`),

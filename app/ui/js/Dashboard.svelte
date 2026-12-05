@@ -101,7 +101,9 @@
   // the transactions view's change of a row's category, in place: the row (its hash), the accounts to pick from
   let listPick = $state(null);
   let listInfo = $state({ editable: false, accounts: [], valued: false, investment: false, tickers: [], opening: null });
-  let cashing = $state(false); // the form of a cash payment (CashEntry.svelte) shows above the transactions
+  // the form of a cash payment (CashEntry.svelte), in a dialog over the view that shows: the accounts to pick from, and
+  // the view's expense accounts (its account and those under it), filled in when one, offered first when more; null closed
+  let cashing = $state(null);
   // the form of an asset no statement shows (AssetEntry.svelte): "" a new one, above the net worth's accounts; an
   // account: its new value, above its transactions; null none
   let valuing = $state(null);
@@ -131,8 +133,22 @@
   }
   // after a save: Undo, which returns to the version before it; a payment out of the months shown shows its month,
   // else it would not be in the rows
+  // the accounts come with the transactions (server.py), which takes months; this month's are enough. Not in a ledger
+  // the app cannot change
+  async function startCash() {
+    const month = new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 7);
+    const r = await rpc("transactions", { start: month, end: month }).catch((e) => ({ error: String(e) }));
+    if (r.error) problem(r.error);
+    else if (r.editable) {
+      const a = listView.account ?? view.account;
+      const mine = a?.startsWith("Expenses:")
+        ? r.accounts.filter((x) => (x === a || x.startsWith(`${a}:`)) && x !== "Expenses:Cash")
+        : [];
+      cashing = { accounts: r.accounts, category: mine.length === 1 ? mine[0] : "", suggested: mine };
+    }
+  }
   function cashDone(r) {
-    cashing = false;
+    cashing = null;
     if (!r) return;
     if (r.error) problem(r.error);
     else if (r.version)
@@ -142,7 +158,8 @@
         act: () => rpc("versions_restore").then((u) => (u.error && problem(u.error), load())),
       });
     else toast(Message, { text: t("cashSaved") });
-    showMonth(r.date);
+    if (listView.name === "txns") showMonth(r.date); // else the view and its period stay
+    else load();
   }
   // after a change on `date`: the overview again, in that date's month when the period shown leaves it out (a year
   // that is not over shows its full months only, d.ends; the default is the last full month, before today's entries)
@@ -601,7 +618,7 @@
   // the way back from an error: the overview of the last full month, as a ledger opens
   function startOver(reset) {
     failure = "";
-    cashing = false;
+    cashing = null;
     valuing = null;
     trading = null;
     unit = "month";
@@ -639,14 +656,14 @@
     const off = listen("ledger-changed", reload);
     document.addEventListener("km-ledger", reload);
     // Esc goes one level up, ← and → to the previous and the next period, when the overview has the focus (not in a
-    // terminal, where the keys are the program's); not while a form of an asset is open, nor in a field or a row of
+    // terminal, where the keys are the program's); not while a form is open in a dialog, nor in a field or a row of
     // buttons, whose own keys they are (← → pick in a wa-radio-group, Esc closes a dialog)
     const key = (e) => {
       // in the overview, or on the page or the panel around it (a closed dialog leaves the focus there)
       const around = e.target === document.body || (root && e.target.contains?.(root));
       const here = root?.contains(e.target) || (around && dock?.activePanel?.id === id);
       const own = e.target.closest?.("select, input, textarea, wa-radio-group, wa-dialog, [role=radiogroup]");
-      if (!here || !visible(id) || own || valuing !== null || trading !== null) return;
+      if (!here || !visible(id) || own || root?.querySelector("wa-dialog[open]")) return;
       if (e.key === "Escape" && view.name !== "overview") up();
       if (e.key === "ArrowLeft" && older) pick(older);
       if (e.key === "ArrowRight" && newer) pick(newer);
@@ -681,11 +698,12 @@
       else showPart("dashboard");
     };
     document.addEventListener("km-go", goTo);
-    // ⌘N (shortcuts.js): the transactions, with the form of a cash payment
+    // ⌘N (shortcuts.js): the form of a cash payment, over the view that shows
     const cash = () => {
       if ((overviews.has(app.overview.id) ? app.overview.id : "dashboard") !== id) return;
-      if (view.name !== "txns") go({ name: "txns" });
-      cashing = true;
+      if (api) api.setActive();
+      else showPart("dashboard");
+      startCash();
     };
     document.addEventListener("km-cash", cash);
     // an account's link in a terminal (fava.js openLink): its detail in the month or year of Fava's time filter
@@ -2078,7 +2096,7 @@
     <div class="headline">
       <strong>{perMonth}</strong>
       <span class="muted">{t("recurringNote")}</span>
-      {#if rec.editable && !adding}
+      {#if rec.editable}
         <wa-button class="more" size="small" appearance="filled" onclick={() => (adding = { payee: "", period: "monthly" })}
           ><wa-icon slot="start" name="plus"></wa-icon>{t("recurringAdd")}</wa-button
         >
@@ -2086,27 +2104,35 @@
     </div>
     {#if adding}
       {@const other = otherOf(adding.payee)}
-      <form
-        class="edit-bar rec-add"
-        onsubmit={(e) => {
-          e.preventDefault();
-          setRecurring([[adding.payee, "include", adding.period]], "recurringAdded");
-          adding = null;
-        }}
-      >
-        <input type="text" list="rec-others" placeholder={t("payee")} aria-label={t("payee")} bind:value={adding.payee} use:focus
-          oninput={() => otherOf(adding.payee)?.period && (adding.period = PERIOD_NAMES[otherOf(adding.payee).period])}
-          onkeydown={(e) => e.key === "Escape" && (adding = null)} />
-        <datalist id="rec-others">
-          {#each rec.others as o (o.payee)}<option value={o.payee}></option>{/each}
-        </datalist>
-        <select bind:value={adding.period} aria-label={t("recurringPeriod")}>
-          {#each Object.values(PERIOD_NAMES) as w}<option value={w}>{t(w)}</option>{/each}
-        </select>
-        <span class="muted">{other ? t("recurringCount", { n: other.count }) : ""}</span>
-        <wa-button size="small" appearance="filled" onclick={() => (adding = null)}>{t("cancel")}</wa-button>
-        <wa-button size="small" variant="brand" type="submit" disabled={!other}>{t("recurringAdd")}</wa-button>
-      </form>
+      <EntryDialog width="32rem" done={() => (adding = null)}>
+        <form
+          class="rec-add wa-stack wa-gap-m"
+          onsubmit={(e) => {
+            e.preventDefault();
+            setRecurring([[adding.payee, "include", adding.period]], "recurringAdded");
+            adding = null;
+          }}
+        >
+          <h2>{t("recurringAddTitle")}</h2>
+          <div class="wa-cluster wa-gap-s">
+            <input type="text" list="rec-others" placeholder={t("payee")} aria-label={t("payee")} bind:value={adding.payee} use:focus
+              oninput={() => otherOf(adding.payee)?.period && (adding.period = PERIOD_NAMES[otherOf(adding.payee).period])} />
+            <datalist id="rec-others">
+              {#each rec.others as o (o.payee)}<option value={o.payee}></option>{/each}
+            </datalist>
+            <select bind:value={adding.period} aria-label={t("recurringPeriod")}>
+              {#each Object.values(PERIOD_NAMES) as w}<option value={w}>{t(w)}</option>{/each}
+            </select>
+          </div>
+          <div class="wa-split">
+            <span class="muted">{other ? t("recurringCount", { n: other.count }) : ""}</span>
+            <div class="wa-cluster wa-gap-s">
+              <wa-button size="small" appearance="filled" onclick={() => (adding = null)}>{t("cancel")}</wa-button>
+              <wa-button size="small" variant="brand" type="submit" disabled={!other}>{t("recurringAdd")}</wa-button>
+            </div>
+          </div>
+        </form>
+      </EntryDialog>
     {/if}
     {@const open = showSuggested ?? !recIn("confirmed").length}
     <ul class="txlist rec-list">
@@ -2393,7 +2419,7 @@
         {/if}
       </div>
       {#if shown.length || listInfo.editable}
-        <!-- the list's own header: a cash payment and its layout beside it, not among the filters -->
+        <!-- the list's own header: a cash payment (an asset's value or trade) and the layout beside it, not among the filters -->
         <div class="list-head wa-split">
           <span>
             {t("transactions")}
@@ -2416,9 +2442,10 @@
                   ><wa-icon slot="start" name="plus"></wa-icon>{t(listView.account.startsWith("Liabilities:") ? "debtRevalued" : "assetValueAction")}</wa-button
                 >
               {/if}
-            {:else if listInfo.editable && !cashing}
-              <wa-button size="small" variant="brand" appearance="outlined" title={t("cashTitle")} onclick={() => (cashing = true)}
-                ><wa-icon slot="start" name="plus"></wa-icon>{t("cashAdd")}</wa-button
+            {:else if listInfo.editable}
+              <!-- ⌘N on it: the shortcut opens the same form over any view -->
+              <wa-button size="small" variant="brand" appearance="outlined" title={t("cashTitle")} onclick={startCash}
+                ><wa-icon slot="start" name="plus"></wa-icon>{t("cashAdd")}<kbd slot="end">⌘N</kbd></wa-button
               >
             {/if}
             {#if shown.length}
@@ -2438,10 +2465,6 @@
           <wa-button size="small" appearance="plain" onclick={() => chooseRows("invert")}>{t("invertChoice")}</wa-button>
           <wa-button size="small" appearance="filled" onclick={() => (chosen = [])}>{t("cancel")}</wa-button>
         </div>
-      {/if}
-      <!-- a cash payment: its form above the rows, the payment then in the rows below -->
-      {#if cashing && listInfo.editable && !listInfo.valued}
-        <CashEntry accounts={listInfo.accounts} done={cashDone} />
       {/if}
       {#if valuing && valuing === listView.account && listInfo.valued}
         <EntryDialog done={assetDone}><AssetEntry account={valuing} done={assetDone} /></EntryDialog>
@@ -2722,6 +2745,9 @@
         >
       </p>
     {/if}
+  {/if}
+  {#if cashing}
+    <EntryDialog dismiss={false} done={cashDone}><CashEntry accounts={cashing.accounts} category={cashing.category} suggested={cashing.suggested} done={cashDone} /></EntryDialog>
   {/if}
   {#snippet failed(error, reset)}
     <div class="load-error" role="alert">

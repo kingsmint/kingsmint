@@ -44,6 +44,7 @@
       e.preventDefault();
       choose(list[at]);
     } else if (e.key === "Escape") {
+      e.preventDefault(); // nor the dialog's: a modal <dialog> takes an Esc nobody prevented as its cancel
       e.stopPropagation(); // not the overview's Esc, which goes one level up
       cancel();
     }
@@ -52,7 +53,10 @@
 
 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
 <div class="picker" onclick={(e) => e.stopPropagation()}>
+  <!-- the list in the top layer (wa-popup): not cut off by a dialog or a table cell around the field -->
+  <wa-popup active placement="bottom-start" distance="2" flip shift auto-size="vertical">
   <input
+    slot="anchor"
     bind:this={input}
     bind:value={query}
     type="text"
@@ -70,4 +74,5 @@
       <li class="muted">{t("noAccount")}</li>
     {/each}
   </ul>
+  </wa-popup>
 </div>

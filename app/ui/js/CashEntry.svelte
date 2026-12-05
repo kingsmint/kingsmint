@@ -3,19 +3,21 @@
      on a Mac, a right click in its field offers "Import from iPhone" (Continuity Camera), which pastes a photo or a
      scan there. A photo is made smaller here (a phone's photo has megabytes; the ledger keeps each in its versions). -->
 <script>
-  import { tick } from "svelte";
+  import { tick, untrack } from "svelte";
+  import { accountName } from "./accounts.js";
   import CategoryPicker from "./CategoryPicker.svelte";
   import { t } from "./i18n.js";
   import { invoke, rpc } from "./util.js";
 
-  // accounts: the open accounts to pick from; done(r): after a save, what rpc("cash_save") gave and the payment's
+  // accounts: the open accounts to pick from; category: the one to start with (the page's account), else ""; suggested: the page's
+  // categories, offered first; done(r): after a save, what rpc("cash_save") gave and the payment's
   // date; after a cancel, null
-  let { accounts, done } = $props();
+  let { accounts, category = "", suggested = [], done } = $props();
 
   const today = new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);
   let date = $state(today);
   let amount = $state(null);
-  let account = $state("");
+  let account = $state(untrack(() => category));
   let payee = $state("");
   let receipt = $state(null); // {name, blob}: the file as it will be saved
   let reading = $state(false);
@@ -130,11 +132,20 @@
     <div class="category">
       <span>{t("category")}</span>
       {#if picking}
-        <CategoryPicker accounts={categories} value={account} {pick} cancel={() => (picking = false)} />
+        <CategoryPicker accounts={categories} {suggested} value={account} {pick} cancel={() => (picking = false)} />
       {:else}
         <!-- a field, not a button: WebKit's Tab skips buttons (unless the Mac's settings say otherwise) -->
         <input type="text" class="cat" readonly value={account} placeholder={t("pickCategory")}
           onfocus={() => (picking = true)} onclick={() => (picking = true)} />
+      {/if}
+      <!-- the page's categories (Food: Groceries, Restaurants), one click away while none is picked; also while the
+           picker is open, else the dialog gets shorter and moves -->
+      {#if !account && suggested.length > 1}
+        <div class="wa-cluster wa-gap-xs">
+          {#each suggested.slice(0, 6) as a}
+            <button type="button" class="tag" onclick={() => pick(a)}>{accountName(a)}</button>
+          {/each}
+        </div>
       {/if}
     </div>
     <label class="payee">

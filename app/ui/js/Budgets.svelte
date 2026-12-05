@@ -1,11 +1,12 @@
 <!-- The budgets' detail (server/budgets.py): each budget's spending against its limit, what is left, per day, and the
      days left; the worst first. ‹ › show the accounts' periods before this one (each in its own period: a month, a
      quarter, a year); a tag's budget has its dates and its payments. Forms for an account's budget (BudgetForm) and
-     a tag's. Color only for the state. -->
+     a tag's, each in a dialog. Color only for the state. -->
 <script>
   import { accountLabel } from "./accounts.js";
   import { app } from "./app.svelte.js";
   import BudgetForm from "./BudgetForm.svelte";
+  import EntryDialog from "./EntryDialog.svelte";
   import { t } from "./i18n.js";
   import Message from "./Message.svelte";
   import { toast } from "./toast.js";
@@ -14,7 +15,6 @@
   // data: rpc("budgets") of the current periods, which comes with the overview; onchanged: the overview loads again
   let { data, currency, onchanged, openAccount, openTxn } = $props();
   let offset = $state(0);
-  let adding = $state(false); // a new account's budget: a card at the end of the list
   let older = $state(null); // rpc("budgets", {offset}) for offset < 0
   const b = $derived(offset ? older : data);
 
@@ -108,19 +108,11 @@
         {/if}
       </section>
     {/each}
-    {#if adding && !offset}
-      <section class="card">
-        <h3><span>{t("budgetNew")}</span></h3>
-        <!-- the accounts without a budget: one with a budget changes it in its own card -->
-        <BudgetForm bind:open={adding} accounts={data.expense_accounts.filter((a) => !data.accounts.some((x) => x.account === a))}
-          averages={data.averages} today={data.today} {currency} onsaved={onchanged} />
-      </section>
-    {/if}
   </div>
-  {#if !offset && !adding && data?.file}
-    <wa-button size="small" appearance="filled" onclick={() => (adding = true)}
-      ><wa-icon slot="start" name="piggy-bank"></wa-icon>{t("budgetForAccount")}</wa-button
-    >
+  {#if !offset && data?.file}
+    <!-- the accounts without a budget: one with a budget changes it in its own card -->
+    <BudgetForm accounts={data.expense_accounts.filter((a) => !data.accounts.some((x) => x.account === a))}
+      averages={data.averages} today={data.today} {currency} label={t("budgetForAccount")} onsaved={onchanged} />
   {/if}
 
   <h2>{t("budgetsTags")}</h2>
@@ -133,13 +125,9 @@
           <span class="muted">#{x.tag} · {range(x)}</span>
         </h3>
         {@render numbers(x)}
-        {#if tagForm?.old === x.tag}
-          {@render tagFormFields()}
-        {:else}
-          <wa-button size="small" appearance="filled" onclick={() => editTag(x)}
-            ><wa-icon slot="start" name="piggy-bank"></wa-icon>{t("budgetChange")}</wa-button
-          >
-        {/if}
+        <wa-button size="small" appearance="filled" onclick={() => editTag(x)}
+          ><wa-icon slot="start" name="piggy-bank"></wa-icon>{t("budgetChange")}</wa-button
+        >
         {#if x.payments.length}
           <table>
             <tbody>
@@ -157,26 +145,24 @@
         {/if}
       </section>
     {/each}
-    {#if tagForm && !tagForm.old}
-      <section class="card">
-        <h3><span>{t("budgetNewTag")}</span></h3>
-        {@render tagFormFields()}
-      </section>
-    {/if}
   </div>
-  {#if !tagForm && data?.file}
+  {#if tagForm}
+    <EntryDialog width="28rem" done={() => (tagForm = null)}>{@render tagFormFields()}</EntryDialog>
+  {/if}
+  {#if data?.file}
     <wa-button size="small" appearance="filled" onclick={newTag}><wa-icon slot="start" name="tag"></wa-icon>{t("budgetForTag")}</wa-button>
   {/if}
 </div>
 
 {#snippet tagFormFields()}
   <form
-    class="budget-form"
+    class="budget-form wa-stack wa-gap-s"
     onsubmit={(e) => {
       e.preventDefault();
       saveTag();
     }}
   >
+    <h2>{tagForm.old ? `${t("budget")}: #${tagForm.old}` : t("budgetNewTag")}</h2>
     <div>
       <wa-input size="small" label={t("budgetTag")} hint={t("budgetTagNote")} value={tagForm.tag}
         oninput={(e) => (tagForm.tag = e.target.value)} use:focusField></wa-input>
@@ -193,7 +179,7 @@
     <wa-input size="small" type="date" label={t("budgetEndDate")} hint={t("budgetEndDateNote")} value={tagForm.end}
       oninput={(e) => (tagForm.end = e.target.value)}></wa-input>
     {#if tagError}<p class="error">{tagError}</p>{/if}
-    <div class="actions">
+    <div class="wa-cluster wa-gap-xs">
       <wa-button size="small" variant="brand" type="submit" disabled={!tagForm.tag || !tagForm.limit || !tagForm.start}
         >{t("save")}</wa-button
       >
