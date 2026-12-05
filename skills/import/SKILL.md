@@ -109,7 +109,10 @@ never give a statement such a name. `kingsmint check` fails when a
 - A ledger with its own names (the user's own Beancount files, another language, no owner part such as
   `Assets:Checking`): keep them, and never rename an account. Where a name does not show the kind or the owner,
   add metadata to the account's `open`: `km-kind` (`current`, `savings`, `investments`, `property`, `loans`,
-  `other`), `km-owner` (any name), and `km-name` for the name the Kingsmint app shows.
+  `other`), `km-owner` (any name), and `km-name` for the name the Kingsmint app shows. An account with a role the
+  app needs under another name (cash, opening balances: the header of `accounts.beancount` lists the roles) gets
+  `km-role`. The accounts the importer writes keep their names: `Assets:Transit`, `Expenses:Bank:Fees`, the
+  `Uncategorized` accounts.
 
 Ask the user, in one numbered list, only when the statements cannot show it: no holder and no
 transfers, two accounts that would get the same name (ask for a short name), or a type that is neither

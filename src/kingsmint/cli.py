@@ -32,7 +32,7 @@ from beancount import loader
 from beancount.core import data, inventory
 from beancount.parser import printer
 
-from kingsmint import importer, merge, migrations, rates, sample
+from kingsmint import importer, merge, migrations, rates, roles, sample
 from kingsmint.banks import CSV_PARSERS, PARSERS
 from kingsmint.pdf import pdf_text
 
@@ -114,6 +114,7 @@ def check():
         merge.collect(Path.cwd())  # what reimport reads before it deletes ledger/
     except ValueError as e:
         fails.append(str(e))
+    fails += roles.problems(entries)
     if not total.is_empty():
         fails.append(f"Assets:Transit is {', '.join(str(p.units) for p in total)} since {since}: a transfer between own "
                      "accounts has one side only; import the other account's statement for that day")

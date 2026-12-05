@@ -305,3 +305,9 @@ def test_rule_preview_keeps_an_expected_match_and_hides_its_warn(root, tmp_path,
     methods = server.make_app(root / "main.beancount", ui).state.methods
     r = methods["rule_save"](id=e.meta["id"], account="Expenses:Sport")
     assert r["messages"] == ["WARN ledger/x.beancount: other"]
+
+
+def test_the_import_fee_is_the_bank_fee():
+    """The importer's fee posting is Expenses:Bank:Fees, not an investment's fee (both were FEES in edit.py)."""
+    assert edit.fees(["Expenses:Bank:Fees", "Expenses:Food"])
+    assert not edit.fees(["Expenses:Investments:Fees", "Expenses:Food"])

@@ -8,6 +8,8 @@ Optional steps of the CHANGELOG (suggestions to the owner) are not migrations.
 import re
 from pathlib import Path
 
+from kingsmint.roles import ROLES
+
 
 class Ledger:
     """The ledger's files, with what they held before this run, so that a migration that breaks the check is undone."""
@@ -136,6 +138,7 @@ def v0_2_7(led: Ledger) -> list[str]:
         left.append("In `CLAUDE.md`, after the sentence about `cash.beancount`, add the sentence about "
                     "`expected.beancount` from the template.")
     left += owners(led)
+    left += account_roles(led)
     return left
 
 
@@ -170,6 +173,24 @@ def owners(led: Ledger) -> list[str]:
     if not led.replace("accounts.beancount", OLD_ACCOUNTS, accounts[:accounts.index("; `iban` metadata")], "km-kind"):
         left.append("In `accounts.beancount`, in the header, say what the template's header says of owners (any names) "
                     "and of the `km-` metadata.")
+    return left
+
+
+def account_roles(led: Ledger) -> list[str]:
+    """0.2.7: `km-role` on the `open` of each account the Kingsmint app needs, where it has the template's name; a
+    ledger without that account and without the role goes to the agent, for the always-open ones."""
+    texts = {p.name: p.read_text(encoding="utf-8") for p in sorted(led.root.glob("*.beancount"))}
+    left = []
+    for role, account in ROLES.items():
+        if any(f'km-role: "{role}"' in text for text in texts.values()):
+            continue
+        line = re.compile(rf"^\d{{4}}-\d\d-\d\d open {re.escape(account)}(?![\w:-]).*$\n?", re.M)
+        if name := next((n for n, text in texts.items() if line.search(text)), None):
+            texts[name] = line.sub(lambda m: m[0].rstrip("\n") + f'\n  km-role: "{role}"\n', texts[name], count=1)
+            led.write(name, texts[name])
+        elif role in ("cash", "opening"):  # accounts.beancount of the template opens these
+            left.append(f"The ledger has no `open {account}`. If another account has its role ({role}: see the header "
+                        f"of the template's `accounts.beancount`), add `km-role: \"{role}\"` to its `open`.")
     return left
 
 

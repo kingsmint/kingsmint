@@ -142,9 +142,9 @@
     else if (r.editable) {
       const a = listView.account ?? view.account;
       const mine = a?.startsWith("Expenses:")
-        ? r.accounts.filter((x) => (x === a || x.startsWith(`${a}:`)) && x !== "Expenses:Cash")
+        ? r.accounts.filter((x) => (x === a || x.startsWith(`${a}:`)) && x !== r.roles.cash)
         : [];
-      cashing = { accounts: r.accounts, category: mine.length === 1 ? mine[0] : "", suggested: mine };
+      cashing = { accounts: r.accounts, cash: r.roles.cash, category: mine.length === 1 ? mine[0] : "", suggested: mine };
     }
   }
   function cashDone(r) {
@@ -1868,9 +1868,9 @@
         </ul>
         <p class="muted note">{t(L.note)}</p>
         {#if d.cash?.withdrawn || d.cash?.entered}
-          <!-- cash: withdrawn, entered in cash.beancount, and the rest that stays in Expenses:Cash -->
+          <!-- cash: withdrawn, entered in cash.beancount, and the rest that stays in the cash account (km-role cash) -->
           <p class="muted note">
-            <button type="button" class="more" onclick={() => go({ name: "txns", account: "Expenses:Cash" })}
+            <button type="button" class="more" onclick={() => go({ name: "txns", account: d.roles.cash })}
               >{t("cashLine", { withdrawn: eur(d.cash.withdrawn), entered: eur(d.cash.entered),
                 rest: eur(d.cash.withdrawn - d.cash.entered) })}</button
             >
@@ -2736,7 +2736,7 @@
     {/if}
   {/if}
   {#if cashing}
-    <EntryDialog dismiss={false} done={cashDone}><CashEntry accounts={cashing.accounts} category={cashing.category} suggested={cashing.suggested} done={cashDone} /></EntryDialog>
+    <EntryDialog dismiss={false} done={cashDone}><CashEntry accounts={cashing.accounts} cash={cashing.cash} category={cashing.category} suggested={cashing.suggested} done={cashDone} /></EntryDialog>
   {/if}
   {#snippet failed(error, reset)}
     <div class="load-error" role="alert">
