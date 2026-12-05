@@ -147,7 +147,7 @@ def make_app(ledger: Path, ui: Path):
             "editable": edit is not None, "accounts": open_accounts(l.all_entries),
             "valued": account in dashboard.valued(l.all_entries),  # the owner enters its value (edit.revalue)
             # an investment: its trades and its tickers' prices
-            "investment": account in dashboard.valued(l.all_entries) and (account or "").split(":")[2:3] == ["Investments"],
+            "investment": account in dashboard.valued(l.all_entries) and dashboard.meanings(l.all_entries)[account]["kind"] == "investments",
             "tickers": dashboard.tickers(l.all_entries, account, (l.options["operating_currency"] or ["EUR"])[0])}
 
     def open_accounts(entries):

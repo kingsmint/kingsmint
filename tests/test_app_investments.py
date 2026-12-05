@@ -83,3 +83,31 @@ def test_a_security_without_a_price():
     d = dashboard.overview(entries, errors, options, lambda c, day: prices.get_price(pmap, (c, "EUR"), day)[1],
                            period="2024-03", today=dt.date(2024, 4, 15))
     assert d["investments"]["unpriced"] == ["ETF"]
+
+
+def test_meanings():
+    """km- metadata wins over the name; an owner is any name; a short name without the owner and the type word."""
+    entries, errors, _ = loader.load_string("""
+2000-01-01 open Assets:Jana:Bank:VUB:Current
+2000-01-01 open Assets:Jana:Auto
+2000-01-01 open Assets:Cash:Wallet
+2000-01-01 open Assets:Sporenie:Fond
+  km-kind: "investments"
+  km-owner: "Peter Nový"
+  km-name: "Dôchodkový fond"
+2000-01-01 open Assets:Me:Property:Byt
+  km-kind: "nonsense"
+2000-01-01 open Liabilities:Bank:Hypo
+""")
+    assert not errors
+    m = dashboard.meanings(entries)
+    assert m["Assets:Jana:Bank:VUB:Current"] == {"kind": "current", "owner": "Jana", "name": "VUB · Current"}
+    assert m["Assets:Jana:Auto"] == {"kind": "other", "owner": "Jana", "name": "Auto"}
+    assert m["Assets:Cash:Wallet"] == {"kind": "other", "owner": None, "name": "Cash · Wallet"}
+    assert m["Assets:Sporenie:Fond"] == {"kind": "investments", "owner": "Peter Nový", "name": "Dôchodkový fond"}
+    assert m["Assets:Me:Property:Byt"]["kind"] == "property"
+    assert m["Liabilities:Bank:Hypo"] == {"kind": "liabilities", "owner": None, "name": "Hypo"}
+    assert dashboard.invested("Assets:Sporenie:Fond", {"km-kind": "investments"})
+    closed, _, _ = loader.load_string('2000-01-01 open Assets:Ex:Bank:A\n2000-01-01 open Assets:Me:Bank:B\n'
+                                      '2020-01-01 close Assets:Ex:Bank:A\n')
+    assert dashboard.owners(closed, dashboard.meanings(closed)) == ["Me"]  # an owner with only closed accounts: none

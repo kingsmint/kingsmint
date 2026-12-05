@@ -378,22 +378,13 @@
   let cardsWidth = $state(0);
   // as many columns as cards of 22em fit (16px an em), with their gap
   const cardCols = $derived(Math.max(1, Math.floor((cardsWidth + 16) / (22 * 16 + 16))));
-  const hasCompany = $derived(!!d?.accounts?.some((a) => a.account.startsWith("Assets:Co:")));
-  // an account's name in its card: without the root, the owner and the group's word ("Me › Property › Byt-Kosice" ->
-  // "Byt Kosice", a bank's "VUB · Current")
-  const shortName = (account) =>
-    account
-      .split(":")
-      .slice(1)
-      .filter((p, i) => !(i === 0 && (p === "Me" || p === "Co")) && !["Bank", "Investments", "Property", "Loans"].includes(p))
-      .map((p) => p.replaceAll("-", " "))
-      .join(" · ") || account;
+  // an owner's badge only where the ledger has several (server/dashboard.py meanings)
+  const owned = $derived((d?.owners?.length ?? 0) > 1);
   const runway = $derived(
     d?.runway?.baseline?.today ? { ...d.runway, months: d.runway.liquid / d.runway.baseline.today } : null,
   );
-  // the explain skill's runway without investments: the liquid money outside Assets:*:Investments
-  const cashOf = (r) =>
-    r.liquid - sum((r.liquid_by_account ?? []).filter((a) => /^Assets:[^:]+:Investments(:|$)/.test(a.account)).map((a) => a.amount));
+  // the explain skill's runway without investments: the liquid money outside investment accounts (km-kind or name)
+  const cashOf = (r) => r.liquid - sum((r.liquid_by_account ?? []).filter((a) => a.investment).map((a) => a.amount));
   const cash = $derived(runway && cashOf(runway));
   const level = (months) => (months >= d.goal ? "good" : months >= d.goal / 2 ? "warn" : "bad");
   const areas = $derived(d?.flows ? parts("Expenses").filter((c) => c.series.at(-1) > 0) : []);
@@ -1342,10 +1333,8 @@
           <li>
             <button type="button" class="row" onclick={() => go({ name: "txns", account: a.account })}>
               <span class="name">
-                {shortName(a.account)}
-                {#if a.account.split(":")[1] === "Co"}<wa-badge variant="neutral" appearance="filled"
-                    >{t("assetOwnerCo")}</wa-badge
-                  >{/if}
+                {a.name}
+                {#if owned && a.owner}<wa-badge variant="neutral" appearance="filled">{a.owner}</wa-badge>{/if}
               </span>
               <span class="num">{eur(a.history.at(-1))}</span>
               {#if a.invested != null && a.history.at(-1)}
@@ -2239,7 +2228,7 @@
     {/if}
     </div>
     {#if valuing === ""}
-      <EntryDialog done={assetDone}><AssetEntry company={hasCompany} kind={valuingKind} done={assetDone} /></EntryDialog>
+      <EntryDialog done={assetDone}><AssetEntry owners={d.owners ?? []} kind={valuingKind} done={assetDone} /></EntryDialog>
     {/if}
     <!-- the cards in columns that run on their own: each card right under the one before it, the order left to right
          by rows, without the gaps a grid's rows leave under a short card -->

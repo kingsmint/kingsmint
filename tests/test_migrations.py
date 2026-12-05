@@ -1,11 +1,12 @@
 """`kingsmint upgrade --apply`: the migrations make a ledger of an older template equal to the current one."""
+import re
 import shutil
 from pathlib import Path
 
 from kingsmint import cli, migrations
 
 TEMPLATE = Path(__file__).parent.parent / "template"
-NEW = ["main.beancount", "CLAUDE.md", "AGENTS.md", ".gitignore", "budgets.beancount", "expected.beancount"]
+NEW = ["main.beancount", "CLAUDE.md", "AGENTS.md", ".gitignore", "budgets.beancount", "expected.beancount", "accounts.beancount"]
 
 
 def old_ledger(tmp_path):
@@ -25,9 +26,13 @@ def old_ledger(tmp_path):
     claude = claude.replace("(skills `import`,\n`categorize`, `explain`, `add-bank`: from the `kingsmint` Claude Code "
                             "plugin, or copied into\n`.claude/skills/kingsmint-*` by `uv run kingsmint skills`).",
                             "(the `kingsmint` Claude Code\nplugin: skills `import`, `categorize`, `explain`, `add-bank`).")
-    (tmp_path / "CLAUDE.md").write_text(claude)
+    (tmp_path / "CLAUDE.md").write_text(claude.replace(model(), migrations.OLD_MODEL))
+    accounts = (tmp_path / "accounts.beancount").read_text()
+    (tmp_path / "accounts.beancount").write_text(accounts.replace(accounts[:accounts.index("; `iban`")],
+                                                                   migrations.OLD_ACCOUNTS))
     main = (tmp_path / "main.beancount").read_text()
     main = main.replace('include "budgets.beancount"\n', "").replace('include "expected.beancount"\n', "")
+    main = owned_by_me_and_co(main)
     main = main.replace("AND account !~ '^Assets:(Me|Co):(Property|Loans)(:|$)' ", "")
     main = main.replace("; Fava: the Trends report, expenses by year with the change against the year before (in kingsmint)\n"
                         '2000-01-01 custom "fava-extension" "kingsmint.fava"\n', "")
@@ -44,6 +49,18 @@ def old_ledger(tmp_path):
     for name in NEW:
         assert name in ("AGENTS.md", "budgets.beancount", "expected.beancount") or \
             (tmp_path / name).read_text() != (TEMPLATE / name).read_text()
+
+
+def model():
+    text = (TEMPLATE / "CLAUDE.md").read_text()
+    return text[text.index("- Assets are split by owner"):text.index("- Money between")]
+
+
+def owned_by_me_and_co(main):
+    """main.beancount as 0.2.6 had it: the runway of Me and Co only."""
+    liquid = re.search(r"WHERE account ~ '\^Assets:' .*? GROUP BY account", main)[0]
+    runway = main[main.index("; Runway = "):main.index('2000-01-01 query "Baseline"')]
+    return main.replace(liquid, migrations.OLD_LIQUID).replace(runway, migrations.OLD_RUNWAY)
 
 
 def changelog(tmp_path, monkeypatch):
@@ -109,3 +126,24 @@ def test_expected_payments(tmp_path):
         assert (tmp_path / name).read_text() == (TEMPLATE / name).read_text(), name
     again = migrations.Ledger(tmp_path, TEMPLATE)
     assert migrations.v0_2_7(again) == [] and again.before == {}
+
+
+def test_owners(tmp_path):
+    """0.2.7 makes the runway of a 0.2.6 ledger take any owner's assets, and leaves a query the owner changed to the
+    agent."""
+    shutil.copytree(TEMPLATE, tmp_path, dirs_exist_ok=True)
+    (tmp_path / "main.beancount").write_text(owned_by_me_and_co((TEMPLATE / "main.beancount").read_text()))
+    led = migrations.Ledger(tmp_path, TEMPLATE)
+    assert migrations.owners(led) == []
+    assert (tmp_path / "main.beancount").read_text() == (TEMPLATE / "main.beancount").read_text()
+    again = migrations.Ledger(tmp_path, TEMPLATE)
+    assert migrations.owners(again) == [] and again.before == {}
+    mine = owned_by_me_and_co((TEMPLATE / "main.beancount").read_text()).replace("(Me|Co):' AND", "(Me|Co|Jana):' AND")
+    (tmp_path / "main.beancount").write_text(mine)
+    left = migrations.owners(migrations.Ledger(tmp_path, TEMPLATE))
+    assert len(left) == 1 and "Liquid money" in left[0]
+    (tmp_path / "main.beancount").write_text((TEMPLATE / "main.beancount").read_text())
+    claude = (tmp_path / "CLAUDE.md").read_text()
+    (tmp_path / "CLAUDE.md").write_text(claude.replace(model(), "- Assets: ours.\n"))  # the owner's own line
+    left = migrations.owners(migrations.Ledger(tmp_path, TEMPLATE))
+    assert len(left) == 1 and "`CLAUDE.md`" in left[0]
