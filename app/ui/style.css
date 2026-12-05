@@ -1137,6 +1137,11 @@ select.lang {
   color: inherit;
 }
 /* the period: month or year, ‹ the period › */
+/* a shortcut on its button, quieter than the label */
+.dashboard wa-button kbd {
+  font: inherit;
+  opacity: 0.6;
+}
 .dashboard .period {
   display: flex;
   align-items: center;
@@ -1555,24 +1560,11 @@ select.lang {
   font-size: var(--wa-font-size-s);
   font-weight: normal;
 }
-/* one field under the other, as wide in a card as on its own */
-.dashboard .budget-form {
-  display: flex;
-  flex-direction: column;
-  gap: 0.75em;
-  align-self: stretch;
-  max-width: 24em;
-  margin: 0.5em 0;
-}
 .dashboard .budget-form .label {
   display: block;
   margin-bottom: 0.3em;
   font-size: var(--wa-font-size-s);
   font-weight: var(--wa-form-control-label-font-weight);
-}
-.dashboard .budget-form .actions {
-  display: flex;
-  gap: 0.5em;
 }
 .dashboard .budget-form .error {
   margin: 0;
@@ -2213,12 +2205,11 @@ wa-button:not([variant="brand"]) .agent-icon {
   font: inherit;
 }
 .dashboard .picker ul {
-  position: absolute;
-  z-index: 10;
-  top: 100%;
-  left: 0;
-  min-width: 100%;
-  margin: 2px 0 0;
+  box-sizing: border-box;
+  min-width: 16em;
+  max-height: var(--auto-size-available-height, none);
+  overflow-y: auto;
+  margin: 0;
   padding: 0.25em 0;
   list-style: none;
   border: 1px solid var(--wa-color-surface-border);
@@ -2337,6 +2328,15 @@ wa-button:not([variant="brand"]) .agent-icon {
 }
 .dashboard .cash-entry .receipt {
   flex: 1 1 20em;
+}
+/* the category's chips under its field: the fields keep their tops in line, not their bottoms */
+.dashboard .cash-entry:not(.asset-entry) .fields {
+  align-items: flex-start;
+}
+.dashboard .cash-entry .tag {
+  margin: 0.2em 0 0;
+  border: 0;
+  cursor: pointer;
 }
 .dashboard .cash-entry .buttons {
   display: flex;
@@ -2551,6 +2551,9 @@ wa-toast-item[variant="danger"]::part(toast-item) {
   margin: 0;
   padding: 0;
   border: 0;
+}
+.dashboard wa-dialog :is(.budget-form, .rec-add) h2 {
+  margin: 0;
 }
 /* a group's name opens its transactions: a heading, underlined on hover */
 .dashboard .worth-card h3 .more {
