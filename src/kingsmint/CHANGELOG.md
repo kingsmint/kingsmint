@@ -7,6 +7,13 @@ here is the installed version.
 
 ## Unreleased
 
+- The Kingsmint app's net worth reads at a glance: its total and change on top, a bar of what it is made of, and the
+  chart on a click; then a card per group (money, the current and savings accounts together; investments; property;
+  money lent; other; debts) with its total and its accounts by their short names (`Byt Kosice`, `VUB · Current`),
+  a change only where there is one, an investment's money put in and gain under it, and at most the five largest accounts until **Show all**, so many flats or shares keep a card short.
+  A card's name opens the transactions of all its accounts. A card's **+ Property**, **+ Investment** or **+ Debt**, and the card **Add** for the groups without an account
+  yet, open the form of that kind. The forms of assets, debts and investments open in a dialog in the middle of the
+  window, so the page under them does not move.
 - The Kingsmint app says in plain words why a ledger could not be prepared: without internet, that it could not
   download Python and the ledger's libraries and to check the connection; otherwise, to read the details or send them
   with Feedback. **Try again** starts it again, and **Details** shows the whole error of uv, not its last lines. A new
@@ -50,11 +57,11 @@ here is the installed version.
   the ledger could not book is not saved.
   **+ New price** of a ticker writes `price VWCE.DE …` to `property.beancount`, in place of the app's price of that day:
   the units stay, and the net worth counts them at the last price.
-- The Kingsmint app enters a debt that no statement shows, in the same form: **+ Asset or debt**, then **Debt**, opens
+- The Kingsmint app enters a debt that no statement shows, in the same form: **+ Debt**, opens
   `Liabilities:<Name>` with what you owed on a day. **+ New balance** in its transactions, also in a bank's mortgage, enters what you owe now: what it differs by from your payments goes to `Expenses:Loans:Interest`
   (the app opens it as an essential expense).
-- The Kingsmint app enters assets that no statement shows, without the agent: **+ Asset** in the net worth opens a
-  property, an investment, money lent or another thing you own (picked with a row of buttons; whose, Me or the
+- The Kingsmint app enters assets that no statement shows, without the agent: **+ Property**, **+ Investment** and the
+  like in the net worth open a property, an investment, money lent or another thing you own (whose, Me or the
   company, only in a ledger with a company's accounts), as `Assets:<Me|Co>:<Property|Investments|Loans>:<Name>` (`Byt-Košice`), with
   what it was worth on a day (against `Equity:Opening-Balances`). Leave the value empty when you paid it from an account,
   and categorize those payments to it. **+ New value** in the asset's transactions, in place of a cash payment, enters an

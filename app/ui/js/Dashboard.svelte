@@ -20,6 +20,7 @@
   import { pinKey, pinOf, railKey, togglePin, VIEWS } from "./rail.js";
   import Spark from "./Spark.svelte";
   import AssetEntry from "./AssetEntry.svelte";
+  import EntryDialog from "./EntryDialog.svelte";
   import TradeEntry from "./TradeEntry.svelte";
   import CashEntry from "./CashEntry.svelte";
   import CategoryPicker from "./CategoryPicker.svelte";
@@ -105,6 +106,7 @@
   // account: its new value, above its transactions; null none
   let valuing = $state(null);
   let trading = $state(null); // the investment whose buy or sale (TradeEntry.svelte) shows above its transactions
+  let valuingKind = $state(null); // a new asset's kind, given by the net worth's card it was added from
   // a new value's name: a debt's is its new balance
   const revaluedName = (account) => (account.startsWith("Liabilities:") ? "debtRevalued" : "assetRevalued");
   async function removeValue(r) {
@@ -114,6 +116,7 @@
   }
   function assetDone(r) {
     valuing = null;
+    valuingKind = null;
     trading = null;
     if (!r) return;
     if (r.error) problem(r.error);
@@ -323,6 +326,51 @@
     const own = d.accounts.filter((a) => a.kind === "investments");
     return { ...inv, gain: d.window.map((_, i) => sum(own.map((a) => a.history[i])) - inv.invested[i]) };
   });
+  // the net worth's groups, each a card: the money at hand (current and savings accounts together), then what the
+  // owner adds by hand, each with its kind of new asset; the debts last
+  const WORTH = [
+    { id: "money", title: "worthMoney", icon: "wallet", kinds: ["current", "savings"] },
+    { id: "investments", title: "kind_investments", icon: "trending-up", kinds: ["investments"], add: "investments" },
+    { id: "property", title: "kind_property", icon: "house", kinds: ["property"], add: "property" },
+    { id: "loans", title: "kind_loans", icon: "hand-coins", kinds: ["loans"], add: "loans" },
+    { id: "other", title: "kind_other", icon: "package", kinds: ["other"], add: "other" },
+    { id: "liabilities", title: "kind_liabilities", icon: "credit-card", kinds: ["liabilities"], add: "liabilities" },
+  ];
+  const worthParts = $derived(
+    (d?.accounts ? WORTH : []).map((g) => {
+      const accounts = d.accounts.filter((a) => g.kinds.includes(a.kind));
+      const series = d.window.map((_, i) => sum(accounts.map((a) => a.history[i])));
+      // the parent of all its accounts, whose transactions are the group's: none when it holds others too (a
+      // person's and a company's investments under Assets)
+      const parts = accounts.map((a) => a.account.split(":"));
+      let n = parts.length ? Math.min(...parts.map((p) => p.length)) : 0;
+      while (n && !parts.every((p) => p.slice(0, n).join(":") === parts[0].slice(0, n).join(":"))) n--;
+      const root = n ? parts[0].slice(0, n).join(":") : null;
+      const own = root && d.accounts.every((a) => !(a.account === root || a.account.startsWith(`${root}:`)) || accounts.includes(a));
+      return { ...g, accounts, series, total: series.at(-1) ?? 0, root: own ? root : null };
+    }),
+  );
+  let worthChart = $state(false); // the net worth's chart, open on a click
+  let worthOpen = $state({}); // the cards that show all their accounts
+  const WORTH_ROWS = 5; // a card's accounts until "Show all"
+  // the cards: the groups with accounts, then one to add those without
+  const worthCards = $derived([
+    ...worthParts.filter((g) => g.accounts.length),
+    ...(d?.editable && worthParts.some((g) => g.add && !g.accounts.length) ? [{ id: "add" }] : []),
+  ]);
+  let cardsWidth = $state(0);
+  // as many columns as cards of 22em fit (16px an em), with their gap
+  const cardCols = $derived(Math.max(1, Math.floor((cardsWidth + 16) / (22 * 16 + 16))));
+  const hasCompany = $derived(!!d?.accounts?.some((a) => a.account.startsWith("Assets:Co:")));
+  // an account's name in its card: without the root, the owner and the group's word ("Me › Property › Byt-Kosice" ->
+  // "Byt Kosice", a bank's "VUB · Current")
+  const shortName = (account) =>
+    account
+      .split(":")
+      .slice(1)
+      .filter((p, i) => !(i === 0 && (p === "Me" || p === "Co")) && !["Bank", "Investments", "Property", "Loans"].includes(p))
+      .map((p) => p.replaceAll("-", " "))
+      .join(" · ") || account;
   const runway = $derived(
     d?.runway?.baseline?.today ? { ...d.runway, months: d.runway.liquid / d.runway.baseline.today } : null,
   );
@@ -1223,6 +1271,96 @@
 {#snippet was(before, now, f)}{#if editing && before != null && Math.abs(before - now) > 0.005}<span class="muted"
       >{`${f(before)} → `}</span
     >{/if}{f(now)}{/snippet}
+{#snippet worthCard(g)}
+  {#if g.id === "add"}
+    <!-- the groups without an account yet: their first one starts here -->
+    <section class="worth-card worth-add wa-stack wa-gap-xs">
+      <h3 class="wa-heading-s">{t("worthAdd")}</h3>
+      <div class="wa-cluster wa-gap-xs">
+        {#each worthParts.filter((g) => g.add && !g.accounts.length) as g}
+          <wa-button size="small" appearance="plain" onclick={() => ((valuing = ""), (valuingKind = g.add))}
+            ><wa-icon slot="start" class={`ink-${g.id}`} name={g.icon}></wa-icon>{t(`assetAdd_${g.add}`)}</wa-button
+          >
+        {/each}
+      </div>
+    </section>
+  {:else}
+    {@const change = prevOf(g.series) == null ? 0 : g.total - prevOf(g.series)}
+    <!-- the largest first, at most WORTH_ROWS of them until "Show all": many flats or shares keep the card short -->
+    {@const held = g.accounts
+      .filter((a) => a.history.some((v) => v))
+      .sort((a, b) => Math.abs(b.history.at(-1)) - Math.abs(a.history.at(-1)))}
+    {@const shown = worthOpen[g.id] ? [...held, ...g.accounts.filter((a) => !held.includes(a))] : held.slice(0, WORTH_ROWS)}
+    <section class="worth-card wa-stack wa-gap-xs">
+      <header class="wa-split wa-align-items-baseline">
+        <!-- the group's icon in its color in the bar above -->
+        <h3 class="wa-heading-s wa-cluster wa-gap-xs">
+          <wa-icon class={`ink-${g.id}`} name={g.icon}></wa-icon>
+          {#if g.root}
+            <!-- the group's transactions: all its accounts together -->
+            <button type="button" class="more" title={t("worthGroupTxns")} onclick={() => go({ name: "txns", account: g.root })}
+              >{t(g.title)}</button
+            >
+          {:else}{t(g.title)}{/if}
+        </h3>
+        <span class="wa-cluster wa-gap-s wa-align-items-baseline">
+          <strong>{eur(g.total)}</strong>
+          {#if change}<span class="wa-color-text-quiet">{delta(change)}</span>{/if}
+        </span>
+      </header>
+      <!-- in the group's own scale: a small group's change shows too -->
+      {#if new Set(g.series).size > 1}<Spark values={g.series} />{/if}
+      {#if g.id === "investments" && gains}
+        <div class="wa-caption-s">
+          {t("investedGain", { invested: eur(gains.invested.at(-1)), gain: delta(gains.gain.at(-1)) })}
+          {#if gains.unpriced?.length} · {t("noPrice", { what: gains.unpriced.join(", ") })}
+          {:else if gains.priced} · {t("pricedOn", { date: fullDay(gains.priced) })}{/if}
+        </div>
+      {/if}
+      <ul>
+        {#each shown as a}
+          {@const ch = prevOf(a.history) == null ? 0 : a.history.at(-1) - prevOf(a.history)}
+          {@const fresh = !!ch && !prevOf(a.history) && a.history.slice(0, -1).every((v) => !v)}
+          <li>
+            <button type="button" class="row" onclick={() => go({ name: "txns", account: a.account })}>
+              <span class="name">
+                {shortName(a.account)}
+                {#if a.account.split(":")[1] === "Co"}<wa-badge variant="neutral" appearance="filled"
+                    >{t("assetOwnerCo")}</wa-badge
+                  >{/if}
+              </span>
+              <span class="num">{eur(a.history.at(-1))}</span>
+              {#if a.invested != null && a.history.at(-1)}
+                {@const gain = a.history.at(-1) - a.invested}
+                <span class="sub wa-caption-s">
+                  {t("investedGain", { invested: eur(a.invested), gain: delta(gain) })}{#if a.invested > 0}{" "}({pct(
+                      gain / a.invested,
+                      "exceptZero",
+                    )}){/if}
+                </span>
+              {:else if ch}
+                <span class="sub wa-caption-s">{fresh ? t("worthNew") : t(`worthChange_${unit}`, { v: delta(ch) })}</span>
+              {/if}
+            </button>
+          </li>
+        {/each}
+      </ul>
+      {#if worthOpen[g.id] || shown.length < g.accounts.length}
+        <button type="button" class="more wa-align-self-start" onclick={() => (worthOpen = { ...worthOpen, [g.id]: !worthOpen[g.id] })}
+          >{worthOpen[g.id] ? t("worthFewer") : t("worthAll", { n: g.accounts.length })}</button
+        >
+      {/if}
+      {#if d.editable && g.add && valuing === null}
+        <footer class="wa-cluster wa-justify-content-end">
+          <wa-button size="small" appearance="plain" onclick={() => ((valuing = ""), (valuingKind = g.add))}
+            ><wa-icon slot="start" name="plus"></wa-icon>{t(`assetAdd_${g.add}`)}</wa-button
+          >
+        </footer>
+      {/if}
+    </section>
+  {/if}
+{/snippet}
+
 {#snippet chg(v, base, rise, total)}
   {@const c = change(v, base, rise, total)}
   {#if c}<small class="chg {c.cls}">{c.text}</small>{/if}
@@ -1343,7 +1481,9 @@
           {/if}
         </div>
         {#if valuing === r.account}
-          <AssetEntry account={r.account} at={r} done={(x) => (x && up(), assetDone(x))} />
+          <EntryDialog done={assetDone}>
+            <AssetEntry account={r.account} at={r} done={(x) => (x && up(), assetDone(x))} />
+          </EntryDialog>
         {/if}
         <p class="muted note">{t(r.account.startsWith("Liabilities:") ? "debtValueNote" : "assetValueNote")}</p>
       </div>
@@ -2040,68 +2180,51 @@
       </tbody>
     </table>
   {:else if view.name === "networth" && worth}
-    <Chart
-      type="line"
-      columns={[t(unit), t("netWorth")]}
-      unit={money}
-      rows={d.window.map((m, i) => [periodShort(m), worth[i]])}
-      onselect={(i) => pick(d.window[i])}
-    />
-    {#if d.editable && valuing === null}
-      <div class="wa-cluster wa-gap-s asset-add">
-        <wa-button size="small" variant="brand" appearance="outlined" title={t("assetAddTitle")} onclick={() => (valuing = "")}
-          ><wa-icon slot="start" name="plus"></wa-icon>{t("assetAdd")}</wa-button
-        >
+    {@const moved = prevOf(worth) == null ? null : worth.at(-1) - prevOf(worth)}
+    <div class="wa-stack wa-gap-l">
+    <!-- what one asks first: how much, how it changed, and what it is made of; the chart on a click -->
+    <div class="wa-stack wa-gap-s">
+    <div class="wa-split wa-align-items-baseline">
+      <div class="wa-cluster wa-gap-m wa-align-items-baseline">
+        <strong class="wa-heading-2xl">{eur(worth.at(-1))}</strong>
+        {#if moved}<span class="wa-color-text-quiet">{delta(moved)} {t(L.vsLast)}</span>{/if}
       </div>
+      <button type="button" class="more" aria-expanded={worthChart} onclick={() => (worthChart = !worthChart)}
+        ><wa-icon name={worthChart ? "chevron-down" : "chevron-right"}></wa-icon> {t("worthChart")}</button>
+    </div>
+    <div class="worth-bar" role="img" aria-label={worthParts.map((g) => `${t(g.title)} ${eur(g.total)}`).join(", ")}>
+      {#each worthParts.filter((g) => g.total > 0) as g}
+        <span class={`part part-${g.id}`} style={`flex-grow: ${g.total}`} title={`${t(g.title)} ${eur(g.total)}`}></span>
+      {/each}
+    </div>
+    <div class="worth-legend wa-cluster wa-gap-m wa-caption-s">
+      {#each worthParts.filter((g) => g.accounts.length) as g}
+        <span><i class={`dot part-${g.id}`}></i>{t(g.title)} {eur(g.total)}</span>
+      {/each}
+    </div>
+    {#if worthChart}
+      <Chart
+        type="line"
+        columns={[t(unit), t("netWorth")]}
+        unit={money}
+        rows={d.window.map((m, i) => [periodShort(m), worth[i]])}
+        onselect={(i) => pick(d.window[i])}
+      />
     {/if}
-    {#if valuing === ""}<AssetEntry company={d.accounts.some((a) => a.account.startsWith("Assets:Co:"))} done={assetDone} />{/if}
-    <table>
-      <thead>
-        <tr>
-          <th>{t("account")}</th><th class="num">{t("balance")}</th><th class="num" colspan="2">{t(L.vsLast)}</th>
-          <th class="spark-col">{t(L.window)}</th>
-        </tr>
-      </thead>
-      <tbody>
-        {#each KINDS as kind}
-          {@const group = d.accounts.filter((a) => a.kind === kind)}
-          {#if group.length}
-            {@const total = group.map((a) => a.history).reduce((x, h) => x.map((v, i) => v + h[i]))}
-            <tr class="group">
-              <td>{t(`kind_${kind}`)}</td>
-              <td class="num">{eur(total.at(-1))}</td>
-              <td class="num">{prevOf(total) == null ? "–" : delta(total.at(-1) - prevOf(total))}</td>
-              <td class="pct">{@render chg(total.at(-1), prevOf(total), "good", worth.at(-1))}</td>
-              <td class="spark-col"><Spark values={total} span={worth.at(-1) / 20} /></td>
-            </tr>
-            {#each group as a}
-              <tr class="link" onclick={() => go({ name: "txns", account: a.account })}>
-                <td class="indent">{accountLabel(a.account)}</td>
-                <td class="num">{eur(a.history.at(-1))}</td>
-                <td class="num">{prevOf(a.history) == null ? "–" : delta(a.history.at(-1) - prevOf(a.history))}</td>
-                <td class="pct">{@render chg(a.history.at(-1), prevOf(a.history), "good", worth.at(-1))}</td>
-                <td class="spark-col"><Spark values={a.history} span={worth.at(-1) / 20} /></td>
-              </tr>
-            {/each}
-            {#if kind === "investments" && gains}
-              {#each [[t("invested"), gains.invested, eur], [t("investGain"), gains.gain, delta]] as [label, s, f]}
-                <tr>
-                  <td class="indent muted">
-                    {label}{#if s === gains.gain && gains.unpriced?.length}
-                      · {t("noPrice", { what: gains.unpriced.join(", ") })}
-                    {:else if s === gains.gain && gains.priced} · {t("pricedOn", { date: fullDay(gains.priced) })}{/if}
-                  </td>
-                  <td class="num">{f(s.at(-1))}</td>
-                  <td class="num">{prevOf(s) == null ? "–" : delta(s.at(-1) - prevOf(s))}</td>
-                  <td></td>
-                  <td class="spark-col"><Spark values={s} span={worth.at(-1) / 20} /></td>
-                </tr>
-              {/each}
-            {/if}
-          {/if}
-        {/each}
-      </tbody>
-    </table>
+    </div>
+    {#if valuing === ""}
+      <EntryDialog done={assetDone}><AssetEntry company={hasCompany} kind={valuingKind} done={assetDone} /></EntryDialog>
+    {/if}
+    <!-- the cards in columns that run on their own: each card right under the one before it, the order left to right
+         by rows, without the gaps a grid's rows leave under a short card -->
+    <div class="worth-columns" bind:clientWidth={cardsWidth} style={`grid-template-columns: repeat(${cardCols}, minmax(0, 1fr))`}>
+      {#each Array.from({ length: cardCols }, (_, c) => c) as c}
+        <div class="wa-stack wa-gap-m">
+          {#each worthCards.filter((_, i) => i % cardCols === c) as g}{@render worthCard(g)}{/each}
+        </div>
+      {/each}
+    </div>
+    </div>
   {:else if view.name === "savings"}
     <Chart
       type="bar"
@@ -2321,10 +2444,12 @@
         <CashEntry accounts={listInfo.accounts} done={cashDone} />
       {/if}
       {#if valuing && valuing === listView.account && listInfo.valued}
-        <AssetEntry account={valuing} done={assetDone} />
+        <EntryDialog done={assetDone}><AssetEntry account={valuing} done={assetDone} /></EntryDialog>
       {/if}
       {#if trading && trading === listView.account && listInfo.investment}
-        <TradeEntry account={trading} tickers={listInfo.tickers} done={assetDone} />
+        <EntryDialog done={assetDone}>
+          <TradeEntry account={trading} tickers={listInfo.tickers} done={assetDone} />
+        </EntryDialog>
       {/if}
       {#if shown.length && layout === "list"}
         <!-- the days, the newest first, each with its sum; a row: the payee over what it is, the amount over the

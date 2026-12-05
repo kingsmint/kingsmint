@@ -1,24 +1,21 @@
-<!-- An asset that no statement shows (server/edit.py add_asset, revalue), in property.beancount: a new one, an asset
-     (a property, an investment platform, money lent, another thing owned) or a debt, with what it was worth or what
-     was owed on a day; or, given `account`, its value on a day (a debt's: what is owed, in positive); given also `at`
-     ({date, value}), that value changed. An investment's buys, sales and prices: TradeEntry.svelte. A new investment
-     may start with units of a ticker and what they were worth in all. It takes the cash payment's look
-     (.cash-entry); a choice of a few is a row of buttons, not a menu. -->
+<!-- An asset that no statement shows (server/edit.py add_asset, revalue), in property.beancount: a new one of `kind`
+     (a property, an investment platform, money lent, another thing owned, or a debt; the net worth's card it is added
+     from gives it), with what it was worth or what was owed on a day; or, given `account`, its value on a day (a
+     debt's: what is owed, in positive); given also `at` ({date, value}), that value changed. An investment's buys,
+     sales and prices: TradeEntry.svelte. A new investment may start with units of a ticker and what they were worth
+     in all. It takes the cash payment's look (.cash-entry), in a dialog (EntryDialog.svelte). -->
 <script>
   import { untrack } from "svelte";
   import { accountLabel } from "./accounts.js";
   import { t } from "./i18n.js";
   import { rpc } from "./util.js";
 
-  // account: the asset to value, or none for a new one; at: its value to change; company: the ledger has a company's
-  // accounts (Assets:Co:), so a new asset asks whose it is; done(r): after a save, what rpc gave and the date; after a
-  // cancel, null
-  let { account = null, at = null, company = false, done } = $props();
+  // account: the asset to value, or none for a new one of `kind` (edit.ASSET_KINDS); at: its value to change; company:
+  // the ledger has a company's accounts (Assets:Co:), so a new asset asks whose it is; done(r): after a save, what rpc
+  // gave and the date; after a cancel, null
+  let { account = null, at = null, company = false, kind = "property", done } = $props();
 
   const today = new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);
-  // what a new one is: tiles, the debt last
-  const KINDS = { property: "house", investments: "trending-up", loans: "hand-coins", other: "package" };
-  let kind = $state("property"); // or liabilities, a debt
   let owner = $state("Me");
   let name = $state("");
   // the value to change only starts the form: what one types then is the form's
@@ -87,16 +84,11 @@
 </script>
 
 <section class="cash-entry asset-entry">
-  <h2>{at ? t("assetValueChange") : account ? t("assetValueOf", { name: accountLabel(account) }) : t("assetNew")}</h2>
+  <h2>
+    {at ? t("assetValueChange") : account ? t("assetValueOf", { name: accountLabel(account) }) : t(`assetAdd_${kind}`)}
+  </h2>
   <div class="wa-stack wa-gap-s">
   {#if !account}
-    <!-- what it is, once, as tiles: the fields below change with it -->
-    <div class="wa-cluster wa-gap-s" role="radiogroup" aria-label={t("assetWhat")}>
-      {#each [...Object.entries(KINDS), ["liabilities", "credit-card"]] as [k, icon]}
-        <button type="button" role="radio" class="kind wa-stack wa-gap-2xs wa-align-items-center wa-body-s"
-          aria-checked={kind === k} onclick={() => (kind = k)}><wa-icon name={icon}></wa-icon><span>{t(`kind_${k}`)}</span></button>
-      {/each}
-    </div>
     <div class="fields">
       <label class="payee">
         <span>{t("assetName")}</span>

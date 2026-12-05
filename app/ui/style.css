@@ -2353,10 +2353,6 @@ wa-button:not([variant="brand"]) .agent-icon {
   content: attr(data-hint);
 }
 /* the net worth's button of a new asset, above its accounts, at the right */
-.dashboard .asset-add {
-  justify-content: flex-end;
-  margin: 0.5em 0;
-}
 /* a label on one line, whatever its length: the field below it keeps its place */
 .dashboard .asset-entry .fields > * > span:first-child {
   white-space: nowrap;
@@ -2479,29 +2475,114 @@ wa-toast-item[variant="danger"]::part(toast-item) {
   width: auto;
   height: auto;
 }
-/* what a new asset is: tiles, an icon over its name */
-.dashboard .asset-entry .kind {
-  flex: 0 0 7.5em;
-  padding: 0.6em 0.4em;
+/* the net worth: a bar of what it is made of, and a card per group; the layout is the markup's utilities */
+.dashboard .worth-bar {
+  display: flex;
+  gap: 2px;
+  height: 0.9em;
+  overflow: hidden;
+  border-radius: var(--wa-border-radius-pill);
+  background: var(--wa-color-surface-lowered);
+}
+.dashboard .worth-bar .part {
+  flex-basis: 0;
+  min-width: 3px;
+}
+.dashboard .worth-legend .dot {
+  display: inline-block;
+  width: 0.7em;
+  height: 0.7em;
+  margin-right: 0.35em;
+  border-radius: 50%;
+}
+.dashboard .part-money {
+  background: var(--wa-color-blue-60);
+}
+.dashboard .ink-money {
+  color: var(--wa-color-blue-60);
+}
+.dashboard .part-investments {
+  background: var(--wa-color-green-60);
+}
+.dashboard .ink-investments {
+  color: var(--wa-color-green-60);
+}
+.dashboard .part-property {
+  background: var(--wa-color-orange-60);
+}
+.dashboard .ink-property {
+  color: var(--wa-color-orange-60);
+}
+.dashboard .part-loans {
+  background: var(--wa-color-purple-60);
+}
+.dashboard .ink-loans {
+  color: var(--wa-color-purple-60);
+}
+.dashboard .part-other {
+  background: var(--wa-color-gray-60);
+}
+.dashboard .ink-other {
+  color: var(--wa-color-gray-60);
+}
+.dashboard .part-liabilities {
+  background: var(--wa-color-red-60);
+}
+.dashboard .ink-liabilities {
+  color: var(--wa-color-red-60);
+}
+.dashboard .worth-card {
+  padding: 0.75em 1em;
   border: 1px solid var(--wa-color-surface-border);
   border-radius: var(--wa-border-radius-l);
-  background: var(--wa-color-surface-default);
+}
+/* the cards' columns, each a stack of its own: no utility runs columns apart */
+.dashboard .worth-columns {
+  display: grid;
+  gap: var(--wa-space-m);
+  align-items: start;
+}
+/* the card of the groups not there yet: quieter than the others */
+.dashboard .worth-add {
+  border-style: dashed;
+}
+/* a form in a dialog: the dialog is its frame */
+.dashboard wa-dialog .cash-entry {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+/* a group's name opens its transactions: a heading, underlined on hover */
+.dashboard .worth-card h3 .more {
   color: inherit;
   font: inherit;
+}
+.dashboard .worth-card ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+/* an account: a button over the whole row, its name and amount, a quiet line under them */
+.dashboard .worth-card .row {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  width: 100%;
+  padding: 0.4em 0.25em;
+  border: 0;
+  border-top: 1px solid var(--wa-color-surface-border);
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
   cursor: pointer;
 }
-.dashboard .asset-entry .kind wa-icon {
-  font-size: 1.4em;
-  color: var(--wa-color-text-quiet);
+.dashboard .worth-card .row:hover {
+  background: var(--wa-color-surface-lowered);
 }
-.dashboard .asset-entry .kind:hover {
-  border-color: var(--wa-color-brand-border-normal);
+.dashboard .worth-card .row .sub {
+  grid-column: 1 / -1;
 }
-.dashboard .asset-entry .kind[aria-checked="true"] {
-  border-color: var(--wa-color-brand-border-loud);
-  background: var(--wa-color-brand-fill-quiet);
-  color: var(--wa-color-brand-on-quiet);
-}
-.dashboard .asset-entry .kind[aria-checked="true"] wa-icon {
-  color: inherit;
+/* a group's chart: lower than a tile's, only when its value moved */
+.dashboard .worth-card .spark {
+  height: 1.25em;
 }

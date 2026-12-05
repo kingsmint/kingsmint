@@ -105,7 +105,8 @@ def overview(entries, errors, options, rate, period: str | None = None, unit: st
     each end, `valued` when the owner enters the value (valued()); `cash`: in the chosen period, the cash withdrawn and the cash payments entered (cash.beancount): the
     difference is the cash nobody categorized; `months`: how many months of each year count. A year that is not over
     counts its months up to the last full one, and so do the years before it, as Fava's Trends report compares them; a year before it whose statements
-    start after January is left out. `investments`, when there are investment accounts: `invested` at each end, the
+    start after January is left out. An investment account's `invested`: the money put into it by the end, less taken
+    out. `investments`, when there are investment accounts: `invested` at each end, the
     money moved in less taken out, at the rate of its day; `priced`: the oldest last price of what they hold;
     `unpriced`: what they hold with no price by the end, which counts 0 in their value."""
     led = Ledger(entries, options, rate)
@@ -143,6 +144,7 @@ def overview(entries, errors, options, rate, period: str | None = None, unit: st
     units = defaultdict(lambda: defaultdict(lambda: defaultdict(Decimal)))  # account -> month (lo: before) -> currency -> units
     cash = [Decimal(0), Decimal(0)]  # in the chosen period: withdrawn (to Expenses:Cash), entered (out of it)
     deposits = defaultdict(Decimal)  # month (lo: before) -> money moved into the investment accounts, less taken out
+    put = defaultdict(Decimal)  # an investment account -> the money moved into it by the end, less taken out
     for e in led.txns:
         k = key(e.date)
         if k > hi:
@@ -150,9 +152,12 @@ def overview(entries, errors, options, rate, period: str | None = None, unit: st
         if any(invested(p.account) for p in e.postings):
             # a deposit or withdrawal: its other asset, liability or equity postings (a bank, Transit, the opening
             # balance); an income or expense (a dividend, a fee, a gain) is part of the gain
+            into = next(p.account for p in e.postings if invested(p.account))  # its first investment account
             for p in e.postings:
                 if p.account.split(":")[0] in ("Assets", "Liabilities", "Equity") and not invested(p.account):
-                    deposits[max(k, lo)] -= led.value(p.units.number, p.units.currency, e.date) or Decimal(0)
+                    n = led.value(p.units.number, p.units.currency, e.date) or Decimal(0)
+                    deposits[max(k, lo)] -= n
+                    put[into] -= n
         for p in e.postings:
             root = p.account.split(":")[0]
             if root in ("Assets", "Liabilities"):
@@ -207,6 +212,7 @@ def overview(entries, errors, options, rate, period: str | None = None, unit: st
                   if any(f.get(w) for w in window)},
         "accounts": [{"account": a, "kind": kind(a), "valued": a in manual,
                       "history": [money(h.get(a, Decimal(0))) for h in history]}
+                     | ({"invested": money(put[a])} if invested(a) else {})
                      for a in sorted(set(units) | empty) if a in empty or any(h[a] for h in history)],
     }
 
