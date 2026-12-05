@@ -7,6 +7,13 @@ here is the installed version.
 
 ## Unreleased
 
+- The Kingsmint app finds the accounts it needs by `km-role` on their `open`, else by their usual name: cash,
+  opening, revaluation, interest, gains and investment-fees (the header of `accounts.beancount` lists them).
+  A ledger with its own names (`Expenses:Hotovost` for cash) shows the cash payments, the net worth and the
+  forms of assets and trades right. `kingsmint check` fails when two accounts have the same role. The importer
+  and the rules keep the usual names, and so do the accounts only they write: `Assets:Transit`,
+  `Expenses:Bank:Fees`, the `Uncategorized` accounts. The app's split of an imported transaction again keeps the bank's fee
+  beside the category; it took an investment's fee for it.
 - The Kingsmint app's forms of a budget (a category's or a tag's), of a new recurring payment and of a cash payment
   open in a dialog in the middle of the window, as the forms of assets do, so the page under them does not move.
   ⌘N opens the cash payment over the view that shows, without going to the transactions first; its button above the
@@ -118,6 +125,10 @@ here is the installed version.
 
 ### Ledger
 
+- In `accounts.beancount`, add `km-role: "cash"` and `km-role: "opening"` under the `open` of `Expenses:Cash` and
+  `Equity:Opening-Balances`, and the role under `Equity:Revaluation`, `Expenses:Loans:Interest`, `Income:Investments:Gains` and `Expenses:Investments:Fees` where they are open. Why:
+  the role shows which accounts the Kingsmint app needs, and it stays when the owner renames the account. Where the
+  owner renamed one of the first two, add its role to the renamed account.
 - In `main.beancount`, in the query `Liquid money`, take the `WHERE` from the template: every `Assets` account but
   `Assets:Transit`, property and loans (by `km-kind`, else by name) and `liquid: "false"`. Before, only `Assets:Me`
   and `Assets:Co` counted, so the money of another owner (`Assets:Jana`) was left out of the runway. Also take the
