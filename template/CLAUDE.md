@@ -26,7 +26,10 @@ comments) stay as they are.
 
 ## Model
 
-- Assets are split by owner (`Assets:Me`, `Assets:Co`); income and expenses are not: all money is the owner's.
+- Assets are split by owner (`Assets:<owner>:Bank:...`, any name: `Me`, a partner, a child, a company); income and
+  expenses are not: the money is shared. A company with its own bookkeeping gets its own ledger.
+- An account's `open` may say what the name does not: `km-kind` (current, savings, investments, property, loans,
+  other), `km-owner`, `km-name` (the name the app shows). Add them; never rename the owner's accounts.
 - Money between own accounts goes through `Assets:Transit` (same currency) or `Equity:Conversions`.
 - Money from a partner who shares the assets goes to their `Equity:` account: a contribution, never income.
 - Cash is spent when withdrawn (`Expenses:Cash`); a cash deposit is a negative expense.

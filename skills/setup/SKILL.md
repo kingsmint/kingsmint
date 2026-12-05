@@ -49,7 +49,8 @@ progress notes between commands. The skills this one runs keep it too.
    - `CLAUDE.md`: replace `LANGUAGE` with the user's language, in English (`Slovak`), so later sessions
      keep it.
    - `accounts.beancount`: one `open` per account with its `iban` or `ibkr`, and the holder as a
-     comment. A broker also gets the four investment accounts from the commented example. Remove the
+     comment. Owners are any names (`Me`, `Jana`, `Co`). An account the user already has in their own
+     Beancount files keeps its name: add `km-` metadata to its `open` as the `import` skill says. A broker also gets the four investment accounts from the commented example. Remove the
      commented examples.
 8. Run `uv run kingsmint rates` and `uv run kingsmint doctor`.
 9. Create the repository (`jj git init` or `git init`), and commit `Initial ledger`. No remote: the

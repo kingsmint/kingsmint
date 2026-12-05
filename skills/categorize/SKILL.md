@@ -47,8 +47,9 @@ or else in the language the user writes in.
    the group comes back in the next run.
 4. A transaction is often not an expense:
    - own account → add an `open` with `iban` to `accounts.beancount` (it becomes a transfer)
-   - property, loans given or taken, funds → `Assets:Me:Property:<Place>`, `Assets:Me:Loans`,
-     `Liabilities:<Bank>:Mortgage`, `Assets:Me:Investments:<Fund>`. What no statement shows (purchase
+   - property, loans given or taken, funds → `Assets:<owner>:Property:<Place>`, `Assets:<owner>:Loans`,
+     `Liabilities:<Bank>:Mortgage`, `Assets:<owner>:Investments:<Fund>`, with an owner of `accounts.beancount`
+     (`Me`); in a ledger with its own names, its names and `km-kind` on the `open`, as the `import` skill says. What no statement shows (purchase
      price, assessed value, a loan before the first statement, a closed fund's gain) goes to
      `property.beancount`, as its examples show.
      An asset that is not money at hand (property, a loan given, a fund that cannot be sold soon) gets
