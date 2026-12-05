@@ -28,8 +28,9 @@ def old_ledger(tmp_path):
                             "(the `kingsmint` Claude Code\nplugin: skills `import`, `categorize`, `explain`, `add-bank`).")
     (tmp_path / "CLAUDE.md").write_text(claude.replace(model(), migrations.OLD_MODEL))
     accounts = (tmp_path / "accounts.beancount").read_text()
-    (tmp_path / "accounts.beancount").write_text(accounts.replace(accounts[:accounts.index("; `iban`")],
-                                                                   migrations.OLD_ACCOUNTS))
+    accounts = re.sub(r"(?m)^  km-role: .*\n", "", accounts.replace(accounts[:accounts.index("; `iban`")],
+                                                                     migrations.OLD_ACCOUNTS))
+    (tmp_path / "accounts.beancount").write_text(accounts)
     main = (tmp_path / "main.beancount").read_text()
     main = main.replace('include "budgets.beancount"\n', "").replace('include "expected.beancount"\n', "")
     main = owned_by_me_and_co(main)
@@ -147,3 +148,19 @@ def test_owners(tmp_path):
     (tmp_path / "CLAUDE.md").write_text(claude.replace(model(), "- Assets: ours.\n"))  # the owner's own line
     left = migrations.owners(migrations.Ledger(tmp_path, TEMPLATE))
     assert len(left) == 1 and "`CLAUDE.md`" in left[0]
+
+
+def test_account_roles(tmp_path):
+    """0.2.7 marks the accounts the app needs with km-role; an account renamed by the owner goes to the agent."""
+    shutil.copytree(TEMPLATE, tmp_path, dirs_exist_ok=True)
+    accounts = tmp_path / "accounts.beancount"
+    plain = re.sub(r"(?m)^  km-role: .*\n", "", accounts.read_text())
+    accounts.write_text(plain + '\n2000-01-01 open Equity:Revaluation  ; by the app\n')
+    assert migrations.account_roles(migrations.Ledger(tmp_path, TEMPLATE)) == []
+    assert accounts.read_text() == ((TEMPLATE / "accounts.beancount").read_text()
+                                    + '\n2000-01-01 open Equity:Revaluation  ; by the app\n  km-role: "revaluation"\n')
+    again = migrations.Ledger(tmp_path, TEMPLATE)
+    assert migrations.account_roles(again) == [] and again.before == {}
+    accounts.write_text(plain.replace("open Expenses:Cash\n", "open Expenses:Hotovost\n"))
+    left = migrations.account_roles(migrations.Ledger(tmp_path, TEMPLATE))
+    assert len(left) == 1 and "open Expenses:Cash" in left[0] and 'km-role: "cash"' in left[0]

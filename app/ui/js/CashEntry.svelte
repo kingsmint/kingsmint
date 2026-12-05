@@ -1,5 +1,5 @@
-<!-- A cash payment (server/edit.py add_cash): written to cash.beancount, where it moves the amount from Expenses:Cash
-     to its category; a receipt goes to documents/. The receipt comes from a file, a paste (⌘V), or the iPhone's camera:
+<!-- A cash payment (server/edit.py add_cash): written to cash.beancount, where it moves the amount from the cash account
+     (Expenses:Cash) to its category; a receipt goes to documents/. The receipt comes from a file, a paste (⌘V), or the iPhone's camera:
      on a Mac, a right click in its field offers "Import from iPhone" (Continuity Camera), which pastes a photo or a
      scan there. A photo is made smaller here (a phone's photo has megabytes; the ledger keeps each in its versions). -->
 <script>
@@ -9,10 +9,10 @@
   import { t } from "./i18n.js";
   import { invoke, rpc } from "./util.js";
 
-  // accounts: the open accounts to pick from; category: the one to start with (the page's account), else ""; suggested: the page's
+  // accounts: the open accounts to pick from; cash: the cash account (km-role cash), not a category; category: the one to start with (the page's account), else ""; suggested: the page's
   // categories, offered first; done(r): after a save, what rpc("cash_save") gave and the payment's
   // date; after a cancel, null
-  let { accounts, category = "", suggested = [], done } = $props();
+  let { accounts, cash = "Expenses:Cash", category = "", suggested = [], done } = $props();
 
   const today = new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);
   let date = $state(today);
@@ -27,7 +27,7 @@
   let payeeInput;
   let busy = $state(false);
   let error = $state("");
-  const categories = $derived(accounts.filter((a) => a.startsWith("Expenses:") && a !== "Expenses:Cash"));
+  const categories = $derived(accounts.filter((a) => a.startsWith("Expenses:") && a !== cash));
   const bad = $derived(/["\\]/.test(payee) ? t("cashPayeeChars") : "");
   const ok = $derived(date && Number(amount) > 0 && account && payee.trim() && !bad);
 

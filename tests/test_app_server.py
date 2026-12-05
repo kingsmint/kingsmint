@@ -238,7 +238,7 @@ def test_runway_edit_and_save(ledger, tmp_path):
     assert methods["runway_save"](changes=edits)["changed"]
     text = accounts.read_text()
     assert 'open Assets:Me:Bank:VUB:Savings EUR\n  iban: "SK5400000000009876543210"\n  liquid: "false"\n' in text
-    assert 'open Expenses:Cash\n  need: "essential"\n2000' in text
+    assert 'open Expenses:Cash\n  km-role: "cash"\n  need: "essential"\n2000' in text
     assert methods["dashboard"]()["runway"]["liquid"] == pytest.approx(preview["liquid"])  # the ledger loads again
     methods["runway_save"](changes={"Assets:Me:Bank:VUB:Savings": {"liquid": None},
                                     "Expenses:Cash": {"need": "unknown", "cut": 0.5}})
@@ -352,7 +352,7 @@ def test_assets_without_statements(ledger, tmp_path):
     assert text.endswith(f'\n2020-03-01 open {flat}\n  liquid: "false"\n2020-03-01 * "Byt Ružinov" "Value when acquired"\n'
                          f'  {flat}  150000.00 EUR\n  Equity:Opening-Balances\n'
                          '\n2024-01-01 open Assets:Co:Auto\n  km-owner: "Co"\n  liquid: "false"\n'
-                         '\n2000-01-01 open Equity:Revaluation  ; an asset\'s value above or below what it cost\n'
+                         '\n2000-01-01 open Equity:Revaluation  ; an asset\'s value above or below what it cost\n  km-role: "revaluation"\n'
                          f'\n2024-12-31 pad {flat} Equity:Revaluation\n2025-01-01 balance {flat}  210000.50 EUR\n'
                          f'\n2025-06-30 pad {flat} Equity:Revaluation\n2025-07-01 balance {flat}  200000.00 EUR\n')
     _, errors, _ = loader.load_file(str(root / "main.beancount"))
@@ -425,7 +425,7 @@ def test_debts_without_statements(ledger, tmp_path):
     text = (root / "property.beancount").read_text()
     assert text.endswith(f'\n2024-01-01 open {debt}\n2024-01-01 * "pôžička od rodičov" "Value when acquired"\n'
                          f'  {debt}  -5000.00 EUR\n  Equity:Opening-Balances\n'
-                         '\n2000-01-01 open Expenses:Loans:Interest  ; a debt\'s interest and fees\n  need: "essential"\n'
+                         '\n2000-01-01 open Expenses:Loans:Interest  ; a debt\'s interest and fees\n  km-role: "interest"\n  need: "essential"\n'
                          f'\n2024-12-31 pad {debt} Expenses:Loans:Interest\n2025-01-01 balance {debt}  -5100.00 EUR\n')
     _, errors, _ = loader.load_file(str(root / "main.beancount"))
     assert not errors
@@ -512,7 +512,7 @@ def test_trades_on_an_investment(ledger, tmp_path):
     _, errors, _ = loader.load_file(str(root / "main.beancount"))
     assert not errors
     text = (root / "property.beancount").read_text()
-    assert '\n2000-01-01 open Expenses:Investments:Fees  ; an investment\'s fees\n  need: "income-linked"\n' in text
+    assert '\n2000-01-01 open Expenses:Investments:Fees  ; an investment\'s fees\n  km-role: "investment-fees"\n  need: "income-linked"\n' in text
     assert '2024-03-10 * "Xtb" "Sell 4 VWCE.DE"\n  Assets:Me:Investments:Xtb  -4 VWCE.DE {} @@ 600.00 EUR\n' in text
     assert '2024-03-12 commodity CSPX\n  ticker: "CSPX"\n2024-03-12 * "Xtb" "Units now 7 CSPX"\n' in text
     flows = methods["dashboard"](period="2024-03")["flows"]

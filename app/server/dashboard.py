@@ -18,7 +18,8 @@ from beancount.core import account as acc
 from beancount.core.data import Close, Custom, Open, Price, Query, Transaction
 from fava.beans.funcs import hash_entry
 
-CASH = "Expenses:Cash"  # cash spent when withdrawn; cash.beancount moves it to the categories
+from kingsmint.roles import roles
+
 GOAL = 6  # months of the baseline that the liquid money should cover
 
 
@@ -130,6 +131,7 @@ class Ledger:
         self.currency = (options["operating_currency"] or ["EUR"])[0]
         self.txns = [e for e in entries if isinstance(e, Transaction)]
         self.rate = rate
+        self.cash = roles(entries)["cash"]  # spent when withdrawn: cash.beancount moves it to the categories
 
     def value(self, number, currency, day):
         if currency == self.currency:
@@ -154,7 +156,7 @@ def overview(entries, errors, options, rate, period: str | None = None, unit: st
     info = meanings(entries)
     inv = lambda a: a.startswith("Assets:") and (info[a]["kind"] if a in info else kind(a)) == "investments"
     r = runway(entries, errors, options, led.currency)
-    result = {"currency": led.currency, "goal": GOAL, "runway": r and asdict(r),
+    result = {"currency": led.currency, "goal": GOAL, "runway": r and asdict(r), "roles": roles(entries),
               "unit": unit}
     if not led.txns:
         return result | {"period": None, "periods": []}
@@ -209,7 +211,7 @@ def overview(entries, errors, options, rate, period: str | None = None, unit: st
                 n = led.value(p.units.number, p.units.currency, e.date)
                 if n is None:
                     continue
-                if p.account == CASH and bucket[k] == sel:
+                if p.account == led.cash and bucket[k] == sel:
                     cash[n < 0] += abs(n)
                 for a in acc.parents(p.account):
                     flows[a][bucket[k]] += -n if root == "Income" else n
@@ -280,10 +282,10 @@ def transactions(entries, options, rate, start: str, end: str, account: str | No
                                             else p.account.split(":")[0] in ("Income", "Expenses"))]
         # a cash payment (cash.beancount) moves an amount from Expenses:Cash to its category: it was spent when
         # withdrawn, so its category's row shows the amount as `cash` and counts 0, and Expenses:Cash has no row
-        cash = (not booked and len(shown) > 1 and any(p.account == CASH for p in shown)
+        cash = (not booked and len(shown) > 1 and any(p.account == led.cash for p in shown)
                 and sum(p.units.number for p in shown) == 0)
         for p in shown:
-            if cash and p.account == CASH:
+            if cash and p.account == led.cash:
                 continue
             # shortcut: a balance in another currency is summed at the rate of each day, not of the last one
             n = led.value(p.units.number, p.units.currency, e.date)
@@ -569,9 +571,9 @@ def entry(e, entries, options, rate, statement: bool) -> dict:
     def amount(t):
         values = [(p.account.split(":")[0], led.value(p.units.number, p.units.currency, t.date)) for p in t.postings]
         flows = [-v for root, v in values if root in ("Income", "Expenses") and v is not None]
-        if flows and not sum(flows) and any(p.account == CASH for p in t.postings):
+        if flows and not sum(flows) and any(p.account == led.cash for p in t.postings):
             # a cash payment: what its categories got from Expenses:Cash
-            return money(sum(-v for p, (_, v) in zip(t.postings, values) if p.account != CASH and v is not None))
+            return money(sum(-v for p, (_, v) in zip(t.postings, values) if p.account != led.cash and v is not None))
         return money(sum(flows) if flows else sum(v for _, v in values if v and v > 0))
 
     name = e.payee or e.narration
@@ -596,7 +598,7 @@ def spent(led: Ledger, e) -> Decimal:
     withdrawn and is in the tag only if the withdrawal is. The app's tag filter counts the same (its rows' `cash`)."""
     return sum((led.value(p.units.number, p.units.currency, e.date) or Decimal(0) for p in e.postings
                 if p.account.split(":")[0] in ("Income", "Expenses")
-                and not (p.account == CASH and p.units.number < 0)), Decimal(0))
+                and not (p.account == led.cash and p.units.number < 0)), Decimal(0))
 
 
 def tags(entries, options, rate) -> dict:
