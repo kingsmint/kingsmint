@@ -399,6 +399,8 @@ body.resizing iframe {
 }
 #setup-log {
   max-width: 40em;
+  max-height: 20em; /* a failed start shows the whole error: it scrolls */
+  overflow: auto;
   margin: 0;
   font: var(--wa-font-size-s) / 1.5 var(--wa-font-family-code);
   white-space: pre-wrap;

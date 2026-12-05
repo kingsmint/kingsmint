@@ -266,11 +266,12 @@ fn start_server(l: &Arc<Ledger>, start: Start, resources: &Path) {
             }
         }
     }
+    let first = first_start(&l.dir, start); // before `upgrade --done` writes the version
     eprintln!("kingsmint: {} sync in {}", uv().display(), l.dir.display());
     if let Err(e) = run(quiet(uv()).arg("sync"), "uv sync") {
         return fail(e);
     }
-    if start != Start::Existing {
+    if first {
         if let Err(e) = run(quiet(venv_bin(&l.dir, "kingsmint")).args(["upgrade", "--done"]), "kingsmint upgrade --done") {
             return fail(e);
         }
@@ -293,7 +294,7 @@ fn start_server(l: &Arc<Ledger>, start: Start, resources: &Path) {
         .arg(resources.join("dist"))
         .env("KINGSMINT_JJ", sidecar("jj"))
         // a new ledger: the server turns on its versions, with this first one
-        .env("KINGSMINT_FIRST_VERSION", match start { Start::Existing => "", Start::Sample => "Sample ledger", Start::New => "New ledger" })
+        .env("KINGSMINT_FIRST_VERSION", match start { Start::Sample => "Sample ledger", _ if first => "New ledger", _ => "" })
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
@@ -614,6 +615,13 @@ fn sample_ledger(title: String, language: String, app: State<App>, handle: tauri
 
 /// A statement was imported: documents/ holds a file (not .keep, which the template ships), as server/inbox.py says.
 /// Symbolic links are not followed: a link to a folder above would never end.
+/// A new ledger, also one whose first start failed (offline, say) and that is opened again: it gets the installed
+/// version (`upgrade --done`), so it is not taken for a ledger from before kingsmint 0.1.1, which has statements and
+/// would be asked for every change since.
+fn first_start(dir: &Path, start: Start) -> bool {
+    start != Start::Existing || !dir.join(".kingsmint-version").exists() && !has_statement(&dir.join("documents"))
+}
+
 fn has_statement(dir: &Path) -> bool {
     std::fs::read_dir(dir).into_iter().flatten().flatten().any(|e| {
         let hidden = e.file_name().to_string_lossy().starts_with('.');
@@ -1177,6 +1185,21 @@ mod tests {
         remove_new(&e, &before);
         assert_eq!(entries(&e), ["inbox"]);
         std::fs::remove_dir_all(tmp).unwrap();
+    }
+
+    #[test]
+    fn first_start_of_a_ledger() {
+        let d = std::env::temp_dir().join(format!("kingsmint-first-{}", std::process::id()));
+        std::fs::create_dir_all(d.join("documents")).unwrap();
+        std::fs::write(d.join("documents/.keep"), "").unwrap();
+        assert!(first_start(&d, Start::New));
+        assert!(first_start(&d, Start::Existing)); // its first start failed: opened again
+        std::fs::write(d.join("documents/a.pdf"), "x").unwrap();
+        assert!(!first_start(&d, Start::Existing)); // statements: a ledger from before .kingsmint-version
+        std::fs::remove_file(d.join("documents/a.pdf")).unwrap();
+        std::fs::write(d.join(".kingsmint-version"), "0.2.6\n").unwrap();
+        assert!(!first_start(&d, Start::Existing));
+        std::fs::remove_dir_all(d).unwrap();
     }
 
     #[test]
