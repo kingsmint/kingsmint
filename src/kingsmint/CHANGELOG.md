@@ -7,6 +7,11 @@ here is the installed version.
 
 ## Unreleased
 
+- The Kingsmint app says in plain words why a ledger could not be prepared: without internet, that it could not
+  download Python and the ledger's libraries and to check the connection; otherwise, to read the details or send them
+  with Feedback. **Try again** starts it again, and **Details** shows the whole error of uv, not its last lines. A new
+  ledger whose first start failed (offline, say) and that is opened again now gets its kingsmint version and its
+  history, as a new ledger does; before, it was taken for a ledger from before kingsmint 0.1.1.
 - A receipt, a contract or an invoice dropped into the Inbox is no longer taken for a statement. The agent links a
   receipt of a card payment to the transaction (`document-receipt:`) and may correct its category, books a cash
   receipt in `cash.beancount`, and turns a purchase or loan contract into entries in `property.beancount`; the file

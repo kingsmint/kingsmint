@@ -27,19 +27,20 @@ export function badgeOf(dir) {
 
 // After a ledger is open: wait for its server (the first start installs Python and kingsmint), then show the ledger's
 // layout. The page stays: Fava's frames come from the new server.
-export async function opened(dir) {
+// `again`: what Try again does after a failed start; the sample makes itself again, any other ledger opens again.
+export async function opened(dir, again = () => openDir(dir)) {
   if (app.current) save(); // the layout of the ledger before, with its Fava pages
   assign({ current: dir, loaded: false });
   closeMenu();
   window.__TAURI__.window.getCurrentWindow().setTitle(`${basename(dir)} — Kingsmint`);
-  app.status = { message: t("preparing"), failed: false, log: [] };
+  app.status = { message: t("preparing"), failed: false, log: [], again };
   app.cover = "status";
   assign({ imported: true, ledgerLang: "en" });
   // the last lines of uv (Downloading fava (11.2MiB), ...), so the user sees what the first start downloads
   const setupLog = async () => {
     const lines = await invoke("setup_log").catch(() => []);
     if (app.current !== dir) return;
-    app.status.log = lines.slice(-6);
+    app.status.log = lines.slice(app.status.failed ? -30 : -6); // the whole error once it failed
   };
   const timer = setInterval(setupLog, 500);
   try {
@@ -59,12 +60,20 @@ export async function opened(dir) {
     rpc("state").then(applyState, (e) => console.error(e));
     document.dispatchEvent(new Event("km-ledger")); // the Svelte views of the ledger load
   } catch (e) {
-    app.status = { ...app.status, message: String(e), failed: true };
+    app.status.failed = true;
     await setupLog();
+    const log = [String(e), ...app.status.log]; // uv's own words (and the folder) stay under Details
+    app.status = { ...app.status, message: t(offline(log) ? "startOffline" : "startFailed"), log };
   } finally {
     clearInterval(timer);
   }
 }
+
+// uv could not reach the internet: no connection, a proxy or a firewall.
+export const offline = (lines) =>
+  /error sending request|dns error|failed to lookup address|connection refused|timed out|tcp connect|network is unreachable/i.test(
+    lines.join("\n"),
+  );
 
 // The start screen, only while no ledger is open.
 export async function welcome(error = "") {
@@ -116,7 +125,7 @@ export async function addStatements() {
 
 export const sample = () => {
   closeMenu();
-  invoke("sample_ledger", { title: t("sampleTitle"), language: app.lang }).then(opened, fail);
+  invoke("sample_ledger", { title: t("sampleTitle"), language: app.lang }).then((dir) => opened(dir, sample), fail);
 };
 
 // The ledger's state: a dot on its badge in the rail; problems also above the panels, with the button that fixes them.

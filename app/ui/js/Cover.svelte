@@ -14,6 +14,9 @@
       <div id="status" class="wa-stack wa-gap-m" class:failed={app.status.failed}>
         <wa-spinner></wa-spinner>
         <p id="message">{app.status.message}</p>
+        {#if app.status.failed}
+          <div><wa-button size="small" variant="brand" onclick={app.status.again}>{t("tryAgain")}</wa-button></div>
+        {/if}
         {#if app.status.log.length}
           <details open={app.status.failed}>
             <summary>{t("details")}</summary>
