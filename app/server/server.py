@@ -144,7 +144,7 @@ def make_app(ledger: Path, ui: Path):
     def transactions(start: str, end: str, account: str | None = None) -> dict:
         l, rate = loaded()
         return dashboard.transactions(l.all_entries, l.options, rate, start, end, account) | {
-            "editable": edit is not None, "accounts": open_accounts(l.all_entries),
+            "editable": edit is not None, "accounts": open_accounts(l.all_entries), "roles": dashboard.roles(l.all_entries),
             "valued": account in dashboard.valued(l.all_entries),  # the owner enters its value (edit.revalue)
             # an investment: its trades and its tickers' prices
             "investment": account in dashboard.valued(l.all_entries) and dashboard.meanings(l.all_entries)[account]["kind"] == "investments",

@@ -20,8 +20,9 @@ from beancount.core.data import Balance, Close, Commodity, Open, Pad, Price, Tra
 from beancount.parser import parser
 from fava.beans.funcs import hash_entry
 
-from dashboard import CASH, TYPES, meanings, tickers, valued
+from dashboard import TYPES, meanings, tickers, valued
 from kingsmint import importer, merge
+from kingsmint.roles import roles
 from kingsmint.banks.common import Txn
 from ledger_settings import write
 
@@ -343,17 +344,17 @@ def add_cash(root: Path, entries, currency: str, date: str, amount, account: str
     negative amount. A `receipt` ({name, data}: the file's name and its bytes in base64; the page has them from a
     file, a paste or the iPhone's camera) goes to documents/Expenses/Cash/<date>.<payee>.<ext>, linked with
     `document:`. Returns the version's message."""
-    path = root / "cash.beancount"
+    path, cash = root / "cash.beancount", roles(entries)["cash"]
     day, number = day_of(date), amount_of(amount)
     if number <= 0:
         raise EditError("The amount is more than 0")
     if not (payee := plain(payee or "", "Payee")):
         raise EditError("Name the payee or what was paid")
-    for a in (account, CASH):
+    for a in (account, cash):
         if not is_open(entries, a, day):
             raise EditError(f"{a!r} is not open on {day}")
-    if not account.startswith("Expenses:") or account == CASH:
-        raise EditError("The category is an expense other than Expenses:Cash")
+    if not account.startswith("Expenses:") or account == cash:
+        raise EditError(f"The category is an expense other than {cash}")
     data = target = None
     if receipt:
         suffix = Path(str(receipt.get("name", ""))).suffix.lower()
@@ -371,7 +372,7 @@ def add_cash(root: Path, entries, currency: str, date: str, amount, account: str
             n += 1
             target = folder / f"{day}.{slug(payee)}-{n}{suffix}"
     out = appended(path, f'\n{day} * "{payee}"\n' + (f'  document: "{target.name}"\n' if target else "")
-                   + f"  {account}  {number} {currency}\n  {CASH}  {-number} {currency}\n")
+                   + f"  {account}  {number} {currency}\n  {cash}  {-number} {currency}\n")
     if target:
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_bytes(data)
@@ -416,13 +417,6 @@ def is_open(entries, account: str, day: dt.date) -> bool:
 
 ASSET_KINDS = {"property": "Property", "investments": "Investments", "loans": "Loans", "other": None,
                "liabilities": None}  # a debt: Liabilities:<Name>
-OPENING = "Equity:Opening-Balances"
-REVALUATION = "Equity:Revaluation"
-# a debt's new balance: what it grew by beyond the payments is interest (or a fee), an expense fixed by contract
-INTEREST = "Expenses:Loans:Interest"
-# a sale's gain and a trade's fee, as the broker import (kingsmint.banks.intl.ibkr) books them
-GAINS = "Income:Investments:Gains"
-FEES = "Expenses:Investments:Fees"
 
 
 def ticker_of(ticker: str, currency: str) -> str:
@@ -451,14 +445,14 @@ def commodity(entries, ticker: str, day: dt.date) -> str:
     return f'{day} commodity {ticker}\n  ticker: "{ticker}"\n'
 
 
-def opened(entries, account: str, day: dt.date, name: str) -> str:
-    """The block that opens `account` when the ledger has none: an investment's gains and fees, as the broker import
-    books them."""
+def opened(entries, role: str, day: dt.date, name: str) -> str:
+    """The block that opens the account of `role` (roles) when the ledger has none: an investment's gains and fees, as
+    the broker import books them."""
+    account = roles(entries)[role]
     if any(isinstance(e, Open) and e.account == account for e in entries):
         return ""
-    return f"\n{min(day, dt.date(2000, 1, 1))} open {account}  ; {name}\n" + (
-        '  need: "income-linked"\n' if account == FEES else "")
-
+    return f'\n{min(day, dt.date(2000, 1, 1))} open {account}  ; {name}\n  km-role: "{role}"\n' + (
+        '  need: "income-linked"\n' if role == "investment-fees" else "")
 
 def account_part(name: str) -> str:
     """An account's part from a name: "byt Ružinov" -> "Byt-Ružinov" (Beancount takes letters with accents)."""
@@ -494,7 +488,7 @@ def add_asset(root: Path, entries, currency: str, kind: str, owner: str, name: s
     title = plain(name or "", "Name")
     if not (part := account_part(title)):
         raise EditError("Name the asset with letters or digits")
-    day = day_of(date)
+    day, equity = day_of(date), roles(entries)["opening"]
     debt = kind == "liabilities"
     account = f"Liabilities:{part}" if debt else ":".join(x for x in ("Assets", owner, ASSET_KINDS[kind], part) if x)
     if any(isinstance(e, Open) and e.account == account for e in entries):
@@ -511,19 +505,19 @@ def add_asset(root: Path, entries, currency: str, kind: str, owner: str, name: s
             raise EditError("The units are more than 0")
         if value in (None, ""):
             raise EditError("What the units were worth then")
-        if not is_open(entries, OPENING, day):
-            raise EditError(f"{OPENING!r} is not open on {day}")
+        if not is_open(entries, equity, day):
+            raise EditError(f"{equity!r} is not open on {day}")
         block = (f'{opening}{owned}  liquid: "false"\n{commodity(entries, ticker, day)}{day} * "{title}" "Value when acquired"\n'
-                 f"  {account}  {count.normalize():f} {ticker} {{{{{amount_of(value)} {currency}}}}}\n  {OPENING}\n")
+                 f"  {account}  {count.normalize():f} {ticker} {{{{{amount_of(value)} {currency}}}}}\n  {equity}\n")
         path = root / "property.beancount"
         write(path, appended(path, block))
         return f"Asset: {account}"
     block = opening + owned + ("" if debt else '  liquid: "false"\n')
     if value not in (None, ""):
         number = -amount_of(value) if debt else amount_of(value)
-        if not is_open(entries, OPENING, day):
-            raise EditError(f"{OPENING!r} is not open on {day}")
-        block += f'{day} * "{title}" "Value when acquired"\n  {account}  {number} {currency}\n  {OPENING}\n'
+        if not is_open(entries, equity, day):
+            raise EditError(f"{equity!r} is not open on {day}")
+        block += f'{day} * "{title}" "Value when acquired"\n  {account}  {number} {currency}\n  {equity}\n'
     path = root / "property.beancount"
     write(path, appended(path, block))
     return f"{'Debt' if debt else 'Asset'}: {account}"
@@ -620,7 +614,8 @@ def revalue(root: Path, entries, currency: str, account: str, date: str, value, 
     if any(isinstance(e, Balance) and e.account == account and e.date == after for e in entries):
         raise EditError(f"{account} has a value on {day} already")
     debt = account.startswith("Liabilities:")
-    other, number = (INTEREST, -number) if debt else (REVALUATION, number)
+    role = "interest" if debt else "revaluation"
+    other, number = roles(entries)[role], -number if debt else number
     # a pad with nothing to pad is an error of the ledger (Unused Pad entry). The balance on `day`: from the last
     # `balance` before it, as the padding amounts were computed with the replaced value in place; no pad lies between
     last = max((e for e in entries if isinstance(e, Balance) and e.account == account and e.date <= day),
@@ -632,9 +627,10 @@ def revalue(root: Path, entries, currency: str, account: str, date: str, value, 
     if now == number:
         raise EditError(f"{account} is worth {abs(number)} {currency} on {day} already")
     block = "" if any(isinstance(e, Open) and e.account == other for e in entries) else (
-        f"\n{min(day, dt.date(2000, 1, 1))} open {INTEREST}  ; a debt's interest and fees\n  need: \"essential\"\n"
-        if debt else
-        f"\n{min(day, dt.date(2000, 1, 1))} open {REVALUATION}  ; an asset's value above or below what it cost\n")
+        f"\n{min(day, dt.date(2000, 1, 1))} open {other}  ; a debt's interest and fees\n  km-role: \"{role}\"\n"
+        '  need: "essential"\n' if debt else
+        f"\n{min(day, dt.date(2000, 1, 1))} open {other}  ; an asset's value above or below what it cost\n"
+        f'  km-role: "{role}"\n')
     block += f"\n{day} pad {account} {other}\n{after} balance {account}  {number} {currency}\n"
     write(path, appended(path, block, text))
     return f"Value: {account} {day} {number} {currency}"
@@ -654,6 +650,7 @@ def trade(root: Path, entries, currency: str, account: str, date: str, ticker: s
     if o.currencies:  # an investment the app opened for one ticker before
         raise EditError(f"{account} holds only {', '.join(o.currencies)}: change its trades in Fava")
     day, ticker, count = day_of(date), ticker_of(ticker, currency), units_of(units)
+    r = roles(entries)
     if not is_open(entries, account, day):
         raise EditError(f"{account!r} is not open on {day}")
     dated = [(e.date, p) for e in entries if isinstance(e, Transaction) for p in e.postings if p.account == account]
@@ -695,23 +692,23 @@ def trade(root: Path, entries, currency: str, account: str, date: str, ticker: s
     if count > 0 and not outside and money < total + fee:
         raise EditError(f"{account} has {money} {currency} on {day} that later trades leave: categorize the payments "
                         "to it first, or pay from outside the tracked accounts")
-    if outside and not is_open(entries, OPENING, day):
-        raise EditError(f"{OPENING!r} is not open on {day}")
+    if outside and not is_open(entries, r["opening"], day):
+        raise EditError(f"{r["opening"]!r} is not open on {day}")
     platform = account.split(":")[-1].replace("-", " ")
     units_text = f"{count.normalize():f}"
-    block = opened(entries, FEES, day, "an investment's fees") if fee else ""
+    block = opened(entries, "investment-fees", day, "an investment's fees") if fee else ""
     if count > 0:
         what = f"Units now {(held + count).normalize():f} {ticker}" if now else f"Buy {units_text} {ticker}"
         block += (f"\n{commodity(entries, ticker, day)}{day} * \"{platform}\" \"{what}\"\n"
                   f"  {account}  {units_text} {ticker} {{{{{total} {currency}}}}}\n"
-                  + (f"  {FEES}  {fee} {currency}\n" if fee else "")
-                  + (f"  {OPENING}\n" if outside else f"  {account}  {-(total + fee)} {currency}\n"))
+                  + (f"  {r["investment-fees"]}  {fee} {currency}\n" if fee else "")
+                  + (f"  {r["opening"]}\n" if outside else f"  {account}  {-(total + fee)} {currency}\n"))
     else:
-        block += opened(entries, GAINS, day, "an investment's gains")
+        block += opened(entries, "gains", day, "an investment's gains")
         block += (f"\n{day} * \"{platform}\" \"Sell {(-count).normalize():f} {ticker}\"\n"
                   f"  {account}  {units_text} {ticker} {{}} @@ {total} {currency}\n"
                   f"  {account}  {total - fee} {currency}\n"
-                  + (f"  {FEES}  {fee} {currency}\n" if fee else "") + f"  {GAINS}\n")
+                  + (f"  {r["investment-fees"]}  {fee} {currency}\n" if fee else "") + f"  {r["gains"]}\n")
     path = root / "property.beancount"
     write(path, appended(path, block))
     return f"{'Sale' if count < 0 else 'Buy'}: {account} {units_text} {ticker}"

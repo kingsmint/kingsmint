@@ -3,7 +3,9 @@
 ; bookkeeping gets its own ledger. Then by type: Assets:<owner>:Bank:<Bank>:<Kind>,
 ; Assets:<owner>:Investments:<Broker>:Cash and :Securities, Assets:<owner>:Property:<Place>, Assets:<owner>:Loans
 ; (money lent). An account whose name does not say this says it on its `open`: `km-kind` (current, savings,
-; investments, property, loans, other), `km-owner`, `km-name` (the name the app shows).
+; investments, property, loans, other), `km-owner`, `km-name` (the name the app shows). `km-role` marks an account
+; the Kingsmint app needs: cash, opening, revaluation, interest, gains, investment-fees; without it,
+; the app takes the account's name as this file has it. Keep it when you rename the account.
 ; `iban` metadata tells the importer which account a statement belongs to, and marks transfers
 ; between own accounts (they go through Assets:Transit, which must return to 0).
 ; `statements_until`: the last day with imported history; later transfers to it go through rules.
@@ -26,6 +28,7 @@
 
 2000-01-01 open Assets:Transit  ; transfers between own accounts
 2000-01-01 open Equity:Opening-Balances
+  km-role: "opening"
 2000-01-01 open Equity:Conversions  ; exchanges between own accounts in different currencies
 
 ; Income and expense accounts grow from your transactions: the `categorize` skill adds one when
@@ -39,6 +42,7 @@
 ; income-linked (stops with the income), unknown (mixed: cash, card, uncategorized).
 ; `cut` on flexible and unknown accounts: the share still paid after cutting back.
 2000-01-01 open Expenses:Cash
+  km-role: "cash"
   need: "unknown"
   cut: 0.5
 2000-01-01 open Expenses:Bank:Fees

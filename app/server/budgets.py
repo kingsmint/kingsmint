@@ -22,7 +22,7 @@ from fava.beans.funcs import hash_entry
 from fava.core.budgets import calculate_budget, parse_budgets
 from fava.util.date import END_OF_YEAR
 
-from dashboard import CASH, Ledger, money
+from dashboard import Ledger, money
 from edit import EditError, tag_slug
 from ledger_settings import write
 
@@ -148,8 +148,8 @@ def tag_budgets(entries, led: Ledger, today: dt.date) -> tuple[list[dict], list[
             if tag not in (e.tags or ()) or e.date < start or (end and e.date > end):
                 continue
             ps = [p for p in e.postings if p.account.startswith("Expenses:")]
-            if any(p.account != CASH for p in ps):  # a cash payment named in cash.beancount: out of Expenses:Cash
-                ps = [p for p in ps if p.account != CASH]
+            if any(p.account != led.cash for p in ps):  # a cash payment named in cash.beancount: out of Expenses:Cash
+                ps = [p for p in ps if p.account != led.cash]
             if not ps:
                 continue
             values = [led.value(p.units.number, p.units.currency, e.date) or Decimal(0) for p in ps]
