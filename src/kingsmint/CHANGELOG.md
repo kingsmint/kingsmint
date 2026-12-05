@@ -34,20 +34,28 @@ here is the installed version.
   account showed – and a balance line at 0.
 - `kingsmint rates` writes the prices of every currency the ledger uses, not only USD, and in its operating currency
   (CZK per USD through the ECB's EUR rates), so a ledger in another currency than EUR gets its rates too. It also
-  writes the month-end closes and the last price of each ticker of an investment (`ticker: "VWCE.DE"` in its `open`,
-  as the app writes it) from Yahoo Finance, converted at the ECB rate of the day: Fava and the overview take only a
+  writes the month-end closes and the last price of each ticker (a commodity with `ticker: "VWCE.DE"` in its
+  `commodity` entry, as the app writes it; the symbol at Yahoo may differ from the commodity) from Yahoo Finance, converted at the ECB rate of the day: Fava and the overview take only a
   price in the operating currency. It says which tickers Yahoo does not know; one Yahoo does not answer for keeps its
   prices. The Kingsmint app runs it once a day, and at once after a new ticker, and saves the prices as their own
   version "Prices", which **Undo** passes over.
-- An investment in the Kingsmint app takes a ticker (`VWCE.DE`): the form asks the units and the price of one, and books
-  them at cost. **+ New price** in its transactions writes `price VWCE.DE …` to `property.beancount`: the units stay,
-  and the net worth counts them at the last price.
-- The Kingsmint app enters a debt that no statement shows, in the same form: **+ Asset or debt**, kind **Loans and
-  mortgages**, opens `Liabilities:<Name>` with what you owed on a day. **+ New balance** in its transactions, also in a
-  bank's mortgage, enters what you owe now: what it differs by from your payments goes to `Expenses:Loans:Interest`
+- An investment in the Kingsmint app is a platform (`Assets:Me:Investments:XTB`): money and the units of any tickers,
+  as at a broker. It may start with units of a ticker (`VWCE.DE`) and what they were worth then. Pay money to it from
+  the bank and categorize the payments to it (a rule does it each month); then **+ Enter** in its transactions,
+  one form with a row of buttons (Buy, Sale, Units I hold now, New price; New value while it holds no ticker), enters a buy (the units and what they cost in all, in your currency, an optional fee; from the money on the account
+  or from outside the tracked accounts) or a sale (the units sold first in first out, the gain to
+  `Income:Investments:Gains`, the fee to `Expenses:Investments:Fees`, as the IBKR import books them). **Units I hold
+  now** buys the units more than before for all the money on the account, for who does not enter each buy. Trades
+  may come in any order: one on a day before others takes only the units and money the later ones leave, and a change
+  the ledger could not book is not saved.
+  **+ New price** of a ticker writes `price VWCE.DE …` to `property.beancount`, in place of the app's price of that day:
+  the units stay, and the net worth counts them at the last price.
+- The Kingsmint app enters a debt that no statement shows, in the same form: **+ Asset or debt**, then **Debt**, opens
+  `Liabilities:<Name>` with what you owed on a day. **+ New balance** in its transactions, also in a bank's mortgage, enters what you owe now: what it differs by from your payments goes to `Expenses:Loans:Interest`
   (the app opens it as an essential expense).
 - The Kingsmint app enters assets that no statement shows, without the agent: **+ Asset** in the net worth opens a
-  property, a fund, money lent or another thing you own, as `Assets:<Me|Co>:<Property|Investments|Loans>:<Name>` (`Byt-Košice`), with
+  property, an investment, money lent or another thing you own (picked with a row of buttons; whose, Me or the
+  company, only in a ledger with a company's accounts), as `Assets:<Me|Co>:<Property|Investments|Loans>:<Name>` (`Byt-Košice`), with
   what it was worth on a day (against `Equity:Opening-Balances`). Leave the value empty when you paid it from an account,
   and categorize those payments to it. **+ New value** in the asset's transactions, in place of a cash payment, enters an
   appraisal or a market price on a day: a `pad` and `balance` in `property.beancount`, where the difference goes to

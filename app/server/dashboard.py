@@ -70,12 +70,11 @@ def valued(entries) -> set[str]:
             and acc.parent(e.account) not in fed and not {"iban", "ibkr"} & e.meta.keys()}
 
 
-def ticker(entries, account: str | None, currency: str) -> str | None:
-    """The commodity of an account that edit.add_asset opened with a ticker (its `open` has `ticker:` and names only
-    that commodity); else None. An account in another currency (a EUR mortgage) is not one."""
-    o = next((e for e in entries if isinstance(e, Open) and e.account == account), None)
-    return o.currencies[0] if o and "ticker" in o.meta and o.currencies and len(o.currencies) == 1 \
-        and o.currencies[0] != currency else None
+def tickers(entries, account: str | None, currency: str) -> list[str]:
+    """The commodities an investment holds at cost, other than the operating currency (the tickers edit.trade or
+    edit.add_asset bought on it), sorted; [] for another account."""
+    return sorted({p.units.currency for e in entries if isinstance(e, Transaction) for p in e.postings
+                   if p.account == account and p.cost is not None and p.units.currency != currency})
 
 
 def money(n) -> float | None:

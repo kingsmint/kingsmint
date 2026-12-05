@@ -20,6 +20,7 @@
   import { pinKey, pinOf, railKey, togglePin, VIEWS } from "./rail.js";
   import Spark from "./Spark.svelte";
   import AssetEntry from "./AssetEntry.svelte";
+  import TradeEntry from "./TradeEntry.svelte";
   import CashEntry from "./CashEntry.svelte";
   import CategoryPicker from "./CategoryPicker.svelte";
   import BudgetForm from "./BudgetForm.svelte";
@@ -98,11 +99,12 @@
   let splitting = $state(false);
   // the transactions view's change of a row's category, in place: the row (its hash), the accounts to pick from
   let listPick = $state(null);
-  let listInfo = $state({ editable: false, accounts: [], valued: false, ticker: null, opening: null });
+  let listInfo = $state({ editable: false, accounts: [], valued: false, investment: false, tickers: [], opening: null });
   let cashing = $state(false); // the form of a cash payment (CashEntry.svelte) shows above the transactions
   // the form of an asset no statement shows (AssetEntry.svelte): "" a new one, above the net worth's accounts; an
   // account: its new value, above its transactions; null none
   let valuing = $state(null);
+  let trading = $state(null); // the investment whose buy or sale (TradeEntry.svelte) shows above its transactions
   // a new value's name: a debt's is its new balance
   const revaluedName = (account) => (account.startsWith("Liabilities:") ? "debtRevalued" : "assetRevalued");
   async function removeValue(r) {
@@ -112,6 +114,7 @@
   }
   function assetDone(r) {
     valuing = null;
+    trading = null;
     if (!r) return;
     if (r.error) problem(r.error);
     else if (r.version)
@@ -552,6 +555,7 @@
     failure = "";
     cashing = false;
     valuing = null;
+    trading = null;
     unit = "month";
     period = null;
     go({ name: "overview" });
@@ -587,10 +591,14 @@
     const off = listen("ledger-changed", reload);
     document.addEventListener("km-ledger", reload);
     // Esc goes one level up, ← and → to the previous and the next period, when the overview has the focus (not in a
-    // terminal, where the keys are the program's)
+    // terminal, where the keys are the program's); not while a form of an asset is open, nor in a field or a row of
+    // buttons, whose own keys they are (← → pick in a wa-radio-group, Esc closes a dialog)
     const key = (e) => {
-      const here = root?.contains(e.target) || (e.target === document.body && dock?.activePanel?.id === id);
-      if (!here || !visible(id) || e.target.closest?.("select, input")) return;
+      // in the overview, or on the page or the panel around it (a closed dialog leaves the focus there)
+      const around = e.target === document.body || (root && e.target.contains?.(root));
+      const here = root?.contains(e.target) || (around && dock?.activePanel?.id === id);
+      const own = e.target.closest?.("select, input, textarea, wa-radio-group, wa-dialog, [role=radiogroup]");
+      if (!here || !visible(id) || own || valuing !== null || trading !== null) return;
       if (e.key === "Escape" && view.name !== "overview") up();
       if (e.key === "ArrowLeft" && older) pick(older);
       if (e.key === "ArrowRight" && newer) pick(newer);
@@ -712,8 +720,8 @@
           n === asked &&
           !waiting &&
           ((rows = r.rows.map((x) => (x.revalued ? { ...x, payee: t(revaluedName(x.account)), narration: "" } : x))),
-          (listInfo = { editable: !!r.editable, accounts: r.accounts ?? [], valued: !!r.valued, ticker: r.ticker ?? null,
-            opening: r.opening ?? null })),
+          (listInfo = { editable: !!r.editable, accounts: r.accounts ?? [], valued: !!r.valued,
+            investment: !!r.investment, tickers: r.tickers ?? [], opening: r.opening ?? null })),
       )
       .catch(() => {});
   });
@@ -2046,7 +2054,7 @@
         >
       </div>
     {/if}
-    {#if valuing === ""}<AssetEntry done={assetDone} />{/if}
+    {#if valuing === ""}<AssetEntry company={d.accounts.some((a) => a.account.startsWith("Assets:Co:"))} done={assetDone} />{/if}
     <table>
       <thead>
         <tr>
@@ -2271,10 +2279,18 @@
           <div class="wa-cluster wa-gap-s">
             <!-- valued is the last account's until the new rows come: all transactions have no account -->
             {#if listInfo.editable && listInfo.valued && listView.account}
-              {#if valuing !== listView.account}
+              {#if listInfo.investment}
+                <!-- an investment: its buys, sales, prices or value in one form (TradeEntry.svelte) -->
+                {#if trading !== listView.account}
+                  <wa-button size="small" variant="brand" appearance="outlined" title={t("tradeTitle")}
+                    onclick={() => ((trading = listView.account), (valuing = null))}
+                    ><wa-icon slot="start" name="plus"></wa-icon>{t("tradeAction")}</wa-button
+                  >
+                {/if}
+              {:else if valuing !== listView.account}
                 <wa-button size="small" variant="brand" appearance="outlined" title={t("assetValueTitle")}
-                  onclick={() => (valuing = listView.account)}
-                  ><wa-icon slot="start" name="plus"></wa-icon>{t(listInfo.ticker ? "assetPriceAction" : listView.account.startsWith("Liabilities:") ? "debtRevalued" : "assetValueAction")}</wa-button
+                  onclick={() => ((valuing = listView.account), (trading = null))}
+                  ><wa-icon slot="start" name="plus"></wa-icon>{t(listView.account.startsWith("Liabilities:") ? "debtRevalued" : "assetValueAction")}</wa-button
                 >
               {/if}
             {:else if listInfo.editable && !cashing}
@@ -2305,7 +2321,10 @@
         <CashEntry accounts={listInfo.accounts} done={cashDone} />
       {/if}
       {#if valuing && valuing === listView.account && listInfo.valued}
-        <AssetEntry account={valuing} ticker={listInfo.ticker} done={assetDone} />
+        <AssetEntry account={valuing} done={assetDone} />
+      {/if}
+      {#if trading && trading === listView.account && listInfo.investment}
+        <TradeEntry account={trading} tickers={listInfo.tickers} done={assetDone} />
       {/if}
       {#if shown.length && layout === "list"}
         <!-- the days, the newest first, each with its sum; a row: the payee over what it is, the amount over the

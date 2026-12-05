@@ -1,9 +1,9 @@
 """Write prices.beancount in a ledger: the prices of the currencies and tickers it holds, in its operating currency.
 
 Currencies: month-end ECB reference rates since 2013, through EUR for another operating currency (CZK per USD is CZK
-per EUR / USD per EUR). Tickers: the commodity of an account whose `open` has `ticker: "VWCE.DE"` (as the app opens an
-investment with a ticker), the symbol Yahoo Finance knows it by: month-end closes since the account opened, and the
-last price, at the ECB rate of their day. A ticker Yahoo does not answer for keeps its prices from before. Fava and the overview take a price only to the
+per EUR / USD per EUR). Tickers: a commodity whose `commodity` entry has `ticker: "VWCE.DE"` (as the app writes it for a
+ticker bought on an investment), the symbol Yahoo Finance knows it by: month-end closes since that entry's day, and
+the last price, at the ECB rate of their day. A ticker Yahoo does not answer for keeps its prices from before. Fava and the overview take a price only to the
 operating currency, not through a second one, so every price is written in it. The app runs it once a day."""
 
 import csv
@@ -17,7 +17,7 @@ from bisect import bisect_right
 from pathlib import Path
 
 from beancount import loader
-from beancount.core.data import Open, Transaction
+from beancount.core.data import Commodity, Open, Transaction
 
 URL = "https://www.ecb.europa.eu/stats/eurofxref/eurofxref-hist.zip"
 YAHOO = "https://query1.finance.yahoo.com/v8/finance/chart/{}?period1={}&period2={}&interval=1mo"
@@ -85,16 +85,12 @@ def yahoo(symbol: str, since: dt.date, today: dt.date) -> tuple[str, list[tuple[
 
 def held(entries, operating: str, known: set[str]) -> tuple[set[str], dict[str, tuple[str, dt.date]]]:
     """The currencies (of `known`, the ECB's) other than `operating` that postings or accounts use; and the tickers:
-    the commodity of each account opened with `ticker:` (not a currency), with its Yahoo symbol and the day its first
-    account opened. Another commodity (BTC, a pension fund's units) is not asked for: Yahoo may know another thing by
-    that name."""
-    opens = [e for e in entries if isinstance(e, Open)]
-    used = {c for e in opens for c in e.currencies or ()}
+    each commodity whose `commodity` entry has `ticker:` (not a currency), with its Yahoo symbol and that entry's day.
+    Another commodity (BTC, a pension fund's units) is not asked for: Yahoo may know another thing by that name."""
+    used = {c for e in entries if isinstance(e, Open) for c in e.currencies or ()}
     used |= {p.units.currency for e in entries if isinstance(e, Transaction) for p in e.postings}
-    tickers = {}
-    for e in sorted(opens, key=lambda e: e.date):
-        if "ticker" in e.meta and e.currencies and len(e.currencies) == 1 and e.currencies[0] not in known:
-            tickers.setdefault(e.currencies[0], (str(e.meta["ticker"]), e.date))
+    tickers = {e.currency: (str(e.meta["ticker"]), e.date) for e in entries
+               if isinstance(e, Commodity) and "ticker" in e.meta and e.currency not in known}
     return (used & known) - {operating}, tickers
 
 

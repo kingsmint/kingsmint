@@ -207,6 +207,12 @@ body.resizing iframe {
   align-items: center;
   gap: 0.4em;
 }
+/* an element that takes the focus only from code (tabindex -1: Dockview's panels and groups, which take it on a click
+   so that a page's keys work, the overview's ← →) is no control: no focus ring, which WebKit drew as a blue band
+   around the whole panel */
+[tabindex="-1"]:focus-visible {
+  outline: none;
+}
 /* a panel's tab */
 .tab-btn {
   display: flex;
@@ -2351,9 +2357,6 @@ wa-button:not([variant="brand"]) .agent-icon {
   justify-content: flex-end;
   margin: 0.5em 0;
 }
-.dashboard .asset-entry .fields + .fields {
-  margin-top: 0.5em;
-}
 /* a label on one line, whatever its length: the field below it keeps its place */
 .dashboard .asset-entry .fields > * > span:first-child {
   white-space: nowrap;
@@ -2467,4 +2470,38 @@ wa-toast-item[variant="danger"]::part(toast-item) {
 .dashboard .load-error p {
   flex: 1 1 20em;
   margin: 0;
+}
+/* a new ticker, typed beside the ones held; a checkbox at its own size, not a field's */
+.dashboard .asset-entry input.ticker {
+  width: 8em;
+}
+.dashboard .asset-entry input[type="checkbox"] {
+  width: auto;
+  height: auto;
+}
+/* what a new asset is: tiles, an icon over its name */
+.dashboard .asset-entry .kind {
+  flex: 0 0 7.5em;
+  padding: 0.6em 0.4em;
+  border: 1px solid var(--wa-color-surface-border);
+  border-radius: var(--wa-border-radius-l);
+  background: var(--wa-color-surface-default);
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.dashboard .asset-entry .kind wa-icon {
+  font-size: 1.4em;
+  color: var(--wa-color-text-quiet);
+}
+.dashboard .asset-entry .kind:hover {
+  border-color: var(--wa-color-brand-border-normal);
+}
+.dashboard .asset-entry .kind[aria-checked="true"] {
+  border-color: var(--wa-color-brand-border-loud);
+  background: var(--wa-color-brand-fill-quiet);
+  color: var(--wa-color-brand-on-quiet);
+}
+.dashboard .asset-entry .kind[aria-checked="true"] wa-icon {
+  color: inherit;
 }

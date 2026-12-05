@@ -18,10 +18,11 @@ def test_held():
     entries, errors, _ = loader.load_string('''
 2020-01-01 open Assets:Bank:Current CZK
 2020-01-01 open Assets:Bank:Usd
-2021-05-01 open Assets:Fund VWCE.DE
+2021-05-01 commodity VWCE.DE
   ticker: "VWCE.DE"
-2022-01-01 open Assets:Other:Fund VWCE.DE
-  ticker: "VWCE.DE"
+2020-01-01 commodity CSPX
+  ticker: "CSPX.L"
+2020-01-01 commodity BTC
 2020-01-01 open Assets:Crypto BTC
 2020-01-01 open Assets:Broker:Securities AAPL
 2020-01-01 open Equity:Opening
@@ -32,7 +33,7 @@ def test_held():
     assert not errors
     # BTC and AAPL have no ticker: Yahoo's BTC is a fund, not the coin; a broker's statement prices its own
     assert rates.held(entries, "EUR", {"EUR", "USD", "CZK"}) == (
-        {"USD", "CZK"}, {"VWCE.DE": ("VWCE.DE", dt.date(2021, 5, 1))})
+        {"USD", "CZK"}, {"VWCE.DE": ("VWCE.DE", dt.date(2021, 5, 1)), "CSPX": ("CSPX.L", dt.date(2020, 1, 1))})
     assert rates.held(entries, "CZK", {"EUR", "USD", "CZK"})[0] == {"USD"}
 
 
@@ -75,11 +76,11 @@ def test_yahoo(monkeypatch):
 def test_write_keeps_a_tickers_prices_when_yahoo_does_not_answer(tmp_path, monkeypatch):
     (tmp_path / "main.beancount").write_text('''option "operating_currency" "EUR"
 include "prices.beancount"
-2021-05-01 open Assets:Fund VWCE.DE
+2021-05-01 commodity VWCE.DE
   ticker: "VWCE.DE"
-2021-05-01 open Assets:Other XYZ.DE
+2021-05-01 commodity XYZ.DE
   ticker: "XYZ.DE"
-2024-02-01 open Assets:New NEW.DE
+2024-02-01 commodity NEW.DE
   ticker: "NEW.DE"
 ''')
     old = "; old\n2024-01-31 price VWCE.DE  100 EUR\n2024-01-31 price USD  0.9 EUR\n"

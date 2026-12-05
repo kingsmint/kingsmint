@@ -426,36 +426,121 @@ def test_debts_without_statements(ledger, tmp_path):
 
 
 def test_investment_with_a_ticker(ledger, tmp_path):
-    """An investment with a ticker holds its units at cost; a new value is a new price, so the units stay and the
-    net worth counts them at the last price."""
+    """An investment is a platform: it starts with units of a ticker at their value then, at cost; the ticker's
+    commodity gets `ticker:` for kingsmint rates. A new price replaces the app's price of that day; the units stay and
+    the net worth counts them at the last price."""
     root = tmp_path / "ledger"
     shutil.copytree(ledger, root)
     ui = tmp_path / "ui"
     ui.mkdir()
     shutil.copy(SERVER.parent / "ui" / "i18n.json", ui)
     methods = server.make_app(root / "main.beancount", ui).state.methods
-    fund = "Assets:Me:Investments:Svetový-Fond"
+    xtb = "Assets:Me:Investments:Xtb"
     ok = {"saved": True, "error": "", "version": False}
-    assert methods["asset_save"](kind="investments", owner="Me", name="svetový fond", date="2024-01-15",
-                                 value="105,2", ticker=" vwce.de ", units="10,5") == ok
-    assert methods["asset_value"](account=fund, date="2024-12-31", value="120") == ok
+    assert methods["asset_save"](kind="investments", owner="Me", name="xtb", date="2024-01-15",
+                                 value="1104,6", ticker=" vwce.de ", units="10,5") == ok
+    assert methods["asset_value"](account=xtb, date="2024-12-31", value="1", ticker="VWCE.DE") == ok
+    assert methods["asset_value"](account=xtb, date="2024-12-31", value="120", ticker="VWCE.DE") == ok  # replaces it
     text = (root / "property.beancount").read_text()
-    assert text.endswith(f'\n2024-01-15 open {fund} VWCE.DE\n  liquid: "false"\n  ticker: "VWCE.DE"\n'
-                         '2024-01-15 * "svetový fond" "Value when acquired"\n'
-                         f'  {fund}  10.5 VWCE.DE {{105.20 EUR}}\n  Equity:Opening-Balances\n'
+    assert text.endswith(f'\n2024-01-15 open {xtb} "FIFO"\n  liquid: "false"\n'
+                         '2024-01-15 commodity VWCE.DE\n  ticker: "VWCE.DE"\n'
+                         '2024-01-15 * "xtb" "Value when acquired"\n'
+                         f'  {xtb}  10.5 VWCE.DE {{{{1104.60 EUR}}}}\n  Equity:Opening-Balances\n'
                          '\n2024-12-31 price VWCE.DE  120.00 EUR\n')
     _, errors, _ = loader.load_file(str(root / "main.beancount"))
     assert not errors
-    assert methods["transactions"](start="2024-01", end="2024-12", account=fund)["ticker"] == "VWCE.DE"
+    info = methods["transactions"](start="2024-01", end="2024-12", account=xtb)
+    assert info["tickers"] == ["VWCE.DE"] and info["investment"] and info["valued"]
     d = methods["dashboard"](period="2024-12")
-    mine = next(a for a in d["accounts"] if a["account"] == fund)
+    mine = next(a for a in d["accounts"] if a["account"] == xtb)
     assert mine["valued"] and mine["history"][-1] == 1260.0 and mine["history"][-12] == 1104.6  # 10.5 × 120, × 105.2
-    for bad in (dict(kind="property"), dict(ticker="1X"), dict(ticker="EUR"), dict(ticker="usd"), dict(units="0"), dict(units="x"),
-                dict(value="")):
+    for bad in (dict(kind="property"), dict(ticker="1X"), dict(ticker="EUR"), dict(ticker="usd"), dict(units="0"),
+                dict(units="x"), dict(value="")):
         args = dict(kind="investments", owner="Me", name="Iný fond", date="2024-01-15", value="1", ticker="X",
                     units="1") | bad
         assert methods["asset_save"](**args)["error"], bad
-    assert methods["asset_value"](account=fund, date="2024-12-31", value="1", replace="2024-12-31")["error"]
+    assert methods["asset_value"](account=xtb, date="2024-12-31", value="1", replace="2024-12-31",
+                                  ticker="VWCE.DE")["error"]
+    assert methods["asset_value"](account=xtb, date="2024-12-31", value="1")["error"]  # which ticker's price
+    with (root / "property.beancount").open("a") as f:  # a price written by hand, with its own metadata
+        f.write('\n2025-01-31 price VWCE.DE  99 EUR\n  source: "broker"\n')
+    methods = server.make_app(root / "main.beancount", ui).state.methods
+    before = (root / "property.beancount").read_text()
+    assert "Fava" in methods["asset_value"](account=xtb, date="2025-01-31", value="100", ticker="VWCE.DE")["error"]
+    assert (root / "property.beancount").read_text() == before
+
+
+def test_trades_on_an_investment(ledger, tmp_path):
+    """Money paid to a platform, then buys and a sale of tickers on it, as the broker import books them: the units at
+    their cost, the fee as an expense, a sale's gain as income, first in first out; and the units held now, bought
+    for the platform's money."""
+    root = tmp_path / "ledger"
+    shutil.copytree(ledger, root)
+    ui = tmp_path / "ui"
+    ui.mkdir()
+    shutil.copy(SERVER.parent / "ui" / "i18n.json", ui)
+    methods = server.make_app(root / "main.beancount", ui).state.methods
+    xtb = "Assets:Me:Investments:Xtb"
+    assert methods["asset_save"](kind="investments", owner="Me", name="Xtb", date="2024-01-01")["saved"]
+    with (root / "property.beancount").open("a") as f:  # a deposit from the bank, as a categorized payment gives
+        f.write(f'\n2024-01-05 * "Xtb" "Deposit"\n  {xtb}  1000.00 EUR\n  Equity:Opening-Balances\n')
+    methods = server.make_app(root / "main.beancount", ui).state.methods
+    trade = lambda **k: methods["asset_trade"](**({"account": xtb, "ticker": "VWCE.DE"} | k))  # noqa: E731
+    assert trade(date="2024-01-10", units="3", total="362,40", fee="1") == {"saved": True, "error": "", "version": False}
+    assert trade(date="2024-02-10", units="2", total="300")["saved"]
+    assert trade(date="2024-02-11", units="4", total="5000")["error"]  # 336.60 EUR left
+    assert trade(date="2024-02-11", units="4", total="5000", outside=True)["saved"]  # paid from outside
+    assert trade(date="2024-03-10", units="-4", total="600", fee="1")["saved"]
+    assert trade(date="2024-03-11", units="-6", total="1")["error"]  # holds 5
+    assert trade(date="2024-03-12", units="7", now=True, ticker="CSPX")["saved"]  # 7 more for the 935.60 EUR left
+    assert trade(date="2024-03-13", units="5", now=True)["error"]  # holds 5 already
+    assert trade(date="2024-03-13", units="6", now=True)["error"]  # no money left
+    assert trade(date="2024-03-13", units="0", total="1")["error"] and trade(date="2024-03-13", units="1")["error"]
+    assert trade(date="2024-03-13", units="1", total="1", ticker="USD")["error"]
+    _, errors, _ = loader.load_file(str(root / "main.beancount"))
+    assert not errors
+    text = (root / "property.beancount").read_text()
+    assert '\n2000-01-01 open Expenses:Investments:Fees  ; an investment\'s fees\n  need: "income-linked"\n' in text
+    assert '2024-03-10 * "Xtb" "Sell 4 VWCE.DE"\n  Assets:Me:Investments:Xtb  -4 VWCE.DE {} @@ 600.00 EUR\n' in text
+    assert '2024-03-12 commodity CSPX\n  ticker: "CSPX"\n2024-03-12 * "Xtb" "Units now 7 CSPX"\n' in text
+    flows = methods["dashboard"](period="2024-03")["flows"]
+    assert flows["Income:Investments:Gains"][-1] == 87.6  # 600 for 3 at 120.80 and 1 at 150; the fee apart
+    info = methods["transactions"](start="2024-01", end="2024-12", account=xtb)
+    assert info["tickers"] == ["CSPX", "VWCE.DE"] and info["investment"]
+    bank = "Assets:Me:Bank:VUB:Current"
+    assert methods["asset_trade"](account=bank, date="2024-03-13", ticker="X", units="1", total="1")["error"]
+
+
+def test_trades_in_any_order(ledger, tmp_path):
+    """One copies a platform's history in any order: a trade on a day before others may take only the units and the
+    money the later ones leave; a change Beancount could not book (it would drop the later sale) is not written. An
+    investment opened without "FIFO" refuses a sale of one of several lots."""
+    root = tmp_path / "ledger"
+    shutil.copytree(ledger, root)
+    ui = tmp_path / "ui"
+    ui.mkdir()
+    shutil.copy(SERVER.parent / "ui" / "i18n.json", ui)
+    xtb, old = "Assets:Me:Investments:Xtb", "Assets:Me:Investments:Old"
+    with (root / "property.beancount").open("a") as f:
+        f.write(f'\n2024-01-01 open {xtb} "FIFO"\n2024-01-01 open {old}\n'
+                f'2024-01-05 * "Xtb" "Deposit"\n  {xtb}  1000.00 EUR\n  {old}  1000.00 EUR\n'
+                '  Equity:Opening-Balances\n')
+    methods = server.make_app(root / "main.beancount", ui).state.methods
+    trade = lambda **k: methods["asset_trade"](**({"account": xtb, "ticker": "VWCE.DE"} | k))  # noqa: E731
+    assert trade(date="2024-01-10", units="5", total="500")["saved"]
+    assert trade(date="2024-03-10", units="-5", total="600")["saved"]
+    before = (root / "property.beancount").read_text()
+    assert "later" in trade(date="2024-02-01", units="-3", total="330")["error"]  # the March sale needs all 5
+    assert trade(date="2024-03-01", units="900", total="900")["error"]  # 500 EUR left until the March sale
+    assert "later" in trade(date="2024-03-01", units="4", total="501")["error"]
+    assert trade(date="2024-03-01", units="4", total="500")["saved"]
+    assert (root / "property.beancount").read_text() != before
+    for day, total in (("2024-01-10", "100"), ("2024-02-10", "200")):
+        assert methods["asset_trade"](account=old, date=day, ticker="X.DE", units="1", total=total)["saved"]
+    assert "FIFO" in methods["asset_trade"](account=old, date="2024-03-01", ticker="X.DE", units="-1",
+                                            total="300")["error"]
+    _, errors, _ = loader.load_file(str(root / "main.beancount"))
+    assert not errors
 
 
 def test_a_value_that_cannot_be_entered(ledger, tmp_path):
@@ -485,7 +570,7 @@ def test_a_value_that_cannot_be_entered(ledger, tmp_path):
         f.write("\n2020-01-01 open Liabilities:Hypoteka-Eur USD\n")
     before = (root / "property.beancount").read_text()
     methods = server.make_app(root / "main.beancount", ui).state.methods
-    assert methods["transactions"](start="2024-01", end="2024-12", account="Liabilities:Hypoteka-Eur")["ticker"] is None
+    assert methods["transactions"](start="2024-01", end="2024-12", account="Liabilities:Hypoteka-Eur")["tickers"] == []
     assert "Fava" in methods["asset_value"](account="Liabilities:Hypoteka-Eur", date="2024-12-31", value="5")["error"]
     assert (root / "property.beancount").read_text() == before
     _, errors, _ = loader.load_file(str(root / "main.beancount"))
@@ -561,3 +646,24 @@ def test_parsed_query_runs_again():
             f'2024-01-02 * "x"\n  Assets:A  {n} EUR\n  Income:X\n2024-01-03 * "y"\n  Assets:B  {10 * n} EUR\n  Income:X\n')
         conn = beanquery.connect("beancount:", entries=entries, errors=errors, options=options)
         assert conn.execute(dashboard.parsed(bql)).fetchall() == conn.execute(bql).fetchall()
+
+
+def test_a_change_the_ledger_cannot_book_is_not_written(ledger, tmp_path, monkeypatch):
+    """A change that parses but gives the ledger a new error (a sale of more than held: Beancount drops the entry) is
+    not written: the files stay as they were, and no version is saved."""
+    root = tmp_path / "ledger"
+    shutil.copytree(ledger, root)
+    ui = tmp_path / "ui"
+    ui.mkdir()
+    shutil.copy(SERVER.parent / "ui" / "i18n.json", ui)
+    methods = server.make_app(root / "main.beancount", ui).state.methods
+    before = (root / "property.beancount").read_text()
+
+    def breaks(root, entries, currency, *args):
+        with (root / "property.beancount").open("a") as f:
+            f.write('\n2024-01-01 * "x"\n  Assets:Me:Bank:VUB:Current  -1 VWCE.DE {}\n  Equity:Opening-Balances\n')
+        return "Broken"
+    monkeypatch.setattr(server.edit, "revalue", breaks)
+    r = methods["asset_value"](account="Assets:Me:Bank:VUB:Current", date="2024-01-01", value="1")
+    assert r["error"].startswith("The ledger would not take it") and "saved" not in r
+    assert (root / "property.beancount").read_text() == before
