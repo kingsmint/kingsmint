@@ -505,6 +505,9 @@ def test_trades_on_an_investment(ledger, tmp_path):
     assert '2024-03-12 commodity CSPX\n  ticker: "CSPX"\n2024-03-12 * "Xtb" "Units now 7 CSPX"\n' in text
     flows = methods["dashboard"](period="2024-03")["flows"]
     assert flows["Income:Investments:Gains"][-1] == 87.6  # 600 for 3 at 120.80 and 1 at 150; the fee apart
+    # put in: the deposit and the buy from outside; the trades on it and the sale's money stay inside
+    mine = next(a for a in methods["dashboard"](period="2024-03")["accounts"] if a["account"] == xtb)
+    assert mine["invested"] == 6000
     info = methods["transactions"](start="2024-01", end="2024-12", account=xtb)
     assert info["tickers"] == ["CSPX", "VWCE.DE"] and info["investment"]
     bank = "Assets:Me:Bank:VUB:Current"
