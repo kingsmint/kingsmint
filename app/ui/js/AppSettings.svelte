@@ -144,6 +144,7 @@
   <header>
     <h2>{t("profiles")}</h2>
     <p class="muted">{t("profilesNote")}</p>
+    <p class="muted">{t("privacy")}</p>
   </header>
   {#each app.installed as a (a)}
     <p class="note"><strong>{AGENTS[a] ?? a}</strong> · {@render version({ agent: a })}</p>

@@ -4,6 +4,7 @@
 <script>
   import { t, tAgent } from "./i18n.js";
   import { app } from "./app.svelte.js";
+  import { accountLabel } from "./accounts.js";
   import { tell } from "./tasks.js";
   import { rpc } from "./util.js";
 
@@ -85,7 +86,7 @@
     {#each data.accounts as a (a.account + a.number)}
       {@const n = a.number.replaceAll(" ", "")}
       <div class="row wa-split">
-        <span class="mono">{a.account}</span>
+        <span title={a.account}>{accountLabel(a.account)}</span>
         <span class="mono" title={n}>{short(n)}</span>
         <span>{a.currency}</span>
         <span class="muted">{a.note}</span>

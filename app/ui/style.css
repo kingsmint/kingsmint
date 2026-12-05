@@ -361,6 +361,9 @@ body.resizing iframe {
   font-weight: var(--wa-font-weight-semibold);
   margin: 0;
 }
+#welcome .first p {
+  margin: 0;
+}
 #welcome wa-card p {
   color: var(--wa-color-text-quiet);
   margin: 0;
@@ -390,7 +393,10 @@ body.resizing iframe {
 #status.failed wa-spinner {
   display: none;
 }
-/* what uv downloads on the first start */
+/* what uv downloads on the first start, under Details: as wide as the log may be, not shrunk to its words */
+#status details {
+  width: min(40em, 100%);
+}
 #setup-log {
   max-width: 40em;
   margin: 0;
@@ -660,6 +666,9 @@ body.resizing iframe {
   border-bottom: var(--wa-border-width-s) solid var(--wa-color-surface-border);
   padding-block: var(--wa-space-2xs);
   font-size: var(--wa-font-size-s);
+}
+.inbox-page .row > .file {
+  flex: 1 1 20rem; /* the note wraps under the name; the tag stays on the right */
 }
 .inbox-page .name {
   word-break: break-all;

@@ -7,6 +7,24 @@ here is the installed version.
 
 ## Unreleased
 
+- A receipt, a contract or an invoice dropped into the Inbox is no longer taken for a statement. The agent links a
+  receipt of a card payment to the transaction (`document-receipt:`) and may correct its category, books a cash
+  receipt in `cash.beancount`, and turns a purchase or loan contract into entries in `property.beancount`; the file
+  moves to `documents/<account>/<date>.<name>`. `kingsmint reimport` leaves such files alone, so a link survives it.
+  The Inbox says that a PDF kingsmint cannot read may be another document, not only a new bank's statement.
+- The Kingsmint app's first start has one button: the start screen says what Kingsmint does, that an agent with your
+  own subscription reads the statements, and that they stay on this computer; **Add statements** makes the ledger in
+  ~/Kingsmint and opens the file dialog while the ledger is prepared, then shows the files in the Inbox. Python and
+  the ledger's libraries download in the background as soon as the app first starts, so the wait is shorter; uv's
+  lines are under **Details**. Once a ledger was opened, the start screen is as before.
+- The Kingsmint app's Inbox takes any file: the file dialog offers every file, and a file that is not a PDF or CSV
+  statement, such as an Excel export, shows as **for the agent**. The agent reads it and asks what to do with it; a
+  spreadsheet of the owner's own bookkeeping gives categories and rules, not transactions. A statement of a bank
+  kingsmint does not know yet shows **new bank** in yellow, not the red **needs a parser**: the agent learns the bank
+  during the import. Red is left for a statement kingsmint failed to read.
+- The Kingsmint app speaks plainly: the runway says how necessary a spending is and what stays after cutting back,
+  not `need` and `cut`, and no text names the ledger's files. The Inbox and the ledger's settings show an account
+  as Me › Bank › Fio › Current, its full name on hover. In Slovak, the ledger is "pokladnica" everywhere.
 - The Kingsmint app shows an account's balance also in a month without its transactions: a property or a savings
   account showed – and a balance line at 0.
 - `kingsmint rates` writes the prices of every currency the ledger uses, not only USD, and in its operating currency

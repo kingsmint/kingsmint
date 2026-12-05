@@ -11,11 +11,7 @@ import { invoke } from "./util.js";
 // the component loads the inbox again
 export const refreshInbox = () => app.current && document.dispatchEvent(new Event("km-inbox"));
 export async function chooseFiles() {
-  const paths = await window.__TAURI__.dialog.open({
-    multiple: true,
-    filters: [{ name: t("statements"), extensions: ["pdf", "PDF", "csv", "CSV"] }],
-  });
-  addFiles(paths);
+  addFiles(await window.__TAURI__.dialog.open({ multiple: true }));
 }
 export const INBOX_ACTIONS = {
   add: chooseFiles,

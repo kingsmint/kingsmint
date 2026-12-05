@@ -20,7 +20,7 @@ export const app = $state({
   // the agent's sidebar on the right (Sidebar.svelte): shown, pinned beside the panels or floating over them (it hides
   // on a click elsewhere), wide over the panels, its width in px; saved with the ledger's layout
   sidebar: { open: true, pinned: true, wide: false, width: 420 },
-  shown: { fava: true, inbox: false, dashboard: false, reports: false, settings: false, side: true }, // the rail's panels that show
+  shown: { fava: false, inbox: false, dashboard: false, reports: false, settings: false, side: true }, // the rail's panels that show
   waiting: [], // the statements waiting in inbox/
   // the overview that the rail's views go to (the one active last) and its view, as railKey names it
   // and its view as pinKey gives it (rail.js)

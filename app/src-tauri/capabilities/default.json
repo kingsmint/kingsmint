@@ -18,6 +18,7 @@
     "allow-recent-ledgers",
     "allow-open-ledger",
     "allow-new-ledger",
+    "allow-default-ledger",
     "allow-sample-ledger",
     "allow-server-url",
     "allow-app-settings",

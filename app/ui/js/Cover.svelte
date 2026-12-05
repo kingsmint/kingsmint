@@ -2,6 +2,7 @@
      downloads (the first start installs Python and the ledger's packages) or why it failed. -->
 <script>
   import { app } from "./app.svelte.js";
+  import { t } from "./i18n.js";
   import Welcome from "./Welcome.svelte";
 </script>
 
@@ -13,7 +14,12 @@
       <div id="status" class="wa-stack wa-gap-m" class:failed={app.status.failed}>
         <wa-spinner></wa-spinner>
         <p id="message">{app.status.message}</p>
-        {#if app.status.log.length}<pre id="setup-log">{app.status.log.join("\n")}</pre>{/if}
+        {#if app.status.log.length}
+          <details open={app.status.failed}>
+            <summary>{t("details")}</summary>
+            <pre id="setup-log">{app.status.log.join("\n")}</pre>
+          </details>
+        {/if}
       </div>
     {/if}
   </section>
