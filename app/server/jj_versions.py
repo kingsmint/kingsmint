@@ -16,6 +16,8 @@ JJ = os.environ.get("KINGSMINT_JJ") or "jj"
 # must not quietly install last month's kingsmint, whose template the ledger no longer matches.
 RECEIPTS = "Expenses/Cash/"  # in documents/: the receipts of cash payments (server/edit.py add_cash)
 KEEP = '~(root-file:"pyproject.toml" | root-file:"uv.lock" | root-file:".kingsmint-version" | root-file:".python-version")'
+# kingsmint rates writes it again each day: its own versions, which undo and restore pass over
+PRICES = "prices.beancount"
 
 
 class VersionError(Exception):
@@ -56,6 +58,20 @@ def save(ledger: Path, message: str) -> None:
     if not enabled(ledger):
         raise VersionError("This ledger has no versions")
     jj(ledger, "commit", "-m", message)
+
+
+def save_prices(ledger: Path) -> None:
+    """Saves prices.beancount alone, as the version "Prices", or into the last version when that one is "Prices" too:
+    the owner's changes stay for their own version, and the history gets no "Prices" each day."""
+    if not enabled(ledger) or not jj(ledger, "diff", "-r", "@", "--name-only", f'root-file:"{PRICES}"').strip():
+        return
+    if jj(ledger, "log", "--no-graph", "-r", "@-", "-T", "description").strip() == "Prices":
+        try:  # one that jj keeps (pushed, immutable) refuses: then a new version
+            jj(ledger, "squash", "--into", "@-", f'root-file:"{PRICES}"')
+            return
+        except VersionError:
+            pass
+    jj(ledger, "commit", "-m", "Prices", f'root-file:"{PRICES}"')
 
 
 def save_change(ledger: Path, subject: str, parts: list[str], paths: list[str], within: float = 900) -> None:
@@ -123,9 +139,10 @@ def restore(ledger: Path, id: str | None = None) -> Restored:
         raise VersionError("This ledger has no versions")
     if dirty(ledger):
         jj(ledger, "commit", "-m", "Changes since the last version")
-    # undo goes to the version before the newest one that changed files: marks such as "Before importing statements"
-    # change nothing
-    target = jj(ledger, "log", "--no-graph", "-r", id or "latest(::@- ~ empty())-", "-T", "commit_id").strip()
+    # undo goes to the version before the newest one that changed files other than the prices: marks such as "Before
+    # importing statements" change nothing
+    target = jj(ledger, "log", "--no-graph", "-r", id or f'latest(::@- & files(~root-file:"{PRICES}"))-', "-T",
+                "commit_id").strip()
     if not target.strip("0"):
         raise VersionError("Nothing to undo: there is only one version")
     try:
@@ -137,7 +154,7 @@ def restore(ledger: Path, id: str | None = None) -> Restored:
     statements = [(f.name, f.read_bytes()) for f in sorted(documents.rglob("*")) if f.is_file()
                   and f.relative_to(ledger).as_posix() not in kept
                   and not f.relative_to(documents).as_posix().startswith(RECEIPTS)] if documents.exists() else []
-    jj(ledger, "restore", "--from", target, KEEP)
+    jj(ledger, "restore", "--from", target, f'{KEEP} & ~root-file:"{PRICES}"')  # the prices stay today's
     inbox = ledger / "inbox"
     inbox.mkdir(exist_ok=True)
     back = []

@@ -7,6 +7,29 @@ here is the installed version.
 
 ## Unreleased
 
+- The Kingsmint app shows an account's balance also in a month without its transactions: a property or a savings
+  account showed – and a balance line at 0.
+- `kingsmint rates` writes the prices of every currency the ledger uses, not only USD, and in its operating currency
+  (CZK per USD through the ECB's EUR rates), so a ledger in another currency than EUR gets its rates too. It also
+  writes the month-end closes and the last price of each ticker of an investment (`ticker: "VWCE.DE"` in its `open`,
+  as the app writes it) from Yahoo Finance, converted at the ECB rate of the day: Fava and the overview take only a
+  price in the operating currency. It says which tickers Yahoo does not know; one Yahoo does not answer for keeps its
+  prices. The Kingsmint app runs it once a day, and at once after a new ticker, and saves the prices as their own
+  version "Prices", which **Undo** passes over.
+- An investment in the Kingsmint app takes a ticker (`VWCE.DE`): the form asks the units and the price of one, and books
+  them at cost. **+ New price** in its transactions writes `price VWCE.DE …` to `property.beancount`: the units stay,
+  and the net worth counts them at the last price.
+- The Kingsmint app enters a debt that no statement shows, in the same form: **+ Asset or debt**, kind **Loans and
+  mortgages**, opens `Liabilities:<Name>` with what you owed on a day. **+ New balance** in its transactions, also in a
+  bank's mortgage, enters what you owe now: what it differs by from your payments goes to `Expenses:Loans:Interest`
+  (the app opens it as an essential expense).
+- The Kingsmint app enters assets that no statement shows, without the agent: **+ Asset** in the net worth opens a
+  property, a fund, money lent or another thing you own, as `Assets:<Me|Co>:<Property|Investments|Loans>:<Name>` (`Byt-Košice`), with
+  what it was worth on a day (against `Equity:Opening-Balances`). Leave the value empty when you paid it from an account,
+  and categorize those payments to it. **+ New value** in the asset's transactions, in place of a cash payment, enters an
+  appraisal or a market price on a day: a `pad` and `balance` in `property.beancount`, where the difference goes to
+  `Equity:Revaluation` (the app opens it), so the net worth changes and the income does not. Its row reads "New value" and opens
+  the value, what it changed, **Change the value** and **Remove**.
 - The Kingsmint app shows a transaction's detail in one column in a narrow panel: its postings, then the payee's
   payments. Before, the two columns were too narrow, and the period at the top covered the transaction's date.
 - The Kingsmint app's overview has a way back after an error: a view that breaks shows what broke and **Back to the

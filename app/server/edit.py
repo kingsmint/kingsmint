@@ -15,11 +15,11 @@ import unicodedata
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
 
-from beancount.core.data import Close, Open
+from beancount.core.data import Balance, Close, Open, Pad, Transaction
 from beancount.parser import parser
 from fava.beans.funcs import hash_entry
 
-from dashboard import CASH
+from dashboard import CASH, ticker, valued
 from kingsmint import importer, merge
 from kingsmint.banks.common import Txn
 from ledger_settings import write
@@ -343,24 +343,13 @@ def add_cash(root: Path, entries, currency: str, date: str, amount, account: str
     file, a paste or the iPhone's camera) goes to documents/Expenses/Cash/<date>.<payee>.<ext>, linked with
     `document:`. Returns the version's message."""
     path = root / "cash.beancount"
-    if not path.exists():
-        raise EditError("The ledger has no cash.beancount")
-    try:
-        day = dt.date.fromisoformat(date)
-    except (TypeError, ValueError):
-        raise EditError(f"Not a date: {date!r}") from None
-    try:
-        number = Decimal(str(amount).replace(",", ".")).quantize(Decimal("0.01"))
-    except InvalidOperation:
-        raise EditError(f"Not an amount: {amount!r}") from None
-    if not number.is_finite() or number <= 0:
+    day, number = day_of(date), amount_of(amount)
+    if number <= 0:
         raise EditError("The amount is more than 0")
     if not (payee := plain(payee or "", "Payee")):
         raise EditError("Name the payee or what was paid")
-    opened = {o.account: o.date for o in entries if isinstance(o, Open)}
-    closed = {c.account: c.date for c in entries if isinstance(c, Close)}
     for a in (account, CASH):
-        if a not in opened or opened[a] > day or closed.get(a, dt.date.max) <= day:
+        if not is_open(entries, a, day):
             raise EditError(f"{a!r} is not open on {day}")
     if not account.startswith("Expenses:") or account == CASH:
         raise EditError("The category is an expense other than Expenses:Cash")
@@ -380,17 +369,213 @@ def add_cash(root: Path, entries, currency: str, date: str, amount, account: str
         while target.exists():
             n += 1
             target = folder / f"{day}.{slug(payee)}-{n}{suffix}"
-    text = path.read_text(encoding="utf-8")
-    entry = (f'\n{day} * "{payee}"\n' + (f'  document: "{target.name}"\n' if target else "")
-             + f"  {account}  {number} {currency}\n  {CASH}  {-number} {currency}\n")
-    out = text + ("" if not text or text.endswith("\n") else "\n") + entry
-    if len(parser.parse_string(out)[1]) > len(parser.parse_string(text)[1]):
-        raise EditError("The payment would break cash.beancount; nothing was written")
+    out = appended(path, f'\n{day} * "{payee}"\n' + (f'  document: "{target.name}"\n' if target else "")
+                   + f"  {account}  {number} {currency}\n  {CASH}  {-number} {currency}\n")
     if target:
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_bytes(data)
     write(path, out)
     return f"Cash: {day} {payee} {number} {currency}"
+
+
+def day_of(date: str) -> dt.date:
+    try:
+        return dt.date.fromisoformat(date)
+    except (TypeError, ValueError):
+        raise EditError(f"Not a date: {date!r}") from None
+
+
+def amount_of(amount) -> Decimal:
+    """An amount the page sends, with a comma or a dot, to the cent; 0 or more."""
+    try:
+        number = Decimal(str(amount).replace(",", ".")).quantize(Decimal("0.01"))
+    except InvalidOperation:
+        raise EditError(f"Not an amount: {amount!r}") from None
+    if not number.is_finite() or number < 0:
+        raise EditError("The amount is 0 or more")
+    return number
+
+
+def appended(path: Path, block: str, text: str | None = None) -> str:
+    """The text of `path` (or `text`, its new one) with `block` at its end; an error when the block would not parse."""
+    if not path.exists():
+        raise EditError(f"The ledger has no {path.name}")
+    text = path.read_text(encoding="utf-8") if text is None else text
+    out = text + ("" if not text or text.endswith("\n") else "\n") + block
+    if len(parser.parse_string(out)[1]) > len(parser.parse_string(text)[1]):
+        raise EditError(f"The change would break {path.name}; nothing was written")
+    return out
+
+
+def is_open(entries, account: str, day: dt.date) -> bool:
+    opened = next((o.date for o in entries if isinstance(o, Open) and o.account == account), None)
+    closed = next((c.date for c in entries if isinstance(c, Close) and c.account == account), dt.date.max)
+    return opened is not None and opened <= day < closed
+
+
+ASSET_KINDS = {"property": "Property", "investments": "Investments", "loans": "Loans", "other": None,
+               "liabilities": None}  # a debt: Liabilities:<Name>
+OPENING = "Equity:Opening-Balances"
+REVALUATION = "Equity:Revaluation"
+# a debt's new balance: what it grew by beyond the payments is interest (or a fee), an expense fixed by contract
+INTEREST = "Expenses:Loans:Interest"
+
+
+def account_part(name: str) -> str:
+    """An account's part from a name: "byt Ružinov" -> "Byt-Ružinov" (Beancount takes letters with accents)."""
+    return "-".join(w[0].upper() + w[1:] for w in re.findall(r"[^\W_]+", name))
+
+
+TICKER = re.compile(r"[A-Z](?:[A-Z0-9'._-]{0,22}[A-Z0-9])?")  # a commodity as Beancount takes it: VWCE, VWCE.DE
+# the ECB's currencies: not a ticker, as kingsmint rates writes their rates
+CURRENCIES = set("EUR USD JPY BGN CZK DKK GBP HUF PLN RON SEK CHF ISK NOK TRY AUD BRL CAD CNY HKD IDR ILS INR KRW MXN "
+                 "MYR NZD PHP SGD THB ZAR".split())
+
+
+def add_asset(root: Path, entries, currency: str, kind: str, owner: str, name: str, date: str, value=None,
+              ticker: str | None = None, units=None) -> str:
+    """Opens an asset that no statement shows in property.beancount, from `date`: Assets:<owner>:<Property|Investments|
+    Loans>:<Name>, or Assets:<owner>:<Name> for `kind` other, with `liquid: "false"` (the runway leaves it out); or,
+    for `kind` liabilities, a debt Liabilities:<Name> (liabilities are not split by owner). A `value` is what it was
+    worth (or what was owed) on `date`, against Equity:Opening-Balances, as property.beancount's purchase price;
+    without one, the bank payments categorized to the account give its value. An investment with a `ticker` holds only
+    that commodity: `units` of it at the price `value` per unit, at cost (implicit_prices makes that the price of the
+    day); revalue then writes its new price. Returns the version's message."""
+    if kind not in ASSET_KINDS:
+        raise EditError(f"A kind is one of {', '.join(ASSET_KINDS)}")
+    if owner not in ("Me", "Co"):
+        raise EditError("The owner is Me or Co")
+    title = plain(name or "", "Name")
+    if not (part := account_part(title)):
+        raise EditError("Name the asset with letters or digits")
+    day = day_of(date)
+    debt = kind == "liabilities"
+    account = f"Liabilities:{part}" if debt else ":".join(x for x in ("Assets", owner, ASSET_KINDS[kind], part) if x)
+    if any(isinstance(e, Open) and e.account == account for e in entries):
+        raise EditError(f"{account} is open already")
+    if ticker := (ticker or "").strip().upper():
+        if kind != "investments":
+            raise EditError("A ticker is for an investment")
+        if not TICKER.fullmatch(ticker) or ticker in CURRENCIES | {currency}:
+            raise EditError(f"Not a ticker: {ticker!r}")
+        try:
+            count = Decimal(str(units).replace(",", "."))
+        except InvalidOperation:
+            raise EditError(f"Not a number of units: {units!r}") from None
+        if not count.is_finite() or count <= 0:
+            raise EditError("The units are more than 0")
+        if value in (None, ""):
+            raise EditError("The price per unit")
+        if not is_open(entries, OPENING, day):
+            raise EditError(f"{OPENING!r} is not open on {day}")
+        # ticker: what kingsmint rates asks Yahoo Finance for, and what makes a new value a new price
+        block = (f'\n{day} open {account} {ticker}\n  liquid: "false"\n  ticker: "{ticker}"\n'
+                 f'{day} * "{title}" "Value when acquired"\n'
+                 f"  {account}  {count.normalize():f} {ticker} {{{amount_of(value)} {currency}}}\n  {OPENING}\n")
+        path = root / "property.beancount"
+        write(path, appended(path, block))
+        return f"Asset: {account}"
+    block = f"\n{day} open {account}\n" + ("" if debt else '  liquid: "false"\n')
+    if value not in (None, ""):
+        number = -amount_of(value) if debt else amount_of(value)
+        if not is_open(entries, OPENING, day):
+            raise EditError(f"{OPENING!r} is not open on {day}")
+        block += f'{day} * "{title}" "Value when acquired"\n  {account}  {number} {currency}\n  {OPENING}\n'
+    path = root / "property.beancount"
+    write(path, appended(path, block))
+    return f"{'Debt' if debt else 'Asset'}: {account}"
+
+
+def valuation(entries, e) -> dict | None:
+    """The new value that the pad's transaction `e` (flag P) makes: {account, date, value} from its `pad` and the
+    `balance` the day after, when both are in property.beancount, as revalue writes them; else None."""
+    if e.flag != "P" or not e.postings:
+        return None
+    pad, balance = value_entries(entries, e.postings[0].account, e.date)
+    if not (pad and balance) or {Path(x.meta["filename"]).name for x in (pad, balance)} != {"property.beancount"}:
+        return None
+    # a debt's value as entered: what is owed, in positive
+    return {"account": pad.account, "date": e.date.isoformat(), "value": abs(float(balance.amount.number))}
+
+
+def value_entries(entries, account: str, day: dt.date):
+    """The `pad` of `account` on `day` and its `balance` the day after, each or None."""
+    after = day + dt.timedelta(days=1)
+    return (next((x for x in entries if isinstance(x, Pad) and x.account == account and x.date == day), None),
+            next((x for x in entries if isinstance(x, Balance) and x.account == account and x.date == after), None))
+
+
+def without_value(root: Path, entries, account: str, date: str) -> tuple[list, str]:
+    """The entries and the text of property.beancount without the value of `account` on `date` (its `pad` and
+    `balance` lines, as revalue writes them)."""
+    path = root / "property.beancount"
+    pad, balance = value_entries(entries, account, day_of(date))
+    if not (pad and balance) or any(Path(x.meta["filename"]).resolve() != path.resolve() for x in (pad, balance)):
+        raise EditError(f"{account} has no value on {date} in property.beancount: change it in Fava")
+    lines = path.read_text(encoding="utf-8").splitlines(keepends=True)
+    for x in sorted((pad, balance), key=lambda x: -x.meta["lineno"]):
+        line = lines[x.meta["lineno"] - 1]
+        # one line each, as revalue writes them: a line of metadata under it would stay without its entry
+        nxt = lines[x.meta["lineno"]] if x.meta["lineno"] < len(lines) else ""
+        if not line.startswith(f"{x.date} ") or nxt[:1] in (" ", "\t"):
+            raise EditError(f"{account}'s value on {date} was changed by hand: change it in Fava")
+        del lines[x.meta["lineno"] - 1]
+    return [x for x in entries if x is not pad and x is not balance], "".join(lines)
+
+
+def unvalue(root: Path, entries, currency: str, account: str, date: str) -> str:
+    """Removes the value of `account` on `date` that revalue wrote. Returns the version's message."""
+    _, text = without_value(root, entries, account, date)
+    write(root / "property.beancount", text)
+    return f"Value removed: {account} {date}"
+
+
+def revalue(root: Path, entries, currency: str, account: str, date: str, value, replace: str | None = None) -> str:
+    """The value of an asset that no statement shows (dashboard.valued) at the end of `date`, in property.beancount as
+    its example: `pad` on the day, `balance` the day after. The difference goes to Equity:Revaluation, not to income,
+    so the savings rate stays. A debt's `value` is what is owed, in positive; what it differs by from the payments goes
+    to Expenses:Loans:Interest. The ledger gets the account the difference goes to when it has none. `replace`: the
+    date of its value that this one replaces. Returns the version's message."""
+    if account not in valued(entries):
+        raise EditError(f"{account!r} is not an asset whose value you enter")
+    if held := ticker(entries, account, currency):  # its units stay: a new price of the ticker
+        day, number = day_of(date), amount_of(value)
+        if replace:
+            raise EditError(f"Change a price of {held} in Fava")
+        path = root / "property.beancount"
+        write(path, appended(path, f"\n{day} price {held}  {number} {currency}\n"))
+        return f"Price: {held} {day} {number} {currency}"
+    opened = next(e for e in entries if isinstance(e, Open) and e.account == account)
+    if opened.currencies and currency not in opened.currencies:
+        raise EditError(f"{account} holds {', '.join(opened.currencies)}: change its value in Fava")
+    path, text = root / "property.beancount", None
+    if replace:
+        entries, text = without_value(root, entries, account, replace)
+    day, number = day_of(date), amount_of(value)
+    if not is_open(entries, account, day):
+        raise EditError(f"{account!r} is not open on {day}")
+    after = day + dt.timedelta(days=1)
+    if any(isinstance(e, Balance) and e.account == account and e.date == after for e in entries):
+        raise EditError(f"{account} has a value on {day} already")
+    debt = account.startswith("Liabilities:")
+    other, number = (INTEREST, -number) if debt else (REVALUATION, number)
+    # a pad with nothing to pad is an error of the ledger (Unused Pad entry). The balance on `day`: from the last
+    # `balance` before it, as the padding amounts were computed with the replaced value in place; no pad lies between
+    last = max((e for e in entries if isinstance(e, Balance) and e.account == account and e.date <= day),
+               key=lambda e: e.date, default=None)
+    now = (last.amount.number if last else Decimal(0)) + sum(
+        (p.units.number for e in entries if isinstance(e, Transaction) and e.flag != "P" and e.date <= day
+         and (not last or e.date >= last.date) for p in e.postings
+         if p.account == account and p.units.currency == currency), Decimal(0))
+    if now == number:
+        raise EditError(f"{account} is worth {abs(number)} {currency} on {day} already")
+    block = "" if any(isinstance(e, Open) and e.account == other for e in entries) else (
+        f"\n{min(day, dt.date(2000, 1, 1))} open {INTEREST}  ; a debt's interest and fees\n  need: \"essential\"\n"
+        if debt else
+        f"\n{min(day, dt.date(2000, 1, 1))} open {REVALUATION}  ; an asset's value above or below what it cost\n")
+    block += f"\n{day} pad {account} {other}\n{after} balance {account}  {number} {currency}\n"
+    write(path, appended(path, block, text))
+    return f"Value: {account} {day} {number} {currency}"
 
 
 def tag_slug(tag: str) -> str:

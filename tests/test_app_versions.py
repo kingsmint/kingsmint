@@ -112,3 +112,26 @@ def test_restore_leaves_receipts_out_of_inbox(tmp_path):
     versions.save(d, "Cash: 2026-11-20 Trh")
     assert versions.restore(d).back == ["s.pdf"]
     assert not (d / "inbox" / "2026-11-20.trh.jpg").exists() and not (d / "documents" / "Expenses" / "Cash").exists()
+
+
+def test_prices_are_their_own_version(tmp_path):
+    """kingsmint rates rewrites prices.beancount each day: saved alone as "Prices", once in a row; undo then undoes the
+    owner's change, not the prices, and keeps today's prices."""
+    d = tmp_path
+    (d / "rules.beancount").write_text("v1\n")
+    (d / "prices.beancount").write_text("p1\n")
+    versions.init(d, "New ledger")
+    versions.save_prices(d)  # nothing changed: no version
+    (d / "rules.beancount").write_text("v2\n")
+    versions.save(d, "Asset: Assets:Me:Investments:Fund")
+    (d / "prices.beancount").write_text("p2\n")
+    (d / "rules.beancount").write_text("v3\n")  # the owner's, not saved yet: stays out of "Prices"
+    versions.save_prices(d)
+    assert versions.dirty(d)
+    (d / "rules.beancount").write_text("v2\n")
+    (d / "prices.beancount").write_text("p3\n")
+    versions.save_prices(d)
+    assert [v.message for v in versions.history(d)] == ["Prices", "Asset: Assets:Me:Investments:Fund", "New ledger"]
+    assert not versions.dirty(d)
+    versions.restore(d)  # passes over "Prices": undoes the asset, keeps today's prices
+    assert (d / "rules.beancount").read_text() == "v1\n" and (d / "prices.beancount").read_text() == "p3\n"

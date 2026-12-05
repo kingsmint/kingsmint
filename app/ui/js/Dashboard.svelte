@@ -19,6 +19,7 @@
   import { saveSoon, showPart, visible } from "./panels.js";
   import { pinKey, pinOf, railKey, togglePin, VIEWS } from "./rail.js";
   import Spark from "./Spark.svelte";
+  import AssetEntry from "./AssetEntry.svelte";
   import CashEntry from "./CashEntry.svelte";
   import CategoryPicker from "./CategoryPicker.svelte";
   import BudgetForm from "./BudgetForm.svelte";
@@ -97,8 +98,31 @@
   let splitting = $state(false);
   // the transactions view's change of a row's category, in place: the row (its hash), the accounts to pick from
   let listPick = $state(null);
-  let listInfo = $state({ editable: false, accounts: [] });
+  let listInfo = $state({ editable: false, accounts: [], valued: false, ticker: null, opening: null });
   let cashing = $state(false); // the form of a cash payment (CashEntry.svelte) shows above the transactions
+  // the form of an asset no statement shows (AssetEntry.svelte): "" a new one, above the net worth's accounts; an
+  // account: its new value, above its transactions; null none
+  let valuing = $state(null);
+  // a new value's name: a debt's is its new balance
+  const revaluedName = (account) => (account.startsWith("Liabilities:") ? "debtRevalued" : "assetRevalued");
+  async function removeValue(r) {
+    const x = await rpc("asset_value_remove", { account: r.account, date: r.date }).catch((e) => ({ error: String(e) }));
+    if (x.saved) up();
+    assetDone(x.saved ? { ...x, date: r.date } : { error: x.error });
+  }
+  function assetDone(r) {
+    valuing = null;
+    if (!r) return;
+    if (r.error) problem(r.error);
+    else if (r.version)
+      toast(Message, {
+        text: t("assetSaved"),
+        action: t("runwayUndo"),
+        act: () => rpc("versions_restore").then((u) => (u.error && problem(u.error), load())),
+      });
+    else toast(Message, { text: t("assetSaved") });
+    showMonth(r.date);
+  }
   // after a save: Undo, which returns to the version before it; a payment out of the months shown shows its month,
   // else it would not be in the rows
   function cashDone(r) {
@@ -112,8 +136,12 @@
         act: () => rpc("versions_restore").then((u) => (u.error && problem(u.error), load())),
       });
     else toast(Message, { text: t("cashSaved") });
-    // a year that is not over shows its full months only (d.ends): a payment after them shows in its month
-    const m = r.date.slice(0, 7);
+    showMonth(r.date);
+  }
+  // after a change on `date`: the overview again, in that date's month when the period shown leaves it out (a year
+  // that is not over shows its full months only, d.ends; the default is the last full month, before today's entries)
+  function showMonth(date) {
+    const m = date.slice(0, 7);
     const shows = unit === "year" ? m.slice(0, 4) === d?.period && m <= d.ends.at(-1) : m === d?.period;
     if (shows) return load();
     unit = "month";
@@ -523,6 +551,7 @@
   function startOver(reset) {
     failure = "";
     cashing = false;
+    valuing = null;
     unit = "month";
     period = null;
     go({ name: "overview" });
@@ -678,7 +707,14 @@
     rpc("transactions", args)
       // rows asked while a change waits (the file watcher's reload after an earlier change) would take back what
       // shows already, such as a flag clicked twice; the last change loads them again
-      .then((r) => n === asked && !waiting && ((rows = r.rows), (listInfo = { editable: !!r.editable, accounts: r.accounts ?? [] })))
+      .then(
+        (r) =>
+          n === asked &&
+          !waiting &&
+          ((rows = r.rows.map((x) => (x.revalued ? { ...x, payee: t(revaluedName(x.account)), narration: "" } : x))),
+          (listInfo = { editable: !!r.editable, accounts: r.accounts ?? [], valued: !!r.valued, ticker: r.ticker ?? null,
+            opening: r.opening ?? null })),
+      )
       .catch(() => {});
   });
   // spending as a positive number when the filter is an Expenses account, as the overview shows it
@@ -747,7 +783,8 @@
       else if (range.prevStart && r.date.slice(0, 7) <= range.prevEnd) prev[at(r.date)] += amt(r) * sign;
     }
     const first = rows.find((r) => r.date >= range.start);
-    if (balance && start == null && first) start = first.balance - first.amount;
+    // no row before the period: the balance before its first row, or, with no row at all, before the period
+    if (balance && start == null) start = first ? first.balance - first.amount : listInfo.opening;
     const running = (s, from = 0) => s.map((v) => (from += v));
     // the running total up to the last day with data, not into the days after it
     const last = Math.max(...cur.map((v, i) => (v ? i : -1)));
@@ -1274,6 +1311,34 @@
       <p class="muted">
         {t("txnGone")} <button type="button" class="more" onclick={up}>{t("back")}</button>
       </p>
+    {:else if txn.revalued}
+      <!-- a new value of an asset (a pad and its balance): the value, what it changed, and its change or removal -->
+      {@const r = txn.revalued}
+      <div class="txn">
+        <div class="headline">
+          <div class="who">
+            <h2>{t(revaluedName(r.account))}</h2>
+            <span class="muted">{accountLabel(r.account)} · {new Intl.DateTimeFormat(app.lang, { dateStyle: "full" }).format(new Date(r.date))}</span>
+          </div>
+          <strong>{cents(r.value)}</strong>
+          {@render compare([[t("assetChangeBy"), signed(txn.postings[0].value)]])}
+        </div>
+        <div class="actions">
+          {#if valuing !== r.account}
+            <button type="button" class="action" onclick={() => (valuing = r.account)}>{t("assetValueChange")} <wa-icon name="pencil"></wa-icon></button>
+            <button type="button" class="action" onclick={() => removeValue(r)}>{t("assetValueRemove")} <wa-icon name="trash-2"></wa-icon></button>
+          {/if}
+          {#if listView !== view}
+            <button type="button" class="action close" title={t("closeDetail")} onclick={up}
+              ><wa-icon name="panel-right-close"></wa-icon> {t("close")}</button
+            >
+          {/if}
+        </div>
+        {#if valuing === r.account}
+          <AssetEntry account={r.account} at={r} done={(x) => (x && up(), assetDone(x))} />
+        {/if}
+        <p class="muted note">{t(r.account.startsWith("Liabilities:") ? "debtValueNote" : "assetValueNote")}</p>
+      </div>
     {:else}
       {@const others = txn.history.filter((h) => h.hash !== txn.hash)}
       {@const avg = others.length ? sum(others.map((h) => h.amount)) / others.length : null}
@@ -1974,6 +2039,14 @@
       rows={d.window.map((m, i) => [periodShort(m), worth[i]])}
       onselect={(i) => pick(d.window[i])}
     />
+    {#if d.editable && valuing === null}
+      <div class="wa-cluster wa-gap-s asset-add">
+        <wa-button size="small" variant="brand" appearance="outlined" title={t("assetAddTitle")} onclick={() => (valuing = "")}
+          ><wa-icon slot="start" name="plus"></wa-icon>{t("assetAdd")}</wa-button
+        >
+      </div>
+    {/if}
+    {#if valuing === ""}<AssetEntry done={assetDone} />{/if}
     <table>
       <thead>
         <tr>
@@ -2118,7 +2191,7 @@
       <div class="headline">
         <!-- an asset or a liability: its balance at the period's end, then what the filtered transactions moved -->
         {#if listView.account && booked(listView.account)}
-          <strong>{eur(rows.at(-1)?.balance)}</strong>
+          <strong>{eur(rows.at(-1)?.balance ?? listInfo.opening)}</strong>
         {:else}
           <strong>{listView.account ? eur(total) : delta(total)}</strong>
         {/if}
@@ -2131,7 +2204,7 @@
         {#if sign === 1}
           <span class="muted"
             >{t("in")} {eur(sum(shown.filter((r) => r.amount > 0).map((r) => r.amount)))} · {t("out")}
-            {eur(-sum(shown.filter((r) => r.amount < 0).map((r) => r.amount)))}</span
+            {eur(sum(shown.filter((r) => r.amount < 0).map((r) => -r.amount)))}</span
           >
         {/if}
       </div>
@@ -2196,7 +2269,15 @@
             {#if listInfo.editable && shown.length}<button type="button" class="more" onclick={() => chooseRows("all")}>{t("chooseAll")}</button>{/if}
           </span>
           <div class="wa-cluster wa-gap-s">
-            {#if listInfo.editable && !cashing}
+            <!-- valued is the last account's until the new rows come: all transactions have no account -->
+            {#if listInfo.editable && listInfo.valued && listView.account}
+              {#if valuing !== listView.account}
+                <wa-button size="small" variant="brand" appearance="outlined" title={t("assetValueTitle")}
+                  onclick={() => (valuing = listView.account)}
+                  ><wa-icon slot="start" name="plus"></wa-icon>{t(listInfo.ticker ? "assetPriceAction" : listView.account.startsWith("Liabilities:") ? "debtRevalued" : "assetValueAction")}</wa-button
+                >
+              {/if}
+            {:else if listInfo.editable && !cashing}
               <wa-button size="small" variant="brand" appearance="outlined" title={t("cashTitle")} onclick={() => (cashing = true)}
                 ><wa-icon slot="start" name="plus"></wa-icon>{t("cashAdd")}</wa-button
               >
@@ -2220,8 +2301,11 @@
         </div>
       {/if}
       <!-- a cash payment: its form above the rows, the payment then in the rows below -->
-      {#if cashing && listInfo.editable}
+      {#if cashing && listInfo.editable && !listInfo.valued}
         <CashEntry accounts={listInfo.accounts} done={cashDone} />
+      {/if}
+      {#if valuing && valuing === listView.account && listInfo.valued}
+        <AssetEntry account={valuing} ticker={listInfo.ticker} done={assetDone} />
       {/if}
       {#if shown.length && layout === "list"}
         <!-- the days, the newest first, each with its sum; a row: the payee over what it is, the amount over the

@@ -4,7 +4,7 @@ origin: a script in Fava's frame cannot call the app's commands.
 
 The app asks it for the ledger's data on stdin (rpc.py), with the methods in `app.state.methods`: `query` (BQL on
 Fava's loaded ledger), `dashboard`, `transactions`, `entry` and `recurring` (the overview), the changes of transactions (`entry_save`, `rule_preview`,
-`rule_save`, `entry_reset`, `cash_save`, `recurring_set`), the tags (`tags`, `tags_save`), the budgets (`budgets`, `budget_save`,
+`rule_save`, `entry_reset`, `cash_save`, `recurring_set`), the assets no statement shows (`asset_save`, `asset_value`, `asset_value_remove`), the tags (`tags`, `tags_save`), the budgets (`budgets`, `budget_save`,
 `budget_tag_save`), `reports` (reports/*.toml), `state` (statements
 waiting, the check, a first import), `inbox`, `settings` and `save_settings`, and the versions (`history`, `versions_init`, `versions_restore`, `versions_save`).
 
@@ -19,12 +19,14 @@ It exits when its stdin closes, so it does not outlive the app, also when the ap
 """
 
 import dataclasses
+import datetime as dt
 import functools
 import json
 import logging
 import os
 import re
 import sys
+import threading
 import tomllib
 from collections import Counter
 from types import SimpleNamespace
@@ -136,12 +138,15 @@ def make_app(ledger: Path, ui: Path):
         except Exception as e:  # a budgets bug, or an entry it cannot count with, leaves the rest of the overview
             logging.exception("budgets")
             b = {"accounts": [], "tags": [], "errors": [f"Budgets: {e}"]}
-        return dashboard.overview(l.all_entries, l.errors, l.options, rate, period, unit, span=span) | {"budgets": b}
+        return dashboard.overview(l.all_entries, l.errors, l.options, rate, period, unit, span=span) | {
+            "budgets": b, "editable": edit is not None}
 
     def transactions(start: str, end: str, account: str | None = None) -> dict:
         l, rate = loaded()
         return dashboard.transactions(l.all_entries, l.options, rate, start, end, account) | {
-            "editable": edit is not None, "accounts": open_accounts(l.all_entries)}
+            "editable": edit is not None, "accounts": open_accounts(l.all_entries),
+            "valued": account in dashboard.valued(l.all_entries),  # the owner enters its value (edit.revalue)
+            "ticker": dashboard.ticker(l.all_entries, account, (l.options["operating_currency"] or ["EUR"])[0])}
 
     def open_accounts(entries):
         return sorted(o.account for o in entries if isinstance(o, Open) and not o.account.startswith("Equity:"))
@@ -170,6 +175,7 @@ def make_app(ledger: Path, ui: Path):
             "fee": edit is not None and edit.imported_fee(root, e),  # the import's bank fee: part of the statement row
             "suggested": [a for a, _ in used.most_common(5)],  # the payee's categories, the most used first
             "taggable": edit is not None and edit.in_ledger(root, e),  # tags also on transactions written by hand
+            "revalued": edit is not None and edit.valuation(l.all_entries, e),  # a new value: its own detail
             "accounts": open_accounts(l.all_entries)}
 
     def tags() -> dict:
@@ -282,11 +288,32 @@ def make_app(ledger: Path, ui: Path):
 
     def cash_save(date: str, amount: str, account: str, payee: str, receipt: dict | None = None) -> dict:
         """Adds a cash payment to cash.beancount (edit.add_cash), with its receipt; a version of it."""
+        return written(edit.add_cash, date, amount, account, payee, receipt)
+
+    def asset_save(kind: str, owner: str, name: str, date: str, value: str | None = None, ticker: str | None = None,
+                   units: str | None = None) -> dict:
+        """Opens an asset that no statement shows, with its value, or its units of a ticker at a price (edit.add_asset);
+        a version of it."""
+        r = written(edit.add_asset, kind, owner, name, date, value, ticker, units)
+        if ticker and r.get("saved"):
+            PRICES.set()
+        return r
+
+    def asset_value(account: str, date: str, value: str, replace: str | None = None) -> dict:
+        """The value of an asset that no statement shows on a day (edit.revalue), in place of the one on `replace`; a
+        version of it."""
+        return written(edit.revalue, account, date, value, replace)
+
+    def asset_value_remove(account: str, date: str) -> dict:
+        """Removes the value of an asset on a day (edit.unvalue); a version of it."""
+        return written(edit.unvalue, account, date)
+
+    def written(change, *args) -> dict:
+        """`change(root, entries, currency, *args)` written, and a version of it named by the message it returns."""
         try:
             can_edit()
             l, _ = loaded()
-            message = edit.add_cash(root, l.all_entries, (l.options["operating_currency"] or ["EUR"])[0], date,
-                                    amount, account, payee, receipt)
+            message = change(root, l.all_entries, (l.options["operating_currency"] or ["EUR"])[0], *args)
         except ValueError as err:  # edit.EditError too
             return {"error": str(err)}
         error = save_version(message)
@@ -473,6 +500,8 @@ def make_app(ledger: Path, ui: Path):
     app.state.methods = {"query": query, "dashboard": overview, "transactions": transactions, "entry": entry,
                          "entry_save": exclusive(entry_save), "rule_preview": rule_preview,
                          "rule_save": exclusive(rule_save), "entry_reset": exclusive(entry_reset), "cash_save": exclusive(cash_save),
+                         "asset_save": exclusive(asset_save), "asset_value": exclusive(asset_value),
+                         "asset_value_remove": exclusive(asset_value_remove),
                          "recurring": recurring, "recurring_set": exclusive(recurring_set),
                          "reports": reports, "tags": tags, "tags_save": exclusive(tags_save),
                          "budgets": budget_data, "budget_save": exclusive(budget_save),
@@ -485,6 +514,41 @@ def make_app(ledger: Path, ui: Path):
     return app
 
 
+PRICES = threading.Event()  # set: a new ticker, whose prices refresh_prices downloads at once
+
+
+def refresh_prices(root: Path, lock) -> None:
+    """Once a day while the app runs, at once after PRICES, and an hour after a failure: prices.beancount again
+    (prices_once), when the ledger's kingsmint writes the tickers' too. Fava loads the new file by itself."""
+    from kingsmint import rates
+    if not hasattr(rates, "write"):  # an older kingsmint: `kingsmint rates` by hand
+        return
+    path, again = root / "prices.beancount", False
+    while True:
+        if again or PRICES.is_set() or not path.exists() or dt.date.fromtimestamp(path.stat().st_mtime) < dt.date.today():
+            PRICES.clear()
+            again = prices_once(root, lock)
+        PRICES.wait(3600)
+
+
+def prices_once(root: Path, lock) -> bool:
+    """kingsmint rates once, saved as the version "Prices" under the check's lock (versions.save_prices), so an undo
+    after it undoes the owner's change, not the prices. Returns whether to try again: a download failed."""
+    from kingsmint import rates
+    try:
+        missing = rates.write(root)
+    except Exception:
+        logging.exception("prices")
+        return True
+    for line in missing:
+        logging.warning("prices: %s", line)
+    try:
+        with lock:
+            versions.save_prices(root)
+    except versions.VersionError:
+        logging.exception("prices: version")
+    return any(line.endswith(rates.AGAIN) for line in missing)
+
 if __name__ == "__main__":
     out = rpc.claim_stdout()
     ledger, port, ui = Path(sys.argv[1]).resolve(), int(sys.argv[2]), Path(sys.argv[3])
@@ -495,6 +559,7 @@ if __name__ == "__main__":
             print(f"cannot start the versions: {e}", file=sys.stderr)
     ledger_state.upgrade(ledger.parent)
     app = make_app(ledger, ui)
+    threading.Thread(target=refresh_prices, args=(ledger.parent, app.state.checker.lock), daemon=True).start()
     rpc.serve(app.state.methods, out)
     logging.getLogger("werkzeug").setLevel(logging.WARNING)  # not a line per request
     make_server("127.0.0.1", port, app, threaded=True).serve_forever()

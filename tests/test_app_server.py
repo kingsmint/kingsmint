@@ -4,6 +4,7 @@ import datetime as dt
 import importlib.util
 import re
 import shutil
+import threading
 import sys
 import types
 from pathlib import Path
@@ -327,6 +328,183 @@ def test_overview_takes_a_period_of_the_other_unit(ledger, tmp_path):
     assert methods["dashboard"](unit="month", period=year)["period"] == f"{year}-12"
     now = methods["dashboard"](unit="year")["period"]  # the year that is not over: its last full month, not December
     assert methods["dashboard"](unit="month", period=now)["period"] == methods["dashboard"]()["period"]
+
+
+def test_assets_without_statements(ledger, tmp_path):
+    """An asset that no statement shows: opened with its value on a day, then a new value, both in
+    property.beancount. The value counts in the net worth; the difference goes to Equity:Revaluation, not to income."""
+    root = tmp_path / "ledger"
+    shutil.copytree(ledger, root)
+    ui = tmp_path / "ui"
+    ui.mkdir()
+    shutil.copy(SERVER.parent / "ui" / "i18n.json", ui)
+    methods = server.make_app(root / "main.beancount", ui).state.methods
+    d = methods["dashboard"]()
+    assert d["editable"] and not any(a["valued"] for a in d["accounts"])  # the sample's accounts all have statements
+    flat = "Assets:Me:Property:Byt-Ružinov"
+    ok = {"saved": True, "error": "", "version": False}
+    assert methods["asset_save"](kind="property", owner="Me", name="Byt Ružinov", date="2020-03-01",
+                                 value="150000") == ok
+    assert methods["asset_save"](kind="other", owner="Co", name="auto", date="2024-01-01") == ok  # no value
+    assert methods["asset_value"](account=flat, date="2024-12-31", value="210000,5") == ok
+    assert methods["asset_value"](account=flat, date="2025-06-30", value="200000") == ok  # Equity:Revaluation once
+    text = (root / "property.beancount").read_text()
+    assert text.endswith(f'\n2020-03-01 open {flat}\n  liquid: "false"\n2020-03-01 * "Byt Ružinov" "Value when acquired"\n'
+                         f'  {flat}  150000.00 EUR\n  Equity:Opening-Balances\n'
+                         '\n2024-01-01 open Assets:Co:Auto\n  liquid: "false"\n'
+                         '\n2000-01-01 open Equity:Revaluation  ; an asset\'s value above or below what it cost\n'
+                         f'\n2024-12-31 pad {flat} Equity:Revaluation\n2025-01-01 balance {flat}  210000.50 EUR\n'
+                         f'\n2025-06-30 pad {flat} Equity:Revaluation\n2025-07-01 balance {flat}  200000.00 EUR\n')
+    _, errors, _ = loader.load_file(str(root / "main.beancount"))
+    assert not errors
+    d = methods["dashboard"]()
+    assert next(a for a in d["accounts"] if a["account"] == "Assets:Co:Auto")["history"][-1] == 0  # shows with no value
+    mine = next(a for a in d["accounts"] if a["account"] == flat)
+    assert mine["valued"] and mine["kind"] == "property" and mine["history"][-1] == 200000.0
+    assert not any(a.startswith("Income") and "Revaluation" in a for a in d["flows"])
+    listed = methods["transactions"](start="2020-03", end="2025-07", account=flat)
+    assert listed["valued"] and [(r["amount"], "revalued" in r) for r in listed["rows"]] == [
+        (150000.0, False), (60000.5, True), (-10000.5, True)]
+    assert not methods["transactions"](start="2025-07", end="2025-07", account="Assets:Me:Bank:VUB:Current")["valued"]
+    quiet = methods["transactions"](start="2023-01", end="2023-02", account=flat)  # no row: the balance before
+    assert quiet["rows"] == [] and quiet["opening"] == 150000.0
+    assert "opening" not in methods["transactions"](start="2023-01", end="2023-01")  # income and expenses: no balance
+
+    pad = next(r for r in listed["rows"] if r.get("revalued"))
+    assert methods["entry"](hash=pad["hash"])["revalued"] == {"account": flat, "date": "2024-12-31", "value": 210000.5}
+    assert methods["entry"](hash=listed["rows"][0]["hash"])["revalued"] is None
+    # changed: the old pad and balance go, the new ones come at the end; then removed
+    assert methods["asset_value"](account=flat, date="2024-12-30", value="220000", replace="2024-12-31") == ok
+    text = (root / "property.beancount").read_text()
+    assert "2024-12-31 pad" not in text and "2025-01-01 balance" not in text
+    assert text.endswith(f"\n2024-12-30 pad {flat} Equity:Revaluation\n2024-12-31 balance {flat}  220000.00 EUR\n")
+    assert methods["asset_value_remove"](account=flat, date="2024-12-30") == ok
+    assert "2024-12-30 pad" not in (root / "property.beancount").read_text()
+    assert methods["asset_value_remove"](account=flat, date="2024-12-30")["error"]  # gone already
+    _, errors, _ = loader.load_file(str(root / "main.beancount"))
+    assert not errors
+
+    before = (root / "property.beancount").read_text()
+    for bad in (dict(kind="car"), dict(owner="Ja"), dict(name=" "), dict(name="Byt \"A\""), dict(name="Byt Ružinov"),
+                dict(date="2020-02-30"), dict(value="-1"), dict(value="x")):
+        args = dict(kind="property", owner="Me", name="Chata", date="2020-03-01") | bad
+        assert methods["asset_save"](**args)["error"], bad
+    for bad in (dict(account="Assets:Me:Bank:VUB:Current"), dict(account="Assets:Transit"), dict(date="2019-01-01"),
+                dict(date="2025-06-30"), dict(value="-5")):
+        args = dict(account=flat, date="2026-01-31", value="1") | bad
+        assert methods["asset_value"](**args)["error"], bad
+    assert (root / "property.beancount").read_text() == before
+
+
+def test_debts_without_statements(ledger, tmp_path):
+    """A debt that no statement shows: opened with what is owed, then a new balance; what it grew by beyond the
+    payments goes to Expenses:Loans:Interest, an essential expense."""
+    root = tmp_path / "ledger"
+    shutil.copytree(ledger, root)
+    ui = tmp_path / "ui"
+    ui.mkdir()
+    shutil.copy(SERVER.parent / "ui" / "i18n.json", ui)
+    methods = server.make_app(root / "main.beancount", ui).state.methods
+    debt = "Liabilities:Pôžička-Od-Rodičov"
+    ok = {"saved": True, "error": "", "version": False}
+    assert methods["asset_save"](kind="liabilities", owner="Me", name="pôžička od rodičov", date="2024-01-01",
+                                 value="5000") == ok
+    assert methods["asset_value"](account=debt, date="2024-12-31", value="5100") == ok
+    text = (root / "property.beancount").read_text()
+    assert text.endswith(f'\n2024-01-01 open {debt}\n2024-01-01 * "pôžička od rodičov" "Value when acquired"\n'
+                         f'  {debt}  -5000.00 EUR\n  Equity:Opening-Balances\n'
+                         '\n2000-01-01 open Expenses:Loans:Interest  ; a debt\'s interest and fees\n  need: "essential"\n'
+                         f'\n2024-12-31 pad {debt} Expenses:Loans:Interest\n2025-01-01 balance {debt}  -5100.00 EUR\n')
+    _, errors, _ = loader.load_file(str(root / "main.beancount"))
+    assert not errors
+    listed = methods["transactions"](start="2024-01", end="2024-12", account=debt)
+    assert listed["valued"] and [r["amount"] for r in listed["rows"]] == [-5000.0, -100.0]
+    assert methods["entry"](hash=listed["rows"][1]["hash"])["revalued"]["value"] == 5100.0  # what is owed
+    d = methods["dashboard"](period="2024-12")
+    assert next(a for a in d["accounts"] if a["account"] == debt)["kind"] == "liabilities"
+    assert d["flows"]["Expenses:Loans:Interest"][-1] == 100.0
+
+
+def test_investment_with_a_ticker(ledger, tmp_path):
+    """An investment with a ticker holds its units at cost; a new value is a new price, so the units stay and the
+    net worth counts them at the last price."""
+    root = tmp_path / "ledger"
+    shutil.copytree(ledger, root)
+    ui = tmp_path / "ui"
+    ui.mkdir()
+    shutil.copy(SERVER.parent / "ui" / "i18n.json", ui)
+    methods = server.make_app(root / "main.beancount", ui).state.methods
+    fund = "Assets:Me:Investments:Svetový-Fond"
+    ok = {"saved": True, "error": "", "version": False}
+    assert methods["asset_save"](kind="investments", owner="Me", name="svetový fond", date="2024-01-15",
+                                 value="105,2", ticker=" vwce.de ", units="10,5") == ok
+    assert methods["asset_value"](account=fund, date="2024-12-31", value="120") == ok
+    text = (root / "property.beancount").read_text()
+    assert text.endswith(f'\n2024-01-15 open {fund} VWCE.DE\n  liquid: "false"\n  ticker: "VWCE.DE"\n'
+                         '2024-01-15 * "svetový fond" "Value when acquired"\n'
+                         f'  {fund}  10.5 VWCE.DE {{105.20 EUR}}\n  Equity:Opening-Balances\n'
+                         '\n2024-12-31 price VWCE.DE  120.00 EUR\n')
+    _, errors, _ = loader.load_file(str(root / "main.beancount"))
+    assert not errors
+    assert methods["transactions"](start="2024-01", end="2024-12", account=fund)["ticker"] == "VWCE.DE"
+    d = methods["dashboard"](period="2024-12")
+    mine = next(a for a in d["accounts"] if a["account"] == fund)
+    assert mine["valued"] and mine["history"][-1] == 1260.0 and mine["history"][-12] == 1104.6  # 10.5 × 120, × 105.2
+    for bad in (dict(kind="property"), dict(ticker="1X"), dict(ticker="EUR"), dict(ticker="usd"), dict(units="0"), dict(units="x"),
+                dict(value="")):
+        args = dict(kind="investments", owner="Me", name="Iný fond", date="2024-01-15", value="1", ticker="X",
+                    units="1") | bad
+        assert methods["asset_save"](**args)["error"], bad
+    assert methods["asset_value"](account=fund, date="2024-12-31", value="1", replace="2024-12-31")["error"]
+
+
+def test_a_value_that_cannot_be_entered(ledger, tmp_path):
+    """The value an asset has already (a pad with nothing to pad breaks the ledger), and an account in another
+    currency (a EUR mortgage of a CZK ledger: not a ticker, its price would be the rate of EUR) are refused, and the
+    file stays."""
+    root = tmp_path / "ledger"
+    shutil.copytree(ledger, root)
+    ui = tmp_path / "ui"
+    ui.mkdir()
+    shutil.copy(SERVER.parent / "ui" / "i18n.json", ui)
+    methods = server.make_app(root / "main.beancount", ui).state.methods
+    flat = "Assets:Me:Property:Byt"
+    assert methods["asset_save"](kind="property", owner="Me", name="Byt", date="2020-03-01", value="1000")["saved"]
+    assert methods["asset_save"](kind="liabilities", owner="Me", name="Pôžička", date="2020-03-01")["saved"]
+    assert methods["asset_value"](account="Liabilities:Pôžička", date="2020-06-30", value="0")["error"]  # owes 0 already
+    assert methods["asset_value"](account=flat, date="2024-12-31", value="1000")["error"]
+    assert methods["asset_value"](account=flat, date="2024-12-31", value="1200")["saved"]
+    # the same as the value it replaces is no change of the ledger: refused, as it would be the value before it
+    assert methods["asset_value"](account=flat, date="2024-12-31", value="1000", replace="2024-12-31")["error"]
+    assert methods["asset_value"](account=flat, date="2024-12-31", value="1300", replace="2024-12-31")["saved"]
+    # moved after a later value: the balance there is that value's, not what the stale padding gives
+    assert methods["asset_value"](account=flat, date="2025-01-31", value="1500")["saved"]
+    assert methods["asset_value"](account=flat, date="2025-03-31", value="1500", replace="2024-12-31")["error"]
+    assert methods["asset_value"](account=flat, date="2025-03-31", value="1600", replace="2024-12-31")["saved"]
+    with (root / "property.beancount").open("a") as f:
+        f.write("\n2020-01-01 open Liabilities:Hypoteka-Eur USD\n")
+    before = (root / "property.beancount").read_text()
+    methods = server.make_app(root / "main.beancount", ui).state.methods
+    assert methods["transactions"](start="2024-01", end="2024-12", account="Liabilities:Hypoteka-Eur")["ticker"] is None
+    assert "Fava" in methods["asset_value"](account="Liabilities:Hypoteka-Eur", date="2024-12-31", value="5")["error"]
+    assert (root / "property.beancount").read_text() == before
+    _, errors, _ = loader.load_file(str(root / "main.beancount"))
+    assert not errors
+
+
+def test_prices_once(tmp_path, monkeypatch):
+    """The price refresh saves prices.beancount as its own version, and tries again after a failure or a ticker Yahoo
+    did not answer for."""
+    from kingsmint import rates
+    saved = []
+    monkeypatch.setattr(server.versions, "save_prices", saved.append)
+    lock = threading.Lock()
+    monkeypatch.setattr(rates, "write", lambda root: ["X.DE: Yahoo Finance does not know it"])
+    assert server.prices_once(tmp_path, lock) is False and saved == [tmp_path]
+    monkeypatch.setattr(rates, "write", lambda root: [f"VWCE.DE: Yahoo Finance did not answer; {rates.AGAIN}"])
+    assert server.prices_once(tmp_path, lock) is True
+    monkeypatch.setattr(rates, "write", lambda root: (_ for _ in ()).throw(RuntimeError("cannot download")))
+    assert server.prices_once(tmp_path, lock) is True and len(saved) == 2
 
 
 def test_budgets_in_the_overview(tmp_path, monkeypatch):

@@ -2288,6 +2288,9 @@ wa-button:not([variant="brand"]) .agent-icon {
 .dashboard .cash-entry .date {
   flex: 0 0 auto;
 }
+.dashboard .cash-entry .ticker {
+  flex: 0 0 8em;
+}
 .dashboard .cash-entry .amount {
   flex: 0 0 8em;
 }
@@ -2298,6 +2301,7 @@ wa-button:not([variant="brand"]) .agent-icon {
   flex: 2 1 16em;
 }
 .dashboard .cash-entry input,
+.dashboard .cash-entry select,
 .dashboard .cash-entry .cat {
   box-sizing: border-box;
   width: 100%;
@@ -2330,6 +2334,28 @@ wa-button:not([variant="brand"]) .agent-icon {
 }
 .dashboard .cash-entry .drop:empty::before {
   content: attr(data-hint);
+}
+/* the net worth's button of a new asset, above its accounts, at the right */
+.dashboard .asset-add {
+  justify-content: flex-end;
+  margin: 0.5em 0;
+}
+.dashboard .asset-entry .fields + .fields {
+  margin-top: 0.5em;
+}
+/* a label on one line, whatever its length: the field below it keeps its place */
+.dashboard .asset-entry .fields > * > span:first-child {
+  white-space: nowrap;
+}
+/* the value takes the rest of its row, as the name takes the rest of the first */
+.dashboard .asset-entry .value {
+  flex: 1 1 13em;
+}
+.dashboard .asset-entry input:disabled {
+  opacity: 0.5;
+}
+.dashboard .asset-entry .note {
+  margin: 0.5em 0 0;
 }
 .dashboard .cash-entry .error {
   margin: 0.5em 0 0;
