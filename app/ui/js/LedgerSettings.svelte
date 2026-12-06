@@ -4,6 +4,7 @@
 <script>
   import { t, tAgent } from "./i18n.js";
   import { app } from "./app.svelte.js";
+  import { banks, loadBanks } from "./banks.svelte.js";
   import { accountLabel } from "./accounts.js";
   import { tell } from "./tasks.js";
   import { rpc } from "./util.js";
@@ -22,6 +23,7 @@
       data = d;
       app.numberLocale = d.settings.locale;
     }
+    loadBanks();
   }
 
   async function save(e) {
@@ -107,6 +109,17 @@
       <wa-button type="submit" variant="brand"><wa-icon slot="start" class="agent-icon" name="sparkles"></wa-icon>{t("askAgent")}</wa-button>
     </form>
   </div>
+
+  {#if banks.status?.available && banks.status.server}
+    <div class="inbox-page wa-stack wa-gap-xs">
+      <h2>{t("banks")}</h2>
+      <p class="muted">{t("bankServerNote")}</p>
+      <div class="row wa-split"><span>{t("bankServer")}</span><span class="mono">{banks.status.server}</span></div>
+      <div class="row wa-split">
+        <span>{t("bankFingerprint")}</span><span class="mono">{banks.status.fingerprint ?? "—"}</span>
+      </div>
+    </div>
+  {/if}
 {:else if error}
   <p class="error inbox-page">{error}</p>
 {/if}

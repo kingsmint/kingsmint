@@ -1,20 +1,83 @@
-<!-- The inbox: what `kingsmint scan` says of each statement in inbox/, and the imported periods with their gaps. Its
-     buttons run the app's native dialogs, the Trash and tasks for the agent. It loads again on km-inbox
-     (refreshInbox in inbox.js): when it shows, after files were added, and when the ledger's state changed. -->
+<!-- The accounts page (the rail's first view; was the inbox): what kingsmint needs from the user ("To do": statements to
+     import, a missing statement with its action, the month close, uncategorized and pending payments, a bank's access
+     that ends), then the accounts by owner with their balance, the source of their days (statements, or a connected
+     bank) and their gaps; an account opens its side panel. A new ledger shows the welcome: statements first, the
+     banks as one quiet line. Free: statements and the agent. With a kingsmint server (the subscription), the banks:
+     update, connect. It loads again on km-inbox (refreshInbox in inbox.js). -->
 <script>
-  import { t } from "./i18n.js";
-  import { INBOX_ACTIONS, removeFile } from "./inbox.js";
+  import AccountPanel from "./AccountPanel.svelte";
   import { app } from "./app.svelte.js";
-  import { accountLabel } from "./accounts.js";
+  import {
+    banks,
+    consents,
+    daysLeft,
+    loadBanks,
+    openConnect,
+    owner,
+    shortName,
+    SOON,
+    subscribed,
+  } from "./banks.svelte.js";
+  import ConnectDialog from "./ConnectDialog.svelte";
+  import { t, tAgent } from "./i18n.js";
+  import { INBOX_ACTIONS, removeFile } from "./inbox.js";
+  import OfferDialog from "./OfferDialog.svelte";
   import { active, assign } from "./state.js";
+  import SyncDialog from "./SyncDialog.svelte";
+  import { tell } from "./tasks.js";
   import { rpc } from "./util.js";
 
   let inbox = $state(null); // { statements, coverage, imported, month }
   let error = $state("");
   let busy = $state(""); // the action of the last click, for 3 s: one task per click
+  let help = $state(false);
+  let showClosed = $state(false);
   const agent = $derived((inbox, app.installed.length ? active?.agent || app.installed[0] : ""));
+  const psd2 = $derived(banks.status?.available ? banks.status : null);
+  const sub = $derived(subscribed());
+  const linked = $derived(consents());
+  const year = 365 * 86_400_000;
+
+  // the accounts: the balance (accounts_overview) with the imported periods (coverage), the bank of their days
+  const rows = $derived.by(() => {
+    if (!inbox) return [];
+    const cov = Object.fromEntries(inbox.coverage.map((c) => [c.account, c]));
+    const names = [...new Set([...banks.accounts.map((a) => a.account), ...inbox.coverage.map((c) => c.account)])];
+    return names.map((account) => {
+      const a = banks.accounts.find((x) => x.account === account) ?? {};
+      const c = cov[account] ?? { period: null, missing: [] };
+      const end = c.period?.split(" – ")[1] ?? null;
+      const bank = psd2?.banks?.[account] ?? null;
+      const old = end && Date.now() - Date.parse(end) > year;
+      return { account, ...a, period: c.period, end, missing: c.missing, bank, closed: !!a.closed || !!old };
+    });
+  });
+  const groups = $derived(
+    [
+      ["Me", t("ownerMe")],
+      ["Co", t("ownerCo")],
+    ]
+      .map(([key, label]) => ({ label, rows: rows.filter((r) => !r.closed && owner(r.account) === key) }))
+      .concat([{ label: t("ownerOther"), rows: rows.filter((r) => !r.closed && !["Me", "Co"].includes(owner(r.account))) }])
+      .filter((g) => g.rows.length),
+  );
+  const closed = $derived(rows.filter((r) => r.closed));
+  const welcome = $derived(inbox && !inbox.imported && !rows.length && !linked.length);
+  const ending = $derived(linked.filter((c) => (daysLeft(c) ?? Infinity) <= SOON));
+  const missing = $derived(rows.filter((r) => !r.closed && (r.missing.length || !r.period)));
+  const last = $derived(linked.map((c) => c.fetched).filter(Boolean).sort()[0]);
+  const todo = $derived(
+    !!inbox &&
+      (inbox.statements.length || missing.length || inbox.imported || ending.length || banks.sync?.transactions || banks.sync?.pending?.length),
+  );
+
+  const money = (r) =>
+    r.currency
+      ? new Intl.NumberFormat(app.lang === "sk" ? "sk-SK" : "en-GB", { style: "currency", currency: r.currency }).format(Number(r.balance))
+      : r.balance;
 
   async function load() {
+    loadBanks();
     try {
       inbox = await rpc("inbox", { lang: app.lang });
       error = app.inboxError; // an error of the last action, shown once
@@ -34,6 +97,11 @@
     }
   }
 
+  function withAgent() {
+    const items = (banks.sync?.pending ?? []).map((x) => `${x.date} ${x.amount} ${x.currency} ${x.account} ${x.text}`).join("; ");
+    tell(tAgent("banks") + (items ? tAgent("banksPending", { items }) : "") + tAgent("save"), "", tAgent("beforeBanks"));
+  }
+
   $effect(() => {
     document.addEventListener("km-inbox", load);
     return () => {
@@ -42,94 +110,288 @@
   });
 </script>
 
-<div class="inbox-page wa-stack wa-gap-l">
-  <header>
-    <h1>{t("inbox")}</h1>
-    <p class="lead">{t("inboxLead")}</p>
-  </header>
+<div class="inbox-page wa-stack wa-gap-xl">
+  {#if welcome}
+    <header class="wa-stack wa-gap-xs">
+      <h1>{t("welcomeHead")}</h1>
+      <p class="lead">{t("welcomeLead")}</p>
+    </header>
+    <div class="welcome-drop wa-stack wa-gap-s wa-align-items-center">
+      <wa-icon name="upload" class="big"></wa-icon>
+      <strong>{t("welcomeDrop")}</strong>
+      <span class="muted">{t("welcomeDropNote")}</span>
+      <wa-button variant="brand" disabled={busy === "add"} onclick={() => act("add")}>{t("chooseFiles")}</wa-button>
+    </div>
+    <div class="wa-stack wa-gap-2xs">
+      <button class="link" onclick={() => (help = !help)}>{help ? "▾" : "▸"} {t("whereStatement")}</button>
+      {#if help}<p class="muted">{t("whereStatementNote")}</p>{/if}
+    </div>
+    {#if psd2}
+      <p class="muted small quiet">
+        {t("welcomeBanks")} <button class="link" onclick={() => openConnect()}>{t("howItWorks")}</button>
+      </p>
+    {/if}
+  {:else}
+    <header class="wa-split wa-align-items-end">
+      <div class="wa-stack wa-gap-2xs">
+        <h1>{t("inbox")}</h1>
+        <p class="lead">{linked.length && last ? t("upToDate", { date: last }) : t("accountsLead")}</p>
+      </div>
+      <div class="wa-cluster wa-gap-s">
+        {#if linked.length}
+          <wa-button appearance="outlined" onclick={() => (banks.syncOpen = true)}>
+            <wa-icon slot="start" name="refresh-cw"></wa-icon>{t("bankUpdate")}
+          </wa-button>
+        {/if}
+        {#if psd2}
+          <wa-button appearance="outlined" onclick={() => openConnect()}>
+            <wa-icon slot="start" name="landmark"></wa-icon>{t("bankConnect")}
+          </wa-button>
+        {/if}
+        <wa-button variant="brand" disabled={busy === "add"} onclick={() => act("add")}>
+          <wa-icon slot="start" name="plus"></wa-icon>{t("addStatements")}
+        </wa-button>
+      </div>
+    </header>
+  {/if}
+  {#if error}<p class="error">{error}</p>{/if}
+  {#if banks.error}<p class="error">{banks.error}</p>{/if}
 
-  {#if inbox && !inbox.imported}
-    <ol class="start">
-      <li>{@html t("step1")}</li>
-      <li>{@html t("step2")}</li>
-      <li>{@html t("step3")}</li>
-    </ol>
+  {#if inbox && (inbox.statements.length || !welcome)}
+    <section class="wa-stack wa-gap-xs">
+      <h2>{t("todo")}</h2>
+      <div class="todo">
+        {#if inbox.statements.length}
+          <div class="item">
+            <span class="dot info"></span>
+            <span class="what">{t("statementsWaiting", { n: inbox.statements.length })}</span>
+            <wa-button size="small" appearance="filled" disabled={busy === "import"} onclick={() => act("import")}>
+              <wa-icon slot="start" class="agent-icon" name="sparkles"></wa-icon>
+              {agent ? t(inbox.imported ? "importWith" : "setupWith", { agent }) : t("import")}
+            </wa-button>
+          </div>
+          {#each inbox.statements as s (s.name)}
+            <div class="sub wa-split">
+              <span class="muted small">{s.name} · {s.state === "bank" ? t("newBankNote") : s.state === "other" ? t("forAgentNote") : s.detail}</span>
+              <wa-button size="small" appearance="plain" title={t("removeFile")} onclick={() => removeFile(s.name)}
+                ><wa-icon name="x" label={t("removeFile")}></wa-icon></wa-button
+              >
+            </div>
+          {/each}
+        {/if}
+
+        {#if banks.sync?.transactions || banks.sync?.pending?.length}
+          <div class="item">
+            <span class="dot info"></span>
+            <span class="what">
+              {[
+                t("bankNew", { n: banks.sync.transactions }),
+                banks.sync.uncategorized && t("bankUncategorized", { n: banks.sync.uncategorized }),
+                banks.sync.pending.length && t("bankPendingCount", { n: banks.sync.pending.length }),
+              ]
+                .filter(Boolean)
+                .join(" · ")}
+            </span>
+            {#if banks.sync.uncategorized || banks.sync.pending.length}
+              <wa-button size="small" appearance="filled" onclick={withAgent}>
+                <wa-icon slot="start" class="agent-icon" name="sparkles"></wa-icon>{t("bankWithAgent")}
+              </wa-button>
+            {/if}
+          </div>
+          {#each banks.sync.pending as x, i (i)}
+            <div class="sub wa-split">
+              <span class="muted small">{x.date} · {shortName(x.account)} · {x.text}</span>
+              <span class="small mono">{x.amount} {x.currency}</span>
+            </div>
+          {/each}
+        {/if}
+
+        {#each ending as c (c.file)}
+          <div class="item">
+            <span class="dot warn"></span>
+            <span class="what"
+              >{daysLeft(c) < 0 ? t("bankEnded", { bank: c.bank }) : t("bankEnds", { bank: c.bank, n: daysLeft(c) })}</span
+            >
+            <wa-button size="small" appearance="filled" onclick={() => openConnect(c)}>{t("bankRenew")}</wa-button>
+          </div>
+        {/each}
+
+        {#each missing as r (r.account)}
+          <div class="item">
+            <span class="dot warn"></span>
+            <span class="what"
+              >{shortName(r.account)}: {r.period ? t("missingStatement", { period: r.missing.join(", ") }) : t("neverImported")}</span
+            >
+            <span class="wa-cluster wa-gap-2xs">
+              {#if psd2 && r.iban && !r.bank}
+                <wa-button size="small" appearance="plain" onclick={() => openConnect()}>{t("bankConnect")}</wa-button>
+              {/if}
+              <wa-button size="small" appearance="filled" onclick={() => act("add")}>
+                <wa-icon slot="start" name="plus"></wa-icon>{t("addStatement")}
+              </wa-button>
+            </span>
+          </div>
+        {/each}
+
+        {#if inbox.imported}
+          <div class="item">
+            <span class="dot info"></span>
+            <span class="what">{t("closeRow", { month: inbox.month })}</span>
+            <wa-button size="small" appearance="filled" disabled={busy === "close"} onclick={() => act("close")}>
+              <wa-icon slot="start" class="agent-icon" name="sparkles"></wa-icon>{t("closeMonth", { month: inbox.month })}
+            </wa-button>
+          </div>
+        {/if}
+
+        {#if !todo}<div class="item"><span class="what muted">{t("allDone")}</span></div>{/if}
+      </div>
+    </section>
   {/if}
 
-  <div class="drop wa-cluster wa-gap-s">
-    <p>{t("dropHere")}</p>
-    <wa-button size="small" variant="brand" disabled={busy === "add"} onclick={() => act("add")}
-      >{t("chooseFiles")}</wa-button
-    >
-    <wa-button size="small" appearance="filled" onclick={() => act("reveal")}>{t("showInFinder")}</wa-button>
-  </div>
-  {#if error}<p class="error">{error}</p>{/if}
-
-  {#if inbox}
-    <section class="wa-stack wa-gap-xs">
-      <h2>{t("waiting")}{inbox.statements.length ? ` (${inbox.statements.length})` : ""}</h2>
-      {#each inbox.statements as s (s.name)}
-        <div class="row wa-split">
-          <div class="file wa-stack wa-gap-3xs">
-            <span class="name">{s.name}</span>
-            <span class="muted">{s.state === "bank" ? t("newBankNote") : s.state === "other" ? t("forAgentNote") : s.detail}</span>
-          </div>
-          <div class="wa-cluster wa-gap-xs">
-            {#if s.state === "ready"}
-              <wa-tag size="small" variant="success" title={s.account}>{accountLabel(s.account)}</wa-tag>
-            {:else if s.state === "new"}
-              <wa-tag size="small" variant="warning">{t("newAccount")}</wa-tag>
-            {:else if s.state === "bank"}
-              <wa-tag size="small" variant="warning">{t("newBank")}</wa-tag>
-            {:else if s.state === "failed"}
-              <wa-tag size="small" variant="danger">{t("readFailed")}</wa-tag>
-            {:else}
-              <wa-tag size="small" variant="neutral">{t("forAgent")}</wa-tag>
-            {/if}
-            <wa-button size="small" appearance="plain" title={t("removeFile")} onclick={() => removeFile(s.name)}
-              ><wa-icon name="x" label={t("removeFile")}></wa-icon></wa-button
-            >
-          </div>
-        </div>
-      {:else}
-        <p class="muted">{t("noWaiting")}</p>
-      {/each}
-      {#if inbox.statements.length}
-        <div class="wa-cluster wa-gap-m">
-          <wa-button variant="brand" disabled={busy === "import"} onclick={() => act("import")}>
-            <wa-icon slot="start" class="agent-icon" name="sparkles"></wa-icon>
-            {agent ? t(inbox.imported ? "importWith" : "setupWith", { agent }) : t("import")}
-          </wa-button>
-          <p class="muted note">{t("importNote")}</p>
-        </div>
-      {/if}
-    </section>
-
-    {#if inbox.imported}
-      <section class="wa-stack wa-gap-xs">
-        <h2>{t("closeHead")}</h2>
-        <p class="muted">{t("closeNote")}</p>
-        <div>
-          <wa-button size="small" appearance="filled" disabled={busy === "close"} onclick={() => act("close")}
-            ><wa-icon slot="start" class="agent-icon" name="sparkles"></wa-icon>{t("closeMonth", { month: inbox.month })}</wa-button
-          >
-        </div>
+  {#if !welcome}
+    {#each groups as g (g.label)}
+      <section class="wa-stack wa-gap-3xs">
+        <h2>{g.label}</h2>
+        {#each g.rows as r (r.account)}
+          <button class="account" onclick={() => (banks.panel = r.account)}>
+            <span class="wa-stack wa-gap-3xs">
+              <span class="name">{shortName(r.account)}</span>
+              <span class="muted small source">
+                {#if r.bank}<wa-icon name="landmark" class="bank" label={t("fromBank")}></wa-icon>{/if}
+                {r.end ? t(r.bank ? "bankUntil" : "statementsUntil", { date: r.end }) : t("neverImported")}
+                {#if r.missing.length}<span class="gap"> · {t("missingShort", { period: r.missing.join(", ") })}</span>{/if}
+              </span>
+            </span>
+            <span class="balance">{money(r)}</span>
+          </button>
+        {/each}
+      </section>
+    {/each}
+    {#if closed.length}
+      <section class="wa-stack wa-gap-3xs">
+        <button class="link" onclick={() => (showClosed = !showClosed)}
+          >{showClosed ? "▾" : "▸"} {t("closedAccounts", { n: closed.length })}</button
+        >
+        {#if showClosed}
+          {#each closed as r (r.account)}
+            <button class="account closed" onclick={() => (banks.panel = r.account)}>
+              <span class="name">{shortName(r.account)}</span>
+              <span class="muted small">{r.end ? t("statementsUntil", { date: r.end }) : ""}</span>
+            </button>
+          {/each}
+        {/if}
       </section>
     {/if}
-
-    <section class="wa-stack wa-gap-xs">
-      <h2>{t("importedPeriods")}</h2>
-      {#each inbox.coverage as c (c.account)}
-        <div class="row wa-split">
-          <span title={c.account}>{accountLabel(c.account)}</span>
-          <span>
-            {#if c.period}{c.period}{:else}<wa-tag size="small" variant="danger">{t("neverImported")}</wa-tag>{/if}
-            {#if c.missing.length}<span class="missing">{c.missing.join(", ")}</span>{/if}
-          </span>
-        </div>
-      {:else}
-        <p class="muted">{t("nothingImported")}</p>
-      {/each}
-    </section>
   {/if}
 </div>
+
+<AccountPanel {rows} {money} onadd={() => act("add")} />
+<SyncDialog />
+<ConnectDialog />
+<OfferDialog />
+
+<style>
+  h1 {
+    margin: 0;
+  }
+  .small {
+    font-size: var(--wa-font-size-s);
+  }
+  .link {
+    border: none;
+    background: none;
+    padding: 0;
+    color: var(--wa-color-brand-on-quiet);
+    font: inherit;
+    cursor: pointer;
+    text-align: left;
+  }
+  .quiet {
+    border-top: 1px solid var(--wa-color-surface-border);
+    padding-top: var(--wa-space-m);
+  }
+  .welcome-drop {
+    border: 2px dashed var(--wa-color-surface-border);
+    border-radius: var(--wa-border-radius-l);
+    padding: var(--wa-space-2xl) var(--wa-space-l);
+    text-align: center;
+  }
+  .big {
+    font-size: 2.5rem;
+    color: var(--wa-color-brand-on-quiet);
+  }
+  .todo {
+    border: 1px solid var(--wa-color-surface-border);
+    border-radius: var(--wa-border-radius-l);
+    overflow: hidden;
+  }
+  .item {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--wa-space-s);
+    padding: var(--wa-space-s) var(--wa-space-m);
+    border-top: 1px solid var(--wa-color-surface-border);
+  }
+  .item:first-child {
+    border-top: none;
+  }
+  .what {
+    flex: 1;
+    min-width: 12rem;
+  }
+  .sub {
+    padding: 0 var(--wa-space-m) var(--wa-space-2xs) calc(var(--wa-space-m) + 1.25rem);
+  }
+  .dot {
+    width: 0.5rem;
+    height: 0.5rem;
+    border-radius: 50%;
+    flex: none;
+  }
+  .dot.info {
+    background: var(--wa-color-brand-fill-loud);
+  }
+  .dot.warn {
+    background: var(--wa-color-warning-fill-loud);
+  }
+  .account {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: center;
+    gap: var(--wa-space-xs) var(--wa-space-m);
+    padding: var(--wa-space-s);
+    border: none;
+    border-bottom: 1px solid var(--wa-color-surface-border);
+    background: none;
+    color: inherit;
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+    border-radius: var(--wa-border-radius-s);
+  }
+  .account:hover {
+    background: var(--wa-color-neutral-fill-quiet);
+  }
+  .account.closed {
+    opacity: 0.75;
+  }
+  .name {
+    font-weight: var(--wa-font-weight-semibold);
+  }
+  .source {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--wa-space-2xs);
+  }
+  .bank {
+    color: var(--wa-color-brand-on-quiet);
+  }
+  .gap {
+    color: var(--wa-color-danger-on-quiet);
+  }
+  .balance {
+    font-variant-numeric: tabular-nums;
+  }
+</style>

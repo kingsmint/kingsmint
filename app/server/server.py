@@ -20,6 +20,7 @@ It exits when its stdin closes, so it does not outlive the app, also when the ap
 
 import dataclasses
 import datetime as dt
+import datetime
 import functools
 import json
 import logging
@@ -41,7 +42,8 @@ import ledger_settings
 import ledger_state
 import rpc
 from babel.numbers import format_decimal
-from beancount.core.data import Commodity, Open, Transaction
+from beancount.core import realization
+from beancount.core.data import Close, Commodity, Open, Transaction
 from fava.application import create_app
 from fava.beans.funcs import hash_entry
 from fava.helpers import FavaAPIError
@@ -56,6 +58,13 @@ try:
     import edit
 except ImportError:  # a ledger on a kingsmint without the merge of hand edits: no changes from the app
     edit = None
+
+try:
+    from kingsmint import psd2_client
+except ImportError:  # a ledger on a kingsmint without `kingsmint psd2`: the inbox shows no banks
+    psd2_client = None
+
+DEFAULT_SERVER = "https://api.kingsmint.app"
 
 
 # The app's tokens on Fava's pages: Web Awesome's theme, the app's adjustments and themes (the app's setting), Fava's colors from them, dark mode;
@@ -521,6 +530,99 @@ def make_app(ledger: Path, ui: Path):
         if versions.enabled(root):
             versions.save(root, message)
 
+    # The banks of `kingsmint psd2` (the ledger runs in the server's directory, which kingsmint takes as the ledger).
+    # The bank's page opens in the system browser (the app's open_url), never in the app: the page then hands the
+    # bank's answer to the kingsmint server, and the app asks psd2_complete until the consent is there.
+    def psd2_status() -> dict:
+        """kingsmint psd2's state, and `banks`: account -> the bank (the consent's name) whose fetch brings its days."""
+        if not psd2_client or not hasattr(psd2_client, "status"):
+            return {"available": False}
+        s = psd2_client.status()
+        iban = {e.meta["iban"]: e.account for e in loaded()[0].all_entries if isinstance(e, Open) and "iban" in e.meta}
+        banks = {iban[i]: c["bank"] for c in s["consents"] for i in c["ibans"] if i in iban}
+        return {"available": True, "default_server": DEFAULT_SERVER, "banks": banks, **s}
+
+    def psd2_device(server: str) -> dict:
+        psd2_client.set_server(server)
+        psd2_client.device_key(create=True)
+        return psd2_status()
+
+    def psd2_banks(country: str) -> list:
+        return psd2_client.bank_list(country)
+
+    def psd2_connect(bank_id: str) -> dict:
+        return psd2_client.start(bank_id)
+
+    def psd2_complete(consent_id: str, bank: str, bank_id: str | None = None, replaces: str | None = None) -> dict:
+        return psd2_client.finish(consent_id, bank=bank, bank_id=bank_id, replaces=replaces)
+
+    def accounts_overview() -> list:
+        """The asset accounts with a statement source (an IBAN or a broker number): balance, currency, IBAN, and
+        whether it is closed. The page shows them with the imported periods (`inbox`) and the connected banks."""
+        l, _ = loaded()
+        real = realization.realize(l.all_entries)
+        closed = {e.account for e in l.all_entries if isinstance(e, Close)}
+        out = []
+        for e in l.all_entries:
+            if not isinstance(e, Open) or not e.account.startswith("Assets:") or not ({"iban", "ibkr"} & set(e.meta)):
+                continue
+            currency = (e.currencies or [None])[0]
+            units = realization.get(real, e.account).balance.reduce(lambda p: p.units)
+            amount = next((p.units.number for p in units if not currency or p.units.currency == currency), 0)
+            out.append({"account": e.account, "currency": currency, "balance": str(amount), "iban": e.meta.get("iban"),
+                        "closed": e.account in closed})
+        return out
+
+    def psd2_add_accounts(accounts: list) -> dict:
+        """New accounts the bank showed: an `open` with the IBAN and a `pad` from opening balances (the bank's first
+        day has a balance) in accounts.beancount, then a version. `accounts`: [{account, iban, currency}]."""
+        lines = []
+        start = (datetime.date.today() - datetime.timedelta(days=400)).replace(day=1)
+        for a in accounts:
+            if not re.fullmatch(r"Assets(:[A-Z][A-Za-z0-9-]*)+", a["account"]) or not re.fullmatch(r"[A-Z]{2}\d\d[A-Z0-9]{8,30}", a["iban"]) \
+                    or not re.fullmatch(r"[A-Z]{3}", a["currency"]):
+                raise ValueError(f"not an account to add: {a}")
+            lines.append(f'\n{start} open {a["account"]} {a["currency"]}\n  iban: "{a["iban"]}"\n'
+                         f'{start} pad {a["account"]} Equity:Opening-Balances\n')
+        with checker.lock:
+            with (root / "accounts.beancount").open("a", encoding="utf-8") as f:
+                f.write("".join(lines))
+            error = ""
+            try:
+                if versions.enabled(root):
+                    versions.save(root, f"Accounts from the bank: {', '.join(a['account'] for a in accounts)}")
+            except versions.VersionError as e:
+                error = str(e)
+            loaded()[0].load_file()
+        return {"error": error}
+
+    def psd2_sync(only: list | None = None, user: bool = True) -> dict:
+        """The banks' new days, imported at once (`kingsmint import` of just those files: a day file needs no choice,
+        unlike a statement, which goes to the agent), then a version. What `fetch_data` gives, and `imported`: the
+        new transactions, the lines that need the user (FAIL, WARN), the transactions the rules left Uncategorized
+        in the ledger, and an error of the version."""
+        r = psd2_client.fetch_data(only=only, user=user)
+        files = [f"inbox/{name}" for c in r["consents"] for name in c["files"]]
+        done = {"transactions": 0, "messages": [], "uncategorized": 0, "error": ""}
+        if files:
+            ids = lambda l: {e.meta["id"]: e for e in l.all_entries if isinstance(e, Transaction) and "id" in e.meta}  # noqa: E731
+            with checker.lock:
+                before = set(ids(loaded()[0]))
+                _, out = inbox.run(root, "import", *files)
+                done["messages"] = [line for line in out.splitlines() if line.startswith(("FAIL", "WARN"))]
+                l, _ = loaded()
+                l.load_file()
+                # the transactions this fetch added: a day fetched again (the overlap) brings the same ids
+                new = [e for i, e in ids(l).items() if i not in before]
+                done["transactions"] = len(new)
+                done["uncategorized"] = sum(1 for e in new if any(p.account.endswith(":Uncategorized") for p in e.postings))
+                try:
+                    if versions.enabled(root) and new:
+                        versions.save(root, f"Banks: {len(new)} transactions")
+                except versions.VersionError as e:
+                    done["error"] = str(e)
+        return {**r, "imported": done}
+
     app.state = SimpleNamespace(checker=checker)
     def exclusive(method):
         """A change of the ledger's files, under the check's lock: `kingsmint check` never reads the files while a
@@ -544,6 +646,9 @@ def make_app(ledger: Path, ui: Path):
                          "save_settings": exclusive(save_settings), "runway_edit": runway_edit,
                          "runway_save": exclusive(runway_save), "history": history, "versions_init": versions_init,
                          "versions_restore": exclusive(versions_restore), "versions_save": versions_save,
+                         "psd2_status": psd2_status, "psd2_device": psd2_device, "psd2_banks": psd2_banks,
+                         "psd2_connect": psd2_connect, "psd2_complete": psd2_complete, "psd2_sync": psd2_sync,
+                         "accounts_overview": accounts_overview, "psd2_add_accounts": psd2_add_accounts,
                          "state": lambda: dataclasses.asdict(checker.state())}
     return app
 
