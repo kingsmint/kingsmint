@@ -21,6 +21,7 @@ import { initLedger, opened, welcome } from "./ledger.js";
 import Notices from "./Notices.svelte";
 import Popups from "./Popups.svelte";
 import { initPanels, save } from "./panels.js";
+import { initPhones } from "./phones.svelte.js";
 import Rail from "./Rail.svelte";
 import Reports from "./Reports.svelte";
 import Sidebar from "./Sidebar.svelte";
@@ -39,6 +40,7 @@ initLedger();
 initInbox();
 initSettings();
 initHistory();
+initPhones();
 initShortcuts();
 // Svelte sets wa-button's disabled as a property once the element is defined; before, as an attribute, where
 // disabled="false" disables it too. Web Awesome's loader defines an element only when it finds one in the page, and

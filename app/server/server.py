@@ -64,6 +64,15 @@ try:
 except ImportError:  # a ledger on a kingsmint without `kingsmint psd2`: the inbox shows no banks
     psd2_client = None
 
+try:
+    from kingsmint import sync_client
+except ImportError:  # a ledger on a kingsmint without `kingsmint sync`: no phone
+    sync_client = None
+
+# the methods a phone's op may call: changes of the ledger the app makes too; never a restore, an import, the banks
+SYNC_METHODS = {"entry_save", "entry_reset", "cash_save", "tags_save", "budget_save", "budget_tag_save", "recurring_set",
+                "rule_save", "runway_save", "save_settings"}
+
 DEFAULT_SERVER = "https://api.kingsmint.app"
 
 
@@ -684,6 +693,59 @@ def make_app(ledger: Path, ui: Path):
         files = [f"inbox/{name}" for c in r["consents"] for name in c["files"]]
         return {**r, "imported": import_files(files, "Banks")}
 
+    # The phones (`kingsmint sync`): they need the ledger's kingsmint server, as the banks do.
+    def sync_status() -> dict:
+        """`devices`: the ledger's devices on the server (this computer's too); `error`: the server's answer when it
+        did not give them."""
+        if not (psd2_client and sync_client and psd2_status().get("server")):
+            return {"available": False}
+        try:
+            return {"available": True, "devices": sync_client.devices()}
+        except psd2_client.Psd2Error as e:
+            return {"available": True, "devices": [], "error": str(e)}
+
+    def sync_pair() -> dict:
+        """A one-time link for a phone (10 minutes), which the page shows as a QR code; the snapshot it gets first."""
+        link = sync_client.pair_link()
+        sync_client.push()  # always: the phone may need the snapshot under a key it never had
+        return {"link": link, "expires_in": 600}
+
+    def sync_remove(fingerprint: str) -> dict:
+        sync_client.remove(fingerprint)
+        return sync_status()
+
+    def sync_apply() -> dict:
+        """The phones' ops, applied in order with the app's own methods (each saves its version), deleted on the server;
+        then a new snapshot for the phones when the files changed. `applied`: how many; `errors`: [{id, error}] of the
+        ops that failed, which are deleted too: a phone shows the snapshot, where its change is missing. Nothing when no
+        phone was paired on this computer."""
+        if not sync_client.has_key():
+            return {"paired": False}
+        applied, errors = 0, []
+        seen = sync_client.applied()
+        for o in sync_client.ops():
+            op, error = o.get("op"), o.get("error")
+            if op and op.get("op") in seen:  # sent twice (a lost answer), or the server replays it: applied already
+                sync_client.done([o["id"]])
+                continue
+            if op and op["method"] not in SYNC_METHODS:
+                error = f"a phone cannot call {op['method']}"
+            if not error:
+                try:
+                    r = app.state.methods[op["method"]](**op["params"])
+                    error = r.get("error") if isinstance(r, dict) else None
+                except Exception as e:  # a wrong op: the next ones still apply
+                    error = f"{type(e).__name__}: {e}"
+            if op and isinstance(op.get("op"), str):
+                sync_client.mark_applied(op["op"])  # before the delete: a failed delete never applies it twice
+                seen.add(op["op"])
+            if error:
+                errors.append({"id": o["id"], "error": error})
+            else:
+                applied += 1
+            sync_client.done([o["id"]])  # each one at once: an app closed mid-way leaves only the rest
+        return {"paired": True, "applied": applied, "errors": errors, "version": sync_client.push(force=False)}
+
     app.state = SimpleNamespace(checker=checker)
     def exclusive(method):
         """A change of the ledger's files, under the check's lock: `kingsmint check` never reads the files while a
@@ -713,6 +775,8 @@ def make_app(ledger: Path, ui: Path):
                          "import_statements": import_statements,
                          "account_documents": account_documents, "account_rename": account_rename,
                          "state": lambda: dataclasses.asdict(checker.state())}
+    if sync_client:
+        app.state.methods.update(sync_apply=sync_apply, sync_status=sync_status, sync_pair=sync_pair, sync_remove=sync_remove)
     return app
 
 
