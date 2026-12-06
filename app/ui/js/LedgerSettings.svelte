@@ -7,6 +7,7 @@
   import { banks, loadBanks } from "./banks.svelte.js";
   import { accountLabel } from "./accounts.js";
   import { tell } from "./tasks.js";
+  import Phones from "./Phones.svelte";
   import { rpc } from "./util.js";
 
   let data = $state(null); // { settings, locales, accounts }
@@ -120,6 +121,7 @@
       </div>
     </div>
   {/if}
+  <Phones />
 {:else if error}
   <p class="error inbox-page">{error}</p>
 {/if}

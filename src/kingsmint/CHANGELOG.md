@@ -7,6 +7,11 @@ here is the installed version.
 
 ## Unreleased
 
+- `kingsmint sync pair` gives a one-time link that pairs a phone with the ledger, and `kingsmint sync push`
+  uploads the ledger's files for it, end to end encrypted with the ledger's own key (in the system keychain); the
+  kingsmint server keeps only ciphertext. In the app: Settings → Phones → Add a phone shows the link as a QR code,
+  lists the ledger's phones and removes one; the app writes the phones' changes every minute (`sync_apply`), each as
+  a version, and uploads a new snapshot when the files changed.
 - A rule written without diacritics also matches a bank text that has them: `"Clovek v ohrozeni"` matches
   "Človek v ohrození", as PSD2 data and some statements send it.
 - PSD2 data: a card payment keeps the merchant's category code, as `mcc:` on the transaction, and a rule can match it

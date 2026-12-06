@@ -18,6 +18,8 @@
   psd2 connect BANK_ID [DAYS]  a consent at the bank: opens it in the browser, waits, keeps the consent
   psd2 complete ID [ADDRESS]   waits for the bank again, or takes the page the bank opened (ADDRESS)
   psd2 fetch [YYYY-MM-DD]      new day files of each consent to inbox/, and today's and pending payments; then `import`
+  sync pair                    a one-time link (its QR code) that pairs a phone with this ledger, with the ledger's key
+  sync push                    upload the ledger's files, end to end encrypted, for the paired phones
   fava [FAVA OPTIONS]          open Fava on http://localhost:5050
   rates                        prices of the currencies (ECB) and tickers (Yahoo Finance) the ledger holds
   doctor                       check the tools and the ledger files
@@ -39,7 +41,7 @@ from beancount import loader
 from beancount.core import data, inventory
 from beancount.parser import printer
 
-from kingsmint import importer, merge, migrations, psd2_client, rates, roles, sample
+from kingsmint import importer, merge, migrations, psd2_client, rates, roles, sample, sync_client
 from kingsmint.banks import CSV_PARSERS, PARSERS
 from kingsmint.pdf import pdf_text
 
@@ -438,6 +440,8 @@ def main():
     elif cmd == "psd2-check" and not args:
         importer.check_psd2()
     elif cmd == "psd2" and psd2_client.main(args):
+        pass
+    elif cmd == "sync" and sync_client.main(args):
         pass
     elif cmd == "fava":  # port 5050: 5000 is taken by AirPlay on macOS
         run(["fava", "--port", "5050", *args, "main.beancount"])

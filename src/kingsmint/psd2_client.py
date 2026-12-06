@@ -123,8 +123,10 @@ class Client:
         self.base, self.key, self.token, self.until = base, key, None, 0.0
 
     def http(self, method, url, body=None, headers=None):
-        req = urllib.request.Request(url, method=method, data=None if body is None else json.dumps(body).encode(),
-                                     headers={"content-type": "application/json", "user-agent": AGENT, **(headers or {})})
+        raw = isinstance(body, bytes)  # an encrypted sync body (sync_client)
+        req = urllib.request.Request(url, method=method, data=body if raw or body is None else json.dumps(body).encode(),
+                                     headers={"content-type": "application/octet-stream" if raw else "application/json",
+                                              "user-agent": AGENT, **(headers or {})})
         try:
             with urllib.request.urlopen(req, timeout=120) as r:
                 return json.loads(r.read() or b"null")
