@@ -826,3 +826,46 @@ def test_refunds_split_from_spending():
     # the parent's own 100 counts though its subaccount has postings in the window; the cash moved to Food is no refund
     # and no new spending (it was spent at the ATM): spent less refunds is the Expenses total
     assert d["split"] == {"spent": 170, "refunds": 300}
+
+
+def test_psd2_methods(tmp_path, monkeypatch):
+    """The inbox's banks: kingsmint psd2's state, the server set with this computer's key; the rest goes through
+    psd2_client (tests/test_psd2_client.py)."""
+    import keyring
+    from kingsmint import importer
+
+    (tmp_path / "main.beancount").write_text('option "title" "Test"\n')
+    (tmp_path / "ui").mkdir()
+    shutil.copy(SERVER.parent / "ui" / "i18n.json", tmp_path / "ui")
+    monkeypatch.setattr(importer, "ROOT", tmp_path)
+    store = {}
+    monkeypatch.setattr(keyring, "get_password", lambda s, u: store.get((s, u)))
+    monkeypatch.setattr(keyring, "set_password", lambda s, u, p: store.__setitem__((s, u), p))
+    methods = server.make_app(tmp_path / "main.beancount", tmp_path / "ui").state.methods
+    assert methods["psd2_status"]() == {"available": True, "default_server": "https://api.kingsmint.app", "banks": {},
+                                        "server": None, "fingerprint": None, "consents": []}
+    s = methods["psd2_device"]("https://API.kingsmint.example/")
+    assert s["server"] == "https://api.kingsmint.example" and len(s["fingerprint"]) == 43 and len(store) == 1
+
+
+def test_accounts_overview_and_accounts_from_the_bank(tmp_path, monkeypatch):
+    from kingsmint import importer
+    (tmp_path / "main.beancount").write_text('option "title" "Test"\ninclude "accounts.beancount"\n'
+                                              '2000-01-01 open Equity:Opening-Balances\n2000-01-01 open Income:Salary\n'
+                                              '2024-01-05 * "Salary"\n  Assets:Me:Bank:A:Current  100.00 EUR\n  Income:Salary\n')
+    (tmp_path / "accounts.beancount").write_text('2000-01-01 open Assets:Me:Bank:A:Current EUR\n  iban: "SK0000000000000000000001"\n')
+    (tmp_path / "ui").mkdir()
+    shutil.copy(SERVER.parent / "ui" / "i18n.json", tmp_path / "ui")
+    monkeypatch.setattr(importer, "ROOT", tmp_path)
+    methods = server.make_app(tmp_path / "main.beancount", tmp_path / "ui").state.methods
+    assert methods["accounts_overview"]() == [{"account": "Assets:Me:Bank:A:Current", "currency": "EUR", "balance": "100.00",
+                                               "iban": "SK0000000000000000000001", "closed": False}]
+    with pytest.raises(ValueError):
+        methods["psd2_add_accounts"]([{"account": "Assets:x", "iban": "SK0000000000000000000002", "currency": "EUR"}])
+    assert methods["psd2_add_accounts"]([{"account": "Assets:Me:Bank:A:Savings", "iban": "SK0000000000000000000002",
+                                          "currency": "EUR"}]) == {"error": ""}
+    names = [a["account"] for a in methods["accounts_overview"]()]
+    assert names == ["Assets:Me:Bank:A:Current", "Assets:Me:Bank:A:Savings"]
+    _, errors, _ = loader.load_file(str(tmp_path / "main.beancount"))
+    # the pad waits for the bank's first day, which the app fetches right after
+    assert [type(e).__name__ for e in errors] == ["PadError"], errors

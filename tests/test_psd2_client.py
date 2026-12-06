@@ -82,11 +82,15 @@ class Fake(BaseHTTPRequestHandler):
             if not b and Fake.pending:
                 Fake.pending -= 1
                 return self.reply(202, {"status": "pending"})
-            return self.reply(200, {"consent": "sealed-blob", "accounts": 1})
+            return self.reply(200, {"consent": "sealed-blob", "accounts": 1, "valid_until": "2027-05-05"})
         if self.path == "/v1/psd2/consents/p%3Ac-2/complete":
             return self.reply(409, {"error": "the bank refused the consent", "status": "failed", "reason": "access_denied"})
         if self.path == "/v1/psd2/transactions" and b["consent"] == "expired":  # every account failed at the bank
             return self.reply(502, {"error": "the bank data provider failed", "errors": [{"account": 0, "status": 401}]})
+        if self.path == "/v1/psd2/transactions" and b["consent"] == "paused":
+            return self.reply(200, {"files": [], "recent": [], "errors": [], "limits": [], "wait": 600})
+        if self.path == "/v1/psd2/transactions" and b["consent"] == "limited":
+            return self.reply(200, {"files": [], "recent": [], "errors": [], "limits": [{"account": 0, "left": 2}], "pause": 900})
         if self.path == "/v1/psd2/transactions" and b["consent"] == "partial":
             day = {"format": "kingsmint-psd2", "version": 1, "iban": IBAN, "currency": "EUR", "date": "2026-11-05",
                    "balance": "1.00", "transactions": []}
@@ -280,3 +284,50 @@ def test_connect_waits_and_the_bank_refuses(server, tmp_path, monkeypatch):
     monkeypatch.setattr(psd2_client, "WAIT", 0)
     with pytest.raises(SystemExit, match="has not confirmed the consent; when it has: uv run kingsmint psd2 complete p:c-1"):
         psd2_client.main(["complete", "p:c-1"])
+
+
+def test_status_for_the_app(server, tmp_path):
+    """What the app shows: the server, this device's fingerprint, and each consent with its bank and last fetch."""
+    url = server.pop("url")
+    assert psd2_client.status() == {"server": None, "fingerprint": None, "consents": []}
+    psd2_client.device(url)
+    fp = psd2_client.fingerprint(psd2_client.device_key())
+    Fake.allowed.add(fp)
+    assert psd2_client.start("p:BANK_X")["link"] == "https://bank.test/consent"
+    Fake.pending = 1
+    assert psd2_client.finish("p:c-1", bank="Example Bank", today=dt.date(2026, 11, 6)) == {"status": "pending"}
+    assert psd2_client.finish("p:c-1", bank="Example Bank", today=dt.date(2026, 11, 6)) == {
+        "status": "linked", "accounts": 1, "file": "p_c-1.consent", "valid_until": "2027-05-05", "account_info": []}
+    psd2_client.fetch_data(today=dt.date(2026, 11, 7))
+    assert psd2_client.status() == {"server": url, "fingerprint": fp, "consents": [
+        {"file": "p_c-1.consent", "bank": "Example Bank", "bank_id": None, "accounts": 1, "connected": "2026-11-06", "valid_until": "2027-05-05",
+         "ibans": [IBAN], "account_info": [], "next_fetch": None, "left": None, "fetched": "2026-11-07"}]}
+
+
+def test_a_renewed_consent_replaces_the_old_one(server, tmp_path):
+    ready(server, tmp_path)
+    old = tmp_path / ".kingsmint/psd2/p_old.consent"
+    old.write_text("old-blob")
+    old.with_suffix(".fetched").write_text("2026-11-01\n")
+    old.with_suffix(".json").write_text('{"bank": "Example Bank"}')
+    psd2_client.finish("p:c-1", bank="Example Bank", bank_id="p:BANK_X", replaces="p_old.consent")
+    assert sorted(f.name for f in (tmp_path / ".kingsmint/psd2").iterdir()) == [
+        "p_c-1.consent", "p_c-1.fetched", "p_c-1.json", "server.json"]
+    assert (tmp_path / ".kingsmint/psd2/p_c-1.fetched").read_text() == "2026-11-01\n"
+    assert psd2_client.status()["consents"][0]["bank_id"] == "p:BANK_X"
+
+
+def test_a_paused_consent_and_the_limits(server, tmp_path, monkeypatch):
+    """The server paused the consent (a fetch minutes ago): nothing is written, the mark stays, the app learns when
+    to try again. A provider's limit with the user shows as fetches left today; the user's fetch says so."""
+    ready(server, tmp_path)
+    (tmp_path / ".kingsmint/psd2/a.consent").write_text("paused")
+    (tmp_path / ".kingsmint/psd2/b.consent").write_text("limited")
+    (tmp_path / ".kingsmint/psd2/a.fetched").write_text("2026-11-01\n")
+    r = psd2_client.fetch_data(today=dt.date.today(), user=True)
+    a, b = r["consents"]
+    assert a["wait"] == 600 and a["written"] == 0 and (tmp_path / ".kingsmint/psd2/a.fetched").read_text() == "2026-11-01\n"
+    assert b["left"] == 2 and Fake.log[-1][1]["user_present"] is True
+    s = {c["file"]: c for c in psd2_client.status()["consents"]}
+    assert s["a.consent"]["next_fetch"] and s["b.consent"]["left"] == 2 and s["b.consent"]["next_fetch"]
+    assert psd2_client.fetch_data(only=["b.consent"])["consents"][0]["file"] == "b.consent"

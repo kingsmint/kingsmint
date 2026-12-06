@@ -181,40 +181,116 @@ def device(url=None):
     print(f"device key in the system keychain; fingerprint for the server's allowlist: {fingerprint(key)}")
 
 
+def consent_file(consent_id) -> Path:
+    return folder() / f"{''.join(c if c.isalnum() or c in '.-' else '_' for c in consent_id)}.consent"
+
+
+def status() -> dict:
+    """The ledger's server, this device's fingerprint (None before `psd2 device`), and each consent: its bank, number
+    of accounts, day of connecting and last valid day, the IBANs of its accounts (from its .json, which older consents
+    lack; the IBANs come with a fetch), and its last full fetch."""
+    f = folder() / "server.json"
+    server_url = json.loads(f.read_text(encoding="utf-8"))["server"] if f.exists() else None
+    fp = None
+    if server_url:
+        try:
+            fp = fingerprint(device_key())
+        except Psd2Error:
+            pass
+    consents = []
+    for c in sorted(folder().glob("*.consent")) if folder().is_dir() else []:
+        meta = json.loads(m.read_text(encoding="utf-8")) if (m := c.with_suffix(".json")).exists() else {}
+        mark = c.with_suffix(".fetched")
+        left = meta.get("left") if meta.get("left_day") == str(dt.date.today()) else None
+        consents.append({"file": c.name, "bank": meta.get("bank") or c.stem, "bank_id": meta.get("bank_id"),
+                         "accounts": meta.get("accounts"),
+                         "connected": meta.get("connected"), "valid_until": meta.get("valid_until"),
+                         "ibans": meta.get("ibans", []), "account_info": meta.get("account_info", []),
+                         "next_fetch": meta.get("next_fetch"), "left": left,
+                         "fetched": mark.read_text(encoding="utf-8").strip() if mark.exists() else None})
+    return {"server": server_url, "fingerprint": fp, "consents": consents}
+
+
+def bank_list(country, c=None) -> list:
+    return (c or client()).call("GET", f"/v1/psd2/banks?country={urllib.parse.quote(country.upper())}")
+
+
 def banks(country):
-    for b in client().call("GET", f"/v1/psd2/banks?country={urllib.parse.quote(country.upper())}"):
+    for b in bank_list(country):
         print(f"{b['id']}  {b['name']}{'  ' + b['bic'] if b.get('bic') else ''}")
 
 
-def connect(bank_id, days=None):
-    if days and not days.isdigit():
+def start(bank_id, days=None, c=None) -> dict:
+    """A consent at the bank: {consent_id, link}, the page to open in the system browser."""
+    if days and not str(days).isdigit():
         raise Psd2Error("DAYS is a number of days")
     body = {"bank_id": bank_id, **({"history_days": int(days)} if days else {})}
+    return (c or client()).call("POST", "/v1/psd2/consents", body)
+
+
+def finish(consent_id, code=None, bank=None, today=None, c=None, bank_id=None, replaces=None) -> dict:
+    """One try to complete the consent: {"status": "pending"} while the user is at the bank, else the consent is kept
+    (with `bank`, its name, and `bank_id`, to renew it, in the .json beside it) and {"status": "linked", "accounts": n,
+    "file": name, "valid_until": day}. `replaces`: the file of the consent this one renews, which goes away; its
+    last fetch carries over, so the next fetch starts there."""
+    r = (c or client()).call("POST", f"/v1/psd2/consents/{urllib.parse.quote(consent_id, safe='')}/complete",
+                             {"code": code} if code else {})
+    if r.get("status") == "pending":
+        return {"status": "pending"}
+    f = consent_file(consent_id)
+    f.parent.mkdir(parents=True, exist_ok=True)
+    f.write_text(r["consent"], encoding="utf-8")
+    info = r.get("account_info") or []
+    write_meta(f, {"bank": bank or consent_id, "bank_id": bank_id, "accounts": r["accounts"],
+                   "connected": str(today or dt.date.today()), "valid_until": r.get("valid_until"),
+                   "account_info": info, "ibans": sorted({a["iban"] for a in info})})
+    if replaces and (old := folder() / Path(replaces).name) != f and old.suffix == ".consent" and old.exists():
+        if (mark := old.with_suffix(".fetched")).exists():
+            mark.replace(f.with_suffix(".fetched"))
+        old.with_suffix(".json").unlink(missing_ok=True)
+        old.unlink()
+    return {"status": "linked", "accounts": r["accounts"], "file": f.name, "valid_until": r.get("valid_until"),
+            "account_info": info}
+
+
+def write_meta(consent: Path, changes: dict):
+    """The consent's .json beside it, with `changes`: what the app shows of the consent; no secret."""
+    m = consent.with_suffix(".json")
+    meta = json.loads(m.read_text(encoding="utf-8")) if m.exists() else {}
+    m.write_text(json.dumps({**meta, **changes}, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+
+
+def connect(bank_id, days=None):
     c = client()
-    r = c.call("POST", "/v1/psd2/consents", body)
+    r = start(bank_id, days, c)
     print(f"consent {r['consent_id']}\nopen at the bank: {r['link']}", flush=True)
     webbrowser.open(r["link"])  # the system browser: the bank's page is not in kingsmint's hands
     print(f"waiting for the bank, up to {WAIT // 60} minutes…", flush=True)
     try:
-        complete(r["consent_id"], c=c)
+        complete(r["consent_id"], c=c, bank=bank_id, bank_id=bank_id)
     except KeyboardInterrupt:
         sys.exit(f"stopped; once the bank has confirmed: uv run kingsmint psd2 complete {r['consent_id']}")
 
 
-def complete(consent_id, redirected=None, c=None):
+def complete(consent_id, redirected=None, c=None, bank=None, bank_id=None):
     """The consent, once the bank has confirmed it: the redirect page hands the bank's answer to the server, so the
     client waits for it; `redirected` (the page's address, with ?code=) is for when that did not work."""
     code = urllib.parse.parse_qs(urllib.parse.urlsplit(redirected).query).get("code", [None])[0] if redirected else None
     c, until = c or client(), time.monotonic() + WAIT
-    while (r := c.call("POST", f"/v1/psd2/consents/{urllib.parse.quote(consent_id, safe='')}/complete",
-                       {"code": code} if code else {})).get("status") == "pending":
+    while (r := finish(consent_id, code, bank, c=c, bank_id=bank_id))["status"] == "pending":
         if code or time.monotonic() > until:
             raise Psd2Error(f"the bank has not confirmed the consent; when it has: uv run kingsmint psd2 complete {consent_id}")
         time.sleep(POLL)
-    folder().mkdir(parents=True, exist_ok=True)
-    f = folder() / f"{''.join(c if c.isalnum() or c in '.-' else '_' for c in consent_id)}.consent"
-    f.write_text(r["consent"], encoding="utf-8")
-    print(f"{r['accounts']} accounts; consent in {f.relative_to(importer.ROOT).as_posix()}")
+    print(f"{r['accounts']} accounts; consent in {(folder() / r['file']).relative_to(importer.ROOT).as_posix()}")
+
+
+def reason(statuses) -> str:
+    """Why the bank failed, for the app to say: "limit" (its daily access), "expired" (connect it again), or ""."""
+    if "429" in statuses:
+        return "limit"
+    if {"401", "403", "409"} & set(statuses):
+        return "expired"
+    return ""
 
 
 def hint(statuses) -> str:
@@ -226,65 +302,112 @@ def hint(statuses) -> str:
     return ""
 
 
-def fetch(date_from=None, today=None):
+def fetch_data(date_from=None, today=None, only=None, user=False) -> dict:
     """Each consent's new day files to inbox/ (from the last fetch, OVERLAP days back), and the payments not in a day
-    file yet: today's bookings and pending ones, which are never imported; a pending one may go to expected.beancount."""
+    file yet: today's bookings and pending ones, which are never imported; a pending one may go to expected.beancount.
+    {"consents": [{file, error, written, warnings}], "ignored": ["IBAN CUR"], "recent": [{status, date, amount,
+    currency, account, text, expected}]}; `expected`: the line in expected.beancount that already has it.
+    `only`: the consent files to fetch (all by default); `user`: the user asked now (not the morning's fetch), so the
+    server passes them to the bank, which lifts its daily limit where the provider can. A consent the server paused
+    (a fetch in the last minutes) comes with `wait` (seconds) and nothing fetched; `left`: fetches left today, where
+    the provider limits them even with the user."""
     today = today or dt.date.today()
     consents = sorted(folder().glob("*.consent")) if folder().is_dir() else []
     if not consents:
         raise Psd2Error("no consent in .kingsmint/psd2/: connect a bank first (`uv run kingsmint psd2 connect`)")
+    if only is not None:
+        consents = [f for f in consents if f.name in set(only)]
     c = client()
     accounts, own = importer.load()[:2]  # iban -> account; iban -> (statements until, currency)
     inbox = importer.ROOT / "inbox"
     inbox.mkdir(exist_ok=True)
-    recent, failed, ignored = [], 0, set()
+    out, recent, ignored = [], [], set()
     for f in consents:
+        res = {"file": f.name, "error": "", "reason": "", "written": 0, "warnings": [], "files": [], "wait": 0, "left": None}
+        out.append(res)
         mark = f.with_suffix(".fetched")
-        start = date_from or (str(dt.date.fromisoformat(mark.read_text().strip()) - dt.timedelta(OVERLAP))
-                              if mark.exists() else None)
+        start_day = date_from or (str(dt.date.fromisoformat(mark.read_text().strip()) - dt.timedelta(OVERLAP))
+                                  if mark.exists() else None)
         try:
             r = c.call("POST", "/v1/psd2/transactions", {"consent": f.read_text(encoding="utf-8").strip(),
-                                                         **({"date_from": start} if start else {})})
+                                                         **({"date_from": start_day} if start_day else {}),
+                                                         **({"user_present": True} if user else {})})
         except Psd2Error as e:
-            print(f"FAIL {f.name}: {e}{hint(re.findall(r'\d{3}', str(e).partition('bank status')[2]))}")
-            failed += 1
+            statuses = re.findall(r'\d{3}', str(e).partition('bank status')[2])
+            res["error"], res["reason"] = f"{e}{hint(statuses)}", reason(statuses)
             continue
-        written = 0
+        if r.get("wait"):  # fetched a moment ago: the server asked the bank nothing
+            res["wait"] = r["wait"]
+            write_meta(f, {"next_fetch": _after(r["wait"])})
+            continue
+        lefts = [x["left"] for x in r.get("limits", []) if x.get("left") is not None]
+        res["left"] = min(lefts) if lefts else None
+        meta = {"left": res["left"], "left_day": str(today)}
+        if r.get("pause"):
+            meta["next_fetch"] = _after(r["pause"])
+        write_meta(f, meta)
         for day in r["files"]:
             iban, currency, date = (str(day.get(k, "")) for k in ("iban", "currency", "date"))
             if not (re.fullmatch(r"[A-Z]{2}\d\d[A-Z0-9]{8,30}", iban) and re.fullmatch(r"[A-Z]{3}", currency)
                     and re.fullmatch(r"\d{4}-\d\d-\d\d", date)):
-                print(f"WARN {f.name}: a day file with a wrong iban, currency or date from the server: not written")
+                res["warnings"].append("a day file with a wrong iban, currency or date from the server: not written")
                 continue
             # an account the ledger does not track, or another currency of its IBAN: `import` would refuse it
             if iban not in accounts or own[iban][1] not in (None, currency):
-                ignored.add((iban, currency))
+                ignored.add(f"{iban} {currency}")
                 continue
-            (inbox / f"{date}.{iban}.{currency}.json").write_text(
+            (inbox / (name := f"{date}.{iban}.{currency}.json")).write_text(
                 json.dumps(day, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-            written += 1
+            res["written"] += 1
+            res["files"].append(name)
         errors = r.get("errors", [])
-        for e in errors:
-            print(f"WARN {f.name}: account {e.get('account')} of the consent failed (bank status {e.get('status')})"
-                  f"{hint([str(e.get('status'))])}")
+        res["warnings"] += [f"account {e.get('account')} of the consent failed (bank status {e.get('status')})"
+                            f"{hint([str(e.get('status'))])}" for e in errors]
         if not errors:  # else the next fetch starts from the last one that got every account, with no gap
             mark.write_text(f"{today}\n", encoding="utf-8")
-        print(f"ok   {f.name}: {written} day files to inbox/")
-        recent += [x for x in r["recent"] if Decimal(x["amount"])]  # 0.00: a card check, not a payment
-    for iban, currency in sorted(ignored):
-        print(f"WARN {iban} {currency}: not an account in accounts.beancount (or not its currency): its days not written")
-    recent = [x for x in recent if x["account"] in accounts]
+        # the consent's accounts, as far as a fetch shows them: the app puts the bank beside them
+        seen = {str(d.get("iban")) for d in r["files"]} | {str(x.get("account")) for x in r["recent"]}
+        old = json.loads(m.read_text(encoding="utf-8")).get("ibans", []) if (m := f.with_suffix(".json")).exists() else []
+        if seen - set(old):
+            write_meta(f, {"ibans": sorted(seen | set(old))})
+        recent += [x for x in r["recent"] if Decimal(x["amount"]) and x["account"] in accounts]  # 0.00: a card check
+    items = []
     for x in sorted(recent, key=lambda x: (x["status"], x["date"])):
         account = accounts[x["account"]]  # the account's IBAN; x["iban"] is the counterparty's
         amount = Decimal(x["amount"])
         known = next((e for e in importer.EXPECTED if not e.matched and e.account == account and e.amount == amount
                       and e.currency == x["currency"] and abs((dt.date.fromisoformat(x["date"]) - e.date).days) <= importer.WINDOW), None)
-        text = " | ".join(s for s in (x.get("payee"), x.get("narration")) if s)
-        print(f"{x['status']:<8}{x['date']}  {amount:>10} {x['currency']}  {account}  {text}"
-              + (f"  (expected.beancount:{known.lineno})" if known else ""))
-    if any(x["status"] == "pending" for x in recent):
+        items.append({"status": x["status"], "date": x["date"], "amount": str(amount), "currency": x["currency"],
+                      "account": account, "text": " | ".join(s for s in (x.get("payee"), x.get("narration")) if s),
+                      "expected": known.lineno if known else None})
+    return {"consents": out, "ignored": sorted(ignored), "recent": items}
+
+
+def _after(seconds) -> str:
+    """The time, in UTC and ISO, `seconds` from now: when a paused consent can be fetched again."""
+    return (dt.datetime.now(dt.timezone.utc) + dt.timedelta(seconds=int(seconds))).isoformat(timespec="seconds")
+
+
+def fetch(date_from=None, today=None):
+    r = fetch_data(date_from, today, user=True)  # a command the user runs: the user is there
+    for res in r["consents"]:
+        if res["error"]:
+            print(f"FAIL {res['file']}: {res['error']}")
+            continue
+        if res["wait"]:
+            print(f"wait {res['file']}: fetched a moment ago; again in {(res['wait'] + 59) // 60} min")
+            continue
+        for w in res["warnings"]:
+            print(f"WARN {res['file']}: {w}")
+        print(f"ok   {res['file']}: {res['written']} day files to inbox/")
+    for x in r["ignored"]:
+        print(f"WARN {x}: not an account in accounts.beancount (or not its currency): its days not written")
+    for x in r["recent"]:
+        print(f"{x['status']:<8}{x['date']}  {Decimal(x['amount']):>10} {x['currency']}  {x['account']}  {x['text']}"
+              + (f"  (expected.beancount:{x['expected']})" if x["expected"] else ""))
+    if any(x["status"] == "pending" for x in r["recent"]):
         print("pending: booked in a later day file; to give one a category, note or tags now, add it to expected.beancount")
-    if failed:
+    if any(res["error"] for res in r["consents"]):
         sys.exit(1)
 
 

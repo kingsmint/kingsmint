@@ -95,7 +95,7 @@
       title={waiting ? `${t("inboxTitle")}\n${app.waiting.join("\n")}` : t("inboxTitle")}
       onclick={() => pane("inbox")}
     >
-      <wa-icon name="inbox"></wa-icon>
+      <wa-icon name="wallet"></wa-icon>
       <span>{t("inbox")}</span>{#if waiting}<b id="inbox-badge" class="count">{waiting}</b>{/if}
     </button>
   {:else if key in VIEW_ICONS}
