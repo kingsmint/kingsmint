@@ -869,3 +869,21 @@ def test_accounts_overview_and_accounts_from_the_bank(tmp_path, monkeypatch):
     _, errors, _ = loader.load_file(str(tmp_path / "main.beancount"))
     # the pad waits for the bank's first day, which the app fetches right after
     assert [type(e).__name__ for e in errors] == ["PadError"], errors
+
+
+def test_account_documents(tmp_path):
+    (tmp_path / "main.beancount").write_text('option "title" "Test"\n')
+    (tmp_path / "ui").mkdir()
+    shutil.copy(SERVER.parent / "ui" / "i18n.json", tmp_path / "ui")
+    docs = tmp_path / "documents/Assets/Me/Bank/A/Current"
+    docs.mkdir(parents=True)
+    for name in ("2026-09-01_2026-09-30.SK0000000000000000000001.pdf", "2026-10-01_2026-10-31.SK0000000000000000000001.pdf",
+                 "2026-11-03_2026-11-03.SK0000000000000000000001.json", "2026-11-05_2026-11-05.SK0000000000000000000001.json"):
+        (docs / name).write_bytes(b"x")
+    methods = server.make_app(tmp_path / "main.beancount", tmp_path / "ui").state.methods
+    r = methods["account_documents"]("Assets:Me:Bank:A:Current")
+    assert [s["start"] for s in r["statements"]] == ["2026-10-01", "2026-09-01"] and r["statements"][0]["kind"] == "pdf"
+    assert r["bank_days"] == ["2026-11-03", "2026-11-05"]
+    assert r["bank_months"] == ["2026-11"] and r["with"] is None
+    assert methods["account_documents"]("Assets:Me:Bank:B:Current") == {"statements": [], "bank_days": None, "bank_months": [],
+                                                                       "with": None}

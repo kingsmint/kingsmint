@@ -32,6 +32,27 @@ def test_gaps():
     assert cli.gaps(spans) == [(d(2025, 3, 1), d(2025, 3, 31))]
 
 
+def test_coverage_joins_spans_whose_balances_meet(tmp_path):
+    """A bank's day files skip days without bookings: a statement that ends with the balance the next day file
+    starts with leaves no gap; a balance that moved meanwhile does."""
+    from decimal import Decimal
+
+    from beancount.core import amount, data
+
+    def bal(name, day, n):
+        return data.Balance({"filename": str(tmp_path / "ledger" / "A" / name), "lineno": 1}, day, "Assets:A",
+                            amount.Amount(Decimal(n), "EUR"), None, None)
+    d = dt.date
+    entries = [bal("2026-10.beancount", d(2026, 10, 1), "10"), bal("2026-10.beancount", d(2026, 11, 1), "20"),
+               bal("psd2-2026-11.beancount", d(2026, 11, 3), "20"), bal("psd2-2026-11.beancount", d(2026, 11, 6), "25"),
+               bal("psd2-2026-12.beancount", d(2026, 12, 2), "30"), bal("psd2-2026-12.beancount", d(2026, 12, 3), "31")]
+    spans = cli.coverage(entries)["Assets:A"]
+    assert spans == [(d(2026, 10, 1), d(2026, 11, 5)), (d(2026, 12, 2), d(2026, 12, 2))]
+    assert cli.gaps(spans) == []  # 6. 11. – 1. 12. moved 25 -> 30, but a one-day span reads as an IBKR report
+    entries[-1] = bal("psd2-2026-12.beancount", d(2026, 12, 4), "31")
+    assert cli.gaps(cli.coverage(entries)["Assets:A"]) == [(d(2026, 11, 6), d(2026, 12, 1))]
+
+
 def test_local_parser(tmp_path, monkeypatch, capsys):
     from kingsmint import banks
     (tmp_path / "banks").mkdir()
@@ -153,3 +174,32 @@ def test_skills(tmp_path, monkeypatch, capsys):
     assert (tmp_path / ".claude/skills/kingsmint-import/SKILL.md").read_text().startswith("---\nname: import")
     cli.skills()  # again: replaces the copies
     assert "add-bank, categorize, explain, import" in capsys.readouterr().out
+
+
+def test_rename_moves_an_account_everywhere(tmp_path, capsys):
+    """A change of owner: the account, its sub-account, the rule that names it, its generated file and kingsmint's
+    base copy, and its folders; an account whose name only starts the same stays."""
+    old, new = "Assets:Me:Bank:A:Current", "Assets:Co:Bank:A:Current"
+    (tmp_path / "main.beancount").write_text('include "accounts.beancount"\ninclude "rules.beancount"\n'
+                                             'include "ledger/*/*.beancount"\n2000-01-01 open Income:Salary\n')
+    (tmp_path / "accounts.beancount").write_text(f'2000-01-01 open {old} EUR\n  iban: "SK0000000000000000000001"\n'
+                                                 f'2000-01-01 open {old}:Sub EUR\n2000-01-01 open {old}2 EUR\n')
+    (tmp_path / "rules.beancount").write_text(f'2020-01-01 custom "rule" "SALARY" {old}\n')
+    txn = f'2026-01-05 * "Salary"\n  id: "x"\n  {old}  10.00 EUR\n  Income:Salary\n'
+    for base in ("", ".kingsmint/base/"):
+        (tmp_path / f"{base}ledger/Assets-Me-Bank-A-Current").mkdir(parents=True)
+        (tmp_path / f"{base}ledger/Assets-Me-Bank-A-Current/2026-01.beancount").write_text(txn)
+    (tmp_path / "documents/Assets/Me/Bank/A/Current").mkdir(parents=True)
+    (tmp_path / "documents/Assets/Me/Bank/A/Current/2026-01-01_2026-01-31.SK0000000000000000000001.pdf").write_bytes(b"x")
+    cli.rename(old, new, tmp_path)
+    assert "ok   " in capsys.readouterr().out
+    accounts = (tmp_path / "accounts.beancount").read_text()
+    assert f"open {new} EUR" in accounts and f"open {new}:Sub EUR" in accounts and f"open {old}2 EUR" in accounts
+    assert new in (tmp_path / "rules.beancount").read_text()
+    for base in ("", ".kingsmint/base/"):
+        assert new in (tmp_path / f"{base}ledger/Assets-Co-Bank-A-Current/2026-01.beancount").read_text()
+    assert (tmp_path / "documents/Assets/Co/Bank/A/Current").is_dir()
+    from beancount import loader
+    assert not loader.load_file(str(tmp_path / "main.beancount"))[1]
+    cli.rename(new, f"{old}2", tmp_path)
+    assert "the account exists" in capsys.readouterr().out

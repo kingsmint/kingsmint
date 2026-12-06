@@ -11,6 +11,7 @@
   reset ID                     the postings and flag of one transaction as kingsmint wrote them, dropping hand edits (an owner's ! stays)
   check                        validate the ledger, and that transfers between own accounts have both sides
   coverage                     the periods each account's imported statements cover, and the gaps
+  rename OLD NEW               rename an account (and its sub-accounts) everywhere: files, ledger/, documents/
   psd2-check                   PSD2 days that a statement also covers: do their transactions get the statement's ids
   psd2 device [SERVER]         the ledger's kingsmint server, and this device's key for it (in the system keychain)
   psd2 banks COUNTRY           the banks the server connects, with their ids
@@ -60,19 +61,28 @@ PLACEHOLDERS = ["TITLE", "CURRENCY", "LOCALE", "LANGUAGE_CODE"]  # in template/m
 
 
 def coverage(entries):
-    """{account: [(first, last), ...]}: the days each imported statement covers, from the importer's balances."""
+    """{account: [(first, last), ...]}: the days each imported statement covers, from the importer's balances. Two
+    spans whose balances join (the first one's closing balance is the next one's opening balance) are one: nothing
+    moved on the days between them. A bank's day files have no file for a day without bookings, so such days
+    would show as gaps."""
     spans = {}
     for e in entries:
         if isinstance(e, data.Balance) and Path(e.meta["filename"]).parent.parent.name == "ledger":
-            first, last = spans.get((e.account, e.meta["filename"]), (e.date, e.date))
-            spans[(e.account, e.meta["filename"])] = (min(first, e.date), max(last, e.date))
+            key = (e.account, e.meta["filename"])
+            first, last = spans.get(key, ((e.date, e.amount), (e.date, e.amount)))
+            spans[key] = (min(first, (e.date, e.amount), key=lambda x: x[0]), max(last, (e.date, e.amount), key=lambda x: x[0]))
     out = {}
-    for (account, name), (first, last) in sorted(spans.items(), key=lambda kv: kv[1]):
+    for (account, name), ((first, opening), (last, closing)) in sorted(spans.items(), key=lambda kv: kv[1][0][0]):
         if first == last and Path(name).stem.isdigit():  # IBKR <year>.beancount: one closing balance for the year
             first = dt.date(int(Path(name).stem), 1, 1)
         # the closing balance is dated the day after the statement; an IBKR report has one balance date
-        out.setdefault(account, []).append((first, last - dt.timedelta(days=1) if last > first else last))
-    return out
+        span = [first, last - dt.timedelta(days=1) if last > first else last, opening, closing]
+        prev = out.get(account, [])
+        if prev and first > prev[-1][1] and opening == prev[-1][3]:
+            prev[-1][1], prev[-1][3] = max(prev[-1][1], span[1]), closing
+            continue
+        out.setdefault(account, []).append(span)
+    return {account: [(a, b) for a, b, _, _ in spans] for account, spans in out.items()}
 
 
 def gaps(spans):
@@ -354,6 +364,45 @@ def doctor():
     sys.exit(1 if problems else 0)
 
 
+ACCOUNT = re.compile(r"[A-Z][A-Za-z0-9-]*(:[A-Z0-9][A-Za-z0-9-]*)+")
+SKIP = {".venv", ".git", ".jj", "node_modules", "documents", "inbox"}
+
+
+def rename(old, new, root=None):
+    """Renames account `old` and its sub-accounts to `new` in every .beancount file of the ledger (kingsmint's base
+    copies in .kingsmint/ too, so the merge of hand edits holds), in reports/*.toml, and moves their folders in ledger/
+    and documents/. A change of owner is one: Assets:Me:Bank:X:Current -> Assets:Co:Bank:X:Current."""
+    root = root or Path.cwd()
+    if not ACCOUNT.fullmatch(old) or not ACCOUNT.fullmatch(new) or old.split(":")[0] != new.split(":")[0]:
+        return print(f"FAIL {old} -> {new}: an account name, of the same type (Assets, Expenses, ...)")
+    entries = loader.load_file(str(root / "main.beancount"))[0]
+    names = {e.account for e in entries if isinstance(e, data.Open)}
+    if old not in names:
+        return print(f"FAIL {old}: no such account")
+    if any(n == new or n.startswith(new + ":") for n in names):
+        return print(f"FAIL {new}: the account exists")
+    token = re.compile(r"(?<![A-Za-z0-9:\-])" + re.escape(old) + r"(?=[:\s,;)\]\"']|$)", re.M)
+    changed = 0
+    files = [f for pattern in ("*.beancount", "reports/*.toml") for f in root.rglob(pattern)
+             if not SKIP & set(f.relative_to(root).parts[:-1])]
+    for f in files:
+        text = f.read_text(encoding="utf-8")
+        new_text = token.sub(new, text)
+        if new_text != text:
+            f.write_text(new_text, encoding="utf-8")
+            changed += 1
+    dash_old, dash_new = old.replace(":", "-"), new.replace(":", "-")
+    for folder in (root / "ledger", root / merge.BASE / "ledger"):
+        for d in sorted(folder.glob(f"{dash_old}*")) if folder.is_dir() else []:
+            if d.name == dash_old or d.name.startswith(dash_old + "-"):
+                d.rename(d.with_name(dash_new + d.name[len(dash_old):]))
+    docs_old, docs_new = root / "documents" / old.replace(":", "/"), root / "documents" / new.replace(":", "/")
+    if docs_old.is_dir():
+        docs_new.parent.mkdir(parents=True, exist_ok=True)
+        docs_old.rename(docs_new)
+    print(f"ok   {old} -> {new}: {changed} files")
+
+
 def main():
     sys.stdout.reconfigure(encoding="utf-8")  # Windows pipes default to the ANSI code page
     cmd, args = (sys.argv[1], sys.argv[2:]) if len(sys.argv) > 1 else ("", [])
@@ -380,6 +429,8 @@ def main():
         check()
     elif cmd == "coverage":
         show_coverage()
+    elif cmd == "rename" and len(args) == 2:
+        rename(*args)
     elif cmd == "psd2-check" and not args:
         importer.check_psd2()
     elif cmd == "psd2" and psd2_client.main(args):

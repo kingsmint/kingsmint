@@ -8,8 +8,10 @@
   import AccountPanel from "./AccountPanel.svelte";
   import { app } from "./app.svelte.js";
   import {
+    autoSync,
     banks,
     consents,
+    importStatements,
     daysLeft,
     loadBanks,
     openConnect,
@@ -23,6 +25,7 @@
   import { INBOX_ACTIONS, removeFile } from "./inbox.js";
   import OfferDialog from "./OfferDialog.svelte";
   import { active, assign } from "./state.js";
+  import StatementViewer from "./StatementViewer.svelte";
   import SyncDialog from "./SyncDialog.svelte";
   import { tell } from "./tasks.js";
   import { rpc } from "./util.js";
@@ -61,23 +64,35 @@
       .concat([{ label: t("ownerOther"), rows: rows.filter((r) => !r.closed && !["Me", "Co"].includes(owner(r.account))) }])
       .filter((g) => g.rows.length),
   );
+  const headings = $derived(groups.length > 1); // one owner: no heading
   const closed = $derived(rows.filter((r) => r.closed));
   const welcome = $derived(inbox && !inbox.imported && !rows.length && !linked.length);
   const ending = $derived(linked.filter((c) => (daysLeft(c) ?? Infinity) <= SOON));
   const missing = $derived(rows.filter((r) => !r.closed && (r.missing.length || !r.period)));
   const last = $derived(linked.map((c) => c.fetched).filter(Boolean).sort()[0]);
+  // statements whose account kingsmint knows: the app imports them; the others (a new account, a bank kingsmint
+  // cannot read) go to the agent
+  const known = $derived((inbox?.statements ?? []).filter((s) => s.account && s.account !== "NEW" && !s.detail.startsWith("FAIL")));
+  const other = $derived((inbox?.statements ?? []).filter((s) => !known.includes(s)));
+  const knownAccounts = $derived([...new Set(known.map((s) => shortName(s.account)))].join(", "));
   const todo = $derived(
     !!inbox &&
       (inbox.statements.length || missing.length || inbox.imported || ending.length || banks.sync?.transactions || banks.sync?.pending?.length),
   );
 
-  const money = (r) =>
-    r.currency
-      ? new Intl.NumberFormat(app.lang === "sk" ? "sk-SK" : "en-GB", { style: "currency", currency: r.currency }).format(Number(r.balance))
-      : r.balance;
+  const money = (r) => {
+    if (r.balance === undefined || r.balance === null) return "";
+    const n = Number(r.balance);
+    const locale = app.lang === "sk" ? "sk-SK" : "en-GB";
+    try {
+      return new Intl.NumberFormat(locale, { style: "currency", currency: r.currency }).format(n);
+    } catch {
+      return `${new Intl.NumberFormat(locale, { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(n)} ${r.currency ?? ""}`;
+    }
+  };
 
   async function load() {
-    loadBanks();
+    loadBanks().then(() => autoSync(app.current));
     try {
       inbox = await rpc("inbox", { lang: app.lang });
       error = app.inboxError; // an error of the last action, shown once
@@ -161,18 +176,37 @@
     <section class="wa-stack wa-gap-xs">
       <h2>{t("todo")}</h2>
       <div class="todo">
-        {#if inbox.statements.length}
+        {#if known.length}
           <div class="item">
             <span class="dot info"></span>
-            <span class="what">{t("statementsWaiting", { n: inbox.statements.length })}</span>
+            <span class="what">{t("statementsFor", { n: known.length, accounts: knownAccounts })}</span>
+            <wa-button size="small" appearance="filled" loading={banks.importing} onclick={() => importStatements(known.map((s) => s.name))}
+              >{t("import")}</wa-button
+            >
+          </div>
+          {#each known as s (s.name)}
+            <div class="sub wa-split">
+              <span class="muted small">{s.name} · {s.detail}</span>
+              <wa-button size="small" appearance="plain" title={t("removeFile")} onclick={() => removeFile(s.name)}
+                ><wa-icon name="x" label={t("removeFile")}></wa-icon></wa-button
+              >
+            </div>
+          {/each}
+        {/if}
+        {#if other.length}
+          <div class="item">
+            <span class="dot warn"></span>
+            <span class="what">{t(inbox.imported ? "statementsForAgent" : "statementsWaiting", { n: other.length })}</span>
             <wa-button size="small" appearance="filled" disabled={busy === "import"} onclick={() => act("import")}>
               <wa-icon slot="start" class="agent-icon" name="sparkles"></wa-icon>
               {agent ? t(inbox.imported ? "importWith" : "setupWith", { agent }) : t("import")}
             </wa-button>
           </div>
-          {#each inbox.statements as s (s.name)}
+          {#each other as s (s.name)}
             <div class="sub wa-split">
-              <span class="muted small">{s.name} · {s.state === "bank" ? t("newBankNote") : s.state === "other" ? t("forAgentNote") : s.detail}</span>
+              <span class="muted small"
+                >{s.name} · {s.state === "new" ? t("newAccount") : s.state === "bank" ? t("newBankNote") : s.state === "other" ? t("forAgentNote") : s.detail}</span
+              >
               <wa-button size="small" appearance="plain" title={t("removeFile")} onclick={() => removeFile(s.name)}
                 ><wa-icon name="x" label={t("removeFile")}></wa-icon></wa-button
               >
@@ -180,7 +214,7 @@
           {/each}
         {/if}
 
-        {#if banks.sync?.transactions || banks.sync?.pending?.length}
+        {#if banks.sync && (banks.sync.transactions || banks.sync.pending?.length || banks.sync.messages?.length)}
           <div class="item">
             <span class="dot info"></span>
             <span class="what">
@@ -198,6 +232,7 @@
               </wa-button>
             {/if}
           </div>
+          {#each banks.sync.messages ?? [] as m (m)}<div class="sub"><span class="muted small">{m}</span></div>{/each}
           {#each banks.sync.pending as x, i (i)}
             <div class="sub wa-split">
               <span class="muted small">{x.date} · {shortName(x.account)} · {x.text}</span>
@@ -251,7 +286,7 @@
   {#if !welcome}
     {#each groups as g (g.label)}
       <section class="wa-stack wa-gap-3xs">
-        <h2>{g.label}</h2>
+        {#if headings}<h2>{g.label}</h2>{:else}<h2>{t("accountsHead")}</h2>{/if}
         {#each g.rows as r (r.account)}
           <button class="account" onclick={() => (banks.panel = r.account)}>
             <span class="wa-stack wa-gap-3xs">
@@ -262,7 +297,7 @@
                 {#if r.missing.length}<span class="gap"> · {t("missingShort", { period: r.missing.join(", ") })}</span>{/if}
               </span>
             </span>
-            <span class="balance">{money(r)}</span>
+            <span class="balance">{r.holdings ? t("holdings", { n: r.holdings }) : money(r)}</span>
           </button>
         {/each}
       </section>
@@ -289,6 +324,7 @@
 <SyncDialog />
 <ConnectDialog />
 <OfferDialog />
+<StatementViewer />
 
 <style>
   h1 {

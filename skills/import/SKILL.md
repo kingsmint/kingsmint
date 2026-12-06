@@ -119,6 +119,8 @@ says `consent in …`, delete the old `.consent` file and its `.fetched` file.
 
 ## Accounts from statements
 
+To rename an account later, or move it to the other owner, run `uv run kingsmint rename <old> <new>`.
+
 `uv run kingsmint scan` prints one line per file: bank, IBAN (or broker account), currency, period,
 `holder`, `type`, and the account it belongs to, or `NEW`. Derive each new account from it:
 
