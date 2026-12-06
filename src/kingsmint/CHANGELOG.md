@@ -7,6 +7,11 @@ here is the installed version.
 
 ## Unreleased
 
+- `kingsmint rename OLD NEW` renames an account and its sub-accounts everywhere: the ledger's files, kingsmint's
+  base copies (edits stay), its folders in `ledger/` and `documents/`. A change of owner is one
+  (`Assets:Me:…` to `Assets:Co:…`); the app does it from the account's panel.
+- `kingsmint coverage` no longer shows a gap between two statements, or a bank's days, whose balances meet: a bank
+  gives no day file for a day without bookings, which read as missing days.
 - The Kingsmint app's charts over periods (cash flow, net worth, savings rate, a category's bars) keep their window
   when a bar or another period is picked: they show the periods up to the latest one (an older period: a page back
   from it) and mark the chosen one, instead of ending at it, so the bars after it disappeared and the chart moved and

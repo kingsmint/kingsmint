@@ -563,15 +563,66 @@ def make_app(ledger: Path, ui: Path):
         real = realization.realize(l.all_entries)
         closed = {e.account for e in l.all_entries if isinstance(e, Close)}
         out = []
+        brokers = {e.account.rsplit(":", 1)[0] for e in l.all_entries if isinstance(e, Open) and "ibkr" in e.meta}
         for e in l.all_entries:
-            if not isinstance(e, Open) or not e.account.startswith("Assets:") or not ({"iban", "ibkr"} & set(e.meta)):
+            # with a statement source, or a broker's securities (the sibling of the account with its number)
+            if not isinstance(e, Open) or not e.account.startswith("Assets:") or not (
+                    {"iban", "ibkr"} & set(e.meta) or e.account.rsplit(":", 1)[0] in brokers):
                 continue
             currency = (e.currencies or [None])[0]
             units = realization.get(real, e.account).balance.reduce(lambda p: p.units)
-            amount = next((p.units.number for p in units if not currency or p.units.currency == currency), 0)
+            # an account without its currency in `open` (a broker's cash): the currency it holds; one that holds
+            # several (securities) has no one balance, the page shows how many it holds
+            held = {p.units.currency for p in units if p.units.number}
+            if not e.currencies and len(held) > 1:
+                out.append({"account": e.account, "currency": None, "balance": None, "holdings": len(held),
+                            "iban": e.meta.get("iban"), "closed": e.account in closed})
+                continue
+            first = next((p.units for p in units if not currency or p.units.currency == currency), None)
+            currency = currency or (first.currency if first else None)
+            amount = first.number if first else 0
             out.append({"account": e.account, "currency": currency, "balance": str(amount), "iban": e.meta.get("iban"),
                         "closed": e.account in closed})
         return out
+
+    def account_documents(account: str) -> dict:
+        """An account's statements in documents/ (newest first: name, first and last day, its absolute path for
+        Fava's document page), the days its bank's day files cover, as one span, and the months they fall in."""
+        folder = root / "documents" / account.replace(":", "/")
+        # a broker's securities: its statements are with the account that has its number (`ibkr`), its sibling
+        sibling = None
+        if not folder.is_dir():
+            l, _ = loaded()
+            parent = account.rsplit(":", 1)[0]
+            sibling = next((e.account for e in l.all_entries if isinstance(e, Open) and "ibkr" in e.meta
+                            and e.account.rsplit(":", 1)[0] == parent and e.account != account), None)
+        files, days = [], []
+        for f in sorted(folder.iterdir(), reverse=True) if folder.is_dir() else []:
+            m = re.match(r"(\d{4}-\d\d-\d\d)_(\d{4}-\d\d-\d\d)\.", f.name)
+            if not f.is_file() or not m:
+                continue
+            if f.suffix.lower() == ".json":
+                days.append(m[1])
+            else:
+                files.append({"name": f.name, "start": m[1], "end": m[2], "kind": f.suffix.lower().lstrip("."), "path": str(f)})
+        return {"statements": files, "bank_days": [min(days), max(days)] if days else None,
+                "bank_months": sorted({d[:7] for d in days}), "with": sibling}
+
+    def account_rename(old: str, new: str) -> dict:
+        """`kingsmint rename`: the account and its sub-accounts everywhere (a change of owner too); then a version.
+        `error`: the line kingsmint printed when it refused, or the version's error."""
+        with checker.lock:
+            _, out = inbox.run(root, "rename", old, new)
+            if not out.startswith("ok"):
+                return {"error": out.strip() or "kingsmint rename failed"}
+            error = ""
+            try:
+                if versions.enabled(root):
+                    versions.save(root, f"Rename {old} to {new}")
+            except versions.VersionError as e:
+                error = str(e)
+            loaded()[0].load_file()
+        return {"error": error}
 
     def psd2_add_accounts(accounts: list) -> dict:
         """New accounts the bank showed: an `open` with the IBAN and a `pad` from opening balances (the bank's first
@@ -596,32 +647,42 @@ def make_app(ledger: Path, ui: Path):
             loaded()[0].load_file()
         return {"error": error}
 
+    def import_files(files: list, message: str) -> dict:
+        """`kingsmint import` of just these files of inbox/ (a statement whose account kingsmint knows, or a bank's
+        day file: no choice to make, unlike a new account), then a version. The new transactions (by id: a file
+        imported again brings the same ids), how many of them the rules left Uncategorized, and the lines that need
+        the user (FAIL, WARN, skip)."""
+        done = {"transactions": 0, "messages": [], "uncategorized": 0, "error": ""}
+        if not files:
+            return done
+        ids = lambda l: {e.meta["id"]: e for e in l.all_entries if isinstance(e, Transaction) and "id" in e.meta}  # noqa: E731
+        with checker.lock:
+            before = set(ids(loaded()[0]))
+            _, out = inbox.run(root, "import", *files)
+            done["messages"] = [line for line in out.splitlines() if line.startswith(("FAIL", "WARN", "skip"))]
+            l, _ = loaded()
+            l.load_file()
+            new = [e for i, e in ids(l).items() if i not in before]
+            done["transactions"] = len(new)
+            done["uncategorized"] = sum(1 for e in new if any(p.account.endswith(":Uncategorized") for p in e.postings))
+            try:
+                if versions.enabled(root) and new:
+                    versions.save(root, f"{message}: {len(new)} transactions")
+            except versions.VersionError as e:
+                done["error"] = str(e)
+        return done
+
+    def import_statements(names: list) -> dict:
+        """The statements in inbox/ whose account kingsmint knows, imported by the app (`names`: their file names)."""
+        safe = [n for n in names if "/" not in n and "\\" not in n and (root / "inbox" / n).is_file()]
+        return import_files([f"inbox/{n}" for n in safe], "Statements")
+
     def psd2_sync(only: list | None = None, user: bool = True) -> dict:
-        """The banks' new days, imported at once (`kingsmint import` of just those files: a day file needs no choice,
-        unlike a statement, which goes to the agent), then a version. What `fetch_data` gives, and `imported`: the
-        new transactions, the lines that need the user (FAIL, WARN), the transactions the rules left Uncategorized
-        in the ledger, and an error of the version."""
+        """The banks' new days, imported at once (import_files), and what fetch_data gives: per consent, and the
+        payments not booked yet. `user`: the user asked now; the app's morning update is not the user."""
         r = psd2_client.fetch_data(only=only, user=user)
         files = [f"inbox/{name}" for c in r["consents"] for name in c["files"]]
-        done = {"transactions": 0, "messages": [], "uncategorized": 0, "error": ""}
-        if files:
-            ids = lambda l: {e.meta["id"]: e for e in l.all_entries if isinstance(e, Transaction) and "id" in e.meta}  # noqa: E731
-            with checker.lock:
-                before = set(ids(loaded()[0]))
-                _, out = inbox.run(root, "import", *files)
-                done["messages"] = [line for line in out.splitlines() if line.startswith(("FAIL", "WARN"))]
-                l, _ = loaded()
-                l.load_file()
-                # the transactions this fetch added: a day fetched again (the overlap) brings the same ids
-                new = [e for i, e in ids(l).items() if i not in before]
-                done["transactions"] = len(new)
-                done["uncategorized"] = sum(1 for e in new if any(p.account.endswith(":Uncategorized") for p in e.postings))
-                try:
-                    if versions.enabled(root) and new:
-                        versions.save(root, f"Banks: {len(new)} transactions")
-                except versions.VersionError as e:
-                    done["error"] = str(e)
-        return {**r, "imported": done}
+        return {**r, "imported": import_files(files, "Banks")}
 
     app.state = SimpleNamespace(checker=checker)
     def exclusive(method):
@@ -649,6 +710,8 @@ def make_app(ledger: Path, ui: Path):
                          "psd2_status": psd2_status, "psd2_device": psd2_device, "psd2_banks": psd2_banks,
                          "psd2_connect": psd2_connect, "psd2_complete": psd2_complete, "psd2_sync": psd2_sync,
                          "accounts_overview": accounts_overview, "psd2_add_accounts": psd2_add_accounts,
+                         "import_statements": import_statements,
+                         "account_documents": account_documents, "account_rename": account_rename,
                          "state": lambda: dataclasses.asdict(checker.state())}
     return app
 

@@ -89,6 +89,7 @@ moves it to the package of the new plugin version.
 | `uv run kingsmint import` | import new files from `inbox/` |
 | `uv run kingsmint reimport` | rebuild `ledger/` from `documents/` after changing rules |
 | `uv run kingsmint expected` | the payments recorded in `expected.beancount` before the bank booked them, not matched yet, with their candidates |
+| `uv run kingsmint rename OLD NEW` | renames an account (and its sub-accounts) in every file, `ledger/` and `documents/`; also a change of owner |
 | `uv run kingsmint psd2 connect BANK_ID` | a consent at the bank, through the kingsmint server (`psd2 device SERVER` sets it); `psd2 banks COUNTRY` lists the ids; it opens the bank in the browser and keeps the consent once the bank confirms |
 | `uv run kingsmint psd2 fetch` | the banks' new days to `inbox/` for `import`, and the payments not booked yet; the device key is in the system keychain (`psd2 device`) |
 | `uv run kingsmint check` | validate the ledger, and that each transfer between own accounts has both sides |

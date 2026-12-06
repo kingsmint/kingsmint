@@ -3,6 +3,7 @@
 // subscription note (OfferDialog). The bank's page opens in the system browser, never in the app: the page hands the
 // bank's answer to the kingsmint server, and connect asks psd2_complete until the consent is there.
 
+import { t } from "./i18n.js";
 import { refreshInbox } from "./inbox.js";
 import { invoke, rpc } from "./util.js";
 
@@ -16,13 +17,15 @@ export const banks = $state({
   error: "",
   syncing: [], // the consent files being fetched
   results: {}, // file -> the last fetch of it: { error, reason, written, wait, left, at }
-  sync: null, // the last psd2_sync's import: { transactions, uncategorized, messages, error, pending }
+  sync: null, // the last import by the app (banks or statements): { transactions, uncategorized, messages, error, pending }
+  importing: false, // the app imports statements of inbox/
   panel: null, // the account the side panel shows
   syncOpen: false, // the update dialog shows
   connectOpen: false, // the connect dialog shows
   renew: null, // the consent the connect dialog renews: { file, bank, bank_id }
   offer: false, // the subscription note shows
   waiting: null, // { bank, consent_id, link, until }
+  viewer: null, // the statement viewer: { account, list (statements, oldest first), index }
 });
 
 // The ledger's kingsmint has `psd2`, and the ledger a kingsmint server: the subscription's features are on.
@@ -51,14 +54,15 @@ export const pausedFor = (c) =>
   c.next_fetch ? Math.max(0, Math.ceil((Date.parse(c.next_fetch) - Date.now()) / 60_000)) : 0;
 export const canFetch = (c) => !banks.syncing.includes(c.file) && pausedFor(c) === 0 && c.left !== 0;
 
-// Fetches the given consents (all that can by default) as the user, and imports their days at once.
-export async function syncBanks(files = null) {
+// Fetches the given consents (all that can by default) and imports their days at once. `user`: the user asked;
+// the app's own update (autoSync) is not the user, which the bank counts in its daily limit.
+export async function syncBanks(files = null, user = true) {
   const only = files ?? consents().filter(canFetch).map((c) => c.file);
   if (!only.length) return;
   banks.syncing = [...banks.syncing, ...only];
   banks.error = "";
   try {
-    const r = await rpc("psd2_sync", { only, user: true });
+    const r = await rpc("psd2_sync", { only, user });
     for (const c of r.consents) banks.results[c.file] = { ...c, at: Date.now() };
     banks.sync = { ...r.imported, pending: r.recent.filter((x) => x.status === "pending" && !x.expected) };
     refreshInbox();
@@ -66,6 +70,40 @@ export async function syncBanks(files = null) {
     banks.error = String(e);
   } finally {
     banks.syncing = banks.syncing.filter((f) => !only.includes(f));
+    loadBanks();
+  }
+}
+
+const AUTO = 6 * 3600_000; // the app updates from the banks by itself when the last update is this old
+
+// The app's own update: once the page loads, when the ledger has connected banks and the last update of this ledger
+// on this computer is older than AUTO (the first open of the day, mostly). Kept in localStorage per ledger.
+export function autoSync(ledger) {
+  if (!subscribed() || !consents().length || banks.syncing.length) return;
+  const key = `km-auto-sync:${ledger}`;
+  let last = 0;
+  try {
+    last = Number(localStorage.getItem(key) || 0);
+  } catch {}
+  if (Date.now() - last < AUTO) return;
+  try {
+    localStorage.setItem(key, String(Date.now()));
+  } catch {}
+  syncBanks(null, false);
+}
+
+// Imports statements of inbox/ whose account kingsmint knows (the app, no agent): `names`, their file names.
+export async function importStatements(names) {
+  if (!names.length || banks.importing) return;
+  banks.importing = true;
+  banks.error = "";
+  try {
+    banks.sync = { ...(await rpc("import_statements", { names })), pending: [] };
+    refreshInbox();
+  } catch (e) {
+    banks.error = String(e);
+  } finally {
+    banks.importing = false;
     loadBanks();
   }
 }
@@ -113,6 +151,10 @@ export async function connect(bank) {
   }
 }
 
-// An account's short name: "Tatra · Current" from Assets:Me:Bank:Tatra:Current.
-export const shortName = (account) => account.split(":").slice(-2).join(" · ");
+// An account's short name: "Tatra · Bežný" from Assets:Me:Bank:Tatra:Current, the kind in the app's language.
+export const shortName = (account) => {
+  const [where, kind] = account.split(":").slice(-2);
+  const word = t(`kind${kind}`);
+  return `${where} · ${word.startsWith("kind") ? kind : word}`;
+};
 export const owner = (account) => account.split(":")[1];

@@ -98,9 +98,9 @@
   }
 </script>
 
+{#if banks.connectOpen}
 <wa-dialog
-  label={done ? t("connectDone", { bank: bankName }) : banks.waiting ? t("connectTo", { bank: banks.waiting.bank }) : t("bankConnect")}
-  open={banks.connectOpen}
+  label={done ? t("connectDone", { bank: bankName }) : banks.waiting ? t("connectTo", { bank: banks.waiting.bank }) : t("bankConnect")} open
   onwa-after-hide={closed}
   style="--width: 34rem"
 >
@@ -171,6 +171,7 @@
   {/if}
   {#if error}<p class="error">{error}</p>{/if}
 </wa-dialog>
+{/if}
 
 <style>
   .country {

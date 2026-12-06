@@ -42,7 +42,8 @@
   }
 </script>
 
-<wa-dialog label={t("syncHead")} open={banks.syncOpen} onwa-after-hide={closed} style="--width: 34rem">
+{#if banks.syncOpen}
+<wa-dialog label={t("syncHead")} open onwa-after-hide={closed} style="--width: 34rem">
   <div class="wa-stack wa-gap-m">
     <div class="list">
       {#each rows as r (r.c.file)}
@@ -66,6 +67,7 @@
     >{any ? t("syncAll") : t("syncAllDone")}</wa-button
   >
 </wa-dialog>
+{/if}
 
 <style>
   .list {
