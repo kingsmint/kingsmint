@@ -682,3 +682,48 @@ def test_a_change_the_ledger_cannot_book_is_not_written(ledger, tmp_path, monkey
     r = methods["asset_value"](account="Assets:Me:Bank:VUB:Current", date="2024-01-01", value="1")
     assert r["error"].startswith("The ledger would not take it") and "saved" not in r
     assert (root / "property.beancount").read_text() == before
+
+
+def card_payments() -> str:
+    """A ledger, the bank's posting first as the import writes it, with a bank's generic payee ("Card payment", its narrations many and in many categories) and a
+    landlord's (many narrations, one category)."""
+    shops = ["SHOP ONE  CITY12:30", "Nákup: Fuel 1,  Street 1, City, dne 1.1.2026, částka 10 CZK"]
+    shops += ["MCDONALD'S"] + [f"Shop {i}" for i in range(8)]
+    cats = ["Food", "Fuel", "Books", "Fun"]
+    text = "option \"operating_currency\" \"EUR\"\n2026-01-01 open Assets:Bank\n2026-01-01 open Expenses:Rent\n"
+    text += "".join(f"2026-01-01 open Expenses:{c}\n" for c in cats)
+    for i, n in enumerate(shops):
+        text += f'2026-01-{i + 2:02d} * "Card payment" "{n}"\n  Assets:Bank\n  Expenses:{cats[i % 4]}  1 EUR\n'
+        text += f'2026-01-{i + 2:02d} * "Landlord" "Rent {i}"\n  Assets:Bank\n  Expenses:Rent  2 EUR\n'
+    text += '2026-01-20 * "Card payment" "Shop One City 09:15"\n  Assets:Bank\n  Expenses:Food  3 EUR\n'
+    return text
+
+
+def test_shop_of_a_generic_payee():
+    """A generic payee is named by the shop in the narration; the landlord keeps the payee."""
+    import dashboard
+
+    entries, errors, options = loader.load_string(card_payments())
+    assert not errors, errors
+    assert dashboard.generic_payees(entries) == {"Card payment"}
+    r = dashboard.transactions(entries, options, lambda c, d: None, "2026-01", "2026-01")
+    named = {(x["title"], x["kind"]) for x in r["rows"]}
+    assert {("Shop One City", "Card payment"), ("Fuel 1", "Card payment"), ("Mcdonald's", "Card payment"),
+            ("Landlord", None)} <= named
+    one = next(m for m in r["merchants"] if m["payee"] == "Shop One City")
+    assert (one["count"], one["amount"]) == (2, -4.0)  # the shop's payments together, not all card payments
+    last = next(e for e in entries if getattr(e, "narration", "") == "Shop One City 09:15")
+    x = dashboard.entry(last, entries, options, lambda c, d: None, statement=False)
+    assert (x["title"], x["kind"], len(x["history"])) == ("Shop One City", "Card payment", 2)
+
+
+def test_categories_offered_by_shop(tmp_path):
+    """A card payment is offered its shop's categories, not those of every card payment."""
+    ui = tmp_path / "ui"
+    ui.mkdir()
+    shutil.copy(SERVER.parent / "ui" / "i18n.json", ui)
+    (tmp_path / "main.beancount").write_text(card_payments())
+    methods = server.make_app(tmp_path / "main.beancount", ui).state.methods
+    rows = methods["transactions"]("2026-01", "2026-01")["rows"]
+    last = next(r for r in rows if r["narration"] == "Shop One City 09:15")
+    assert methods["entry"](hash=last["hash"])["suggested"] == ["Expenses:Food"]

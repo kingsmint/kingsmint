@@ -7,6 +7,8 @@ negative)."""
 import datetime as dt
 import functools
 import math
+import re
+import string
 from collections import defaultdict
 from dataclasses import asdict, dataclass
 from decimal import Decimal
@@ -263,14 +265,49 @@ def overview(entries, errors, options, rate, period: str | None = None, unit: st
     }
 
 
+_last_generic = (None, frozenset())  # the entries and their generic payees
+
+
+def generic_payees(entries) -> frozenset[str]:
+    """The payees that name the kind of a payment, not who was paid: a bank's "Card payment" with the shop in the
+    narration. Told by their many different narrations (10+) that go to many categories (4+): a landlord's or an
+    employer's narrations differ too, but all go to one. Again only for other entries (a ledger loaded again)."""
+    global _last_generic
+    last = _last_generic  # read once: RPC methods run in threads (rpc.py)
+    if last[0] is entries:
+        return last[1]
+    seen, cats = defaultdict(set), defaultdict(set)
+    for e in entries:
+        if isinstance(e, Transaction) and e.payee and e.narration and e.narration != e.payee:
+            seen[e.payee].add(e.narration)
+            cats[e.payee].update(p.account for p in e.postings if p.account.split(":")[0] in ("Expenses", "Income"))
+    r = frozenset(p for p, n in seen.items() if len(n) >= 10 and len(cats[p]) >= 4)
+    _last_generic = (entries, r)
+    return r
+
+
+def named(e, generic: frozenset[str]) -> dict:
+    """A transaction's `title`, who was paid as a person reads it, and its `kind`: for a generic payee the shop from
+    the narration (without a bank's "Purchase:", the address after it and the card's time), the payee as the kind;
+    else the payee (or the narration) and no kind."""
+    if not e.payee or e.payee not in generic or not e.narration:
+        return {"title": e.payee or e.narration or "", "kind": None}
+    t = re.sub(r"^\s*(Nákup|Platba|Výběr|Purchase):\s*", "", e.narration)
+    if t != e.narration:
+        t = t.split(",")[0]  # the address and the amount follow the shop
+    t = re.sub(r"\s+", " ", re.sub(r"\d{1,2}:\d{2}\s*$", "", t)).strip()
+    return {"title": (string.capwords(t) if t.isupper() else t) or e.narration, "kind": e.payee}  # "Mcdonald's", not str.title()'s "Mcdonald'S"
+
+
 def transactions(entries, options, rate, start: str, end: str, account: str | None = None) -> dict:
     """The postings from month `start` to month `end` (YYYY-MM) under `account` (else all income and expenses), money
     in positive: income and expenses with the sign turned, assets and liabilities as booked, with the account's
     `balance` after each. Each with its entry's `others` accounts, `hash` (Fava's, for its statement and context
     pages), and whether it names a statement (`document`); `revalued` when it is a new value of an asset (a `pad`); a cash payment's category `cash`: its amount, which counts 0
-    (it was spent when withdrawn). `merchants`: their payees, `recurring` when the payee's payments are confirmed as
+    (it was spent when withdrawn). Each row's `title` and `kind` (named). `merchants`: their titles, `recurring` when the payee's payments are confirmed as
     recurring (`marks`). An asset's or liability's `opening`: its balance before `start`, for a period without its rows."""
     led = Ledger(entries, options, rate)
+    generic = generic_payees(entries)
     lo, hi = (key(dt.date.fromisoformat(m + "-01")) for m in (start, end))
     booked = bool(account) and account.split(":")[0] in ("Assets", "Liabilities")
     rows, balance, opening = [], Decimal(0), Decimal(0)  # opening: an asset's or liability's balance before `start`
@@ -294,9 +331,9 @@ def transactions(entries, options, rate, start: str, end: str, account: str | No
             balance += n
             if m < lo:
                 opening += n
-            payee = e.payee or e.narration
             if m >= lo:
-                rows.append({"date": e.date.isoformat(), "payee": payee, "narration": e.narration,
+                rows.append({"date": e.date.isoformat(), "payee": e.payee or e.narration, **named(e, generic),
+                             "narration": e.narration,
                              "account": p.account, "amount": money(0 if cash else n if booked else -n),
                              **({"cash": money(-n)} if cash else {}), "hash": hash_entry(e), "id": e.meta.get("id"),
                              "others": [o.account for o in e.postings if o.account != p.account],
@@ -305,8 +342,8 @@ def transactions(entries, options, rate, start: str, end: str, account: str | No
                             | ({"balance": money(balance)} if booked else {}))
     payees = defaultdict(lambda: [Decimal(0), 0])
     for r in rows:
-        payees[r["payee"]][0] += Decimal(str(r["amount"]))
-        payees[r["payee"]][1] += 1
+        payees[r["title"]][0] += Decimal(str(r["amount"]))  # by who was paid, not by "Card payment"
+        payees[r["title"]][1] += 1
     regular = {p for p, (state, _) in marks(entries).items() if state == "include"}
     merchants = sorted(({"payee": p, "amount": money(s), "count": c, "recurring": p in regular}
                         for p, (s, c) in payees.items()), key=lambda m: m["amount"])
@@ -564,8 +601,8 @@ def runway_edit(entries, errors, options, currency, changes: dict) -> RunwayEdit
 def entry(e, entries, options, rate, statement: bool) -> dict:
     """One transaction: its postings (units, and their value in the operating currency at its date), its metadata, its
     `amount` (money in positive: of its income and expenses, or what moved between own accounts), whether Fava finds
-    its `statement`; `payee`: the payee, else the narration, as `transactions` names it; and the payee's transactions
-    in the 12 months up to it, the newest first (`history`)."""
+    its `statement`; `payee`: the payee, else the narration; its `title` and `kind` (named); and the transactions of
+    its title in the 12 months up to it, the newest first (`history`)."""
     led = Ledger(entries, options, rate)
 
     def amount(t):
@@ -576,11 +613,13 @@ def entry(e, entries, options, rate, statement: bool) -> dict:
             return money(sum(-v for p, (_, v) in zip(t.postings, values) if p.account != led.cash and v is not None))
         return money(sum(flows) if flows else sum(v for _, v in values if v and v > 0))
 
-    name = e.payee or e.narration
+    generic = generic_payees(entries)
+    name = named(e, generic)
     since = e.date - dt.timedelta(days=365)
-    same = [t for t in led.txns if since < t.date <= e.date and (t.payee or t.narration) == name]
+    same = [t for t in led.txns if since < t.date <= e.date and named(t, generic)["title"] == name["title"]]
     return {
-        "hash": hash_entry(e), "date": e.date.isoformat(), "flag": e.flag, "payee": name, "narration": e.narration,
+        "hash": hash_entry(e), "date": e.date.isoformat(), "flag": e.flag, "payee": e.payee or e.narration, **name,
+        "narration": e.narration,
         "tags": sorted(e.tags or ()),
         "amount": amount(e), "transfer": not any(p.account.split(":")[0] in ("Income", "Expenses") for p in e.postings),
         "postings": [{"account": p.account, "number": float(p.units.number), "currency": p.units.currency,

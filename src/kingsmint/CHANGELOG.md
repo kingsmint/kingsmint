@@ -7,6 +7,11 @@ here is the installed version.
 
 ## Unreleased
 
+- The Kingsmint app names a card payment by its shop, not by the bank's "Card payment": a payee with many different
+  narrations (10 or more) in many categories (4 or more) is the kind of a payment, and the shop comes from the
+  narration, without the card's time and the address after it. The transactions, a transaction's detail and its
+  history, an account's largest payees and the categories offered for a payee use the shop; the bank's text shows
+  quietly beside the category. A click on the shop shows its payments.
 - The Kingsmint app finds the accounts it needs by `km-role` on their `open`, else by their usual name: cash,
   opening, revaluation, interest, gains and investment-fees (the header of `accounts.beancount` lists them).
   A ledger with its own names (`Expenses:Hotovost` for cash) shows the cash payments, the net worth and the
