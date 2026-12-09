@@ -776,7 +776,7 @@
         (r) =>
           n === asked &&
           !waiting &&
-          ((rows = r.rows.map((x) => (x.revalued ? { ...x, payee: t(revaluedName(x.account)), narration: "" } : x))),
+          ((rows = r.rows.map((x) => (x.revalued ? { ...x, payee: t(revaluedName(x.account)), title: t(revaluedName(x.account)), narration: "" } : x))),
           (listInfo = { editable: !!r.editable, accounts: r.accounts ?? [], valued: !!r.valued,
             investment: !!r.investment, tickers: r.tickers ?? [], opening: r.opening ?? null })),
       )
@@ -795,9 +795,9 @@
   const matches = (r) =>
     (!listView.flagged || markedRow(r)) &&
     (!listView.tag || r.tags?.includes(listView.tag)) &&
-    (!listView.payee || r.payee === listView.payee) &&
+    (!listView.payee || r.payee === listView.payee || r.title === listView.payee) &&
     (!search ||
-      `${r.payee} ${r.narration} ${r.account} ${r.others.join(" ")}`.toLowerCase().includes(search.toLowerCase()));
+      `${r.title} ${r.payee} ${r.narration} ${r.account} ${r.others.join(" ")}`.toLowerCase().includes(search.toLowerCase()));
   // the days chosen in the chart: [first, last] (YYYY-MM-DD), inside the period
   const inDays = (r) => !listView.days || (r.date >= listView.days[0] && r.date <= listView.days[1]);
   // the rows of the period that match, the newest first, each with the sum from the period's start up to it
@@ -1131,20 +1131,22 @@
   }
   async function typed(key, value) {
     typing = null;
-    const before = key === "payee" ? txn.payee : (txn.meta.note ?? "");
+    // the payee as it shows: a card payment's shop (title); the payee written before it, and its title and kind
+    const before = key === "payee" ? txn.title : (txn.meta.note ?? "");
     if (value.trim() === before) return;
+    const was = { payee: txn.payee, title: txn.title, kind: txn.kind };
     const ref = refOf(txn);
-    if (key === "payee") txn.payee = value.trim();
+    if (key === "payee") Object.assign(txn, { payee: value.trim(), title: value.trim(), kind: null });
     else txn.meta.note = value.trim(); // shows at once, with its message; the transaction the server gives back replaces it
     const saved = save("entry_save", ref, { [key]: value });
     const undo = () => {
-      if (shows(ref) && key === "payee") txn.payee = before;
+      if (shows(ref) && key === "payee") Object.assign(txn, was);
       else if (shows(ref)) txn.meta.note = before; // shows at once, as the change did
-      save("entry_save", ref, { [key]: before });
+      save("entry_save", ref, { [key]: key === "payee" ? was.payee : before });
     };
     toast(Message, { text: t("txnSaved"), action: t("runwayUndo"), act: undo });
     if ((await saved) || waiting || !shows(ref)) return; // the error's toast replaced the message; a change since stays
-    if (key === "payee") txn.payee = before;
+    if (key === "payee") Object.assign(txn, was);
     else txn.meta.note = before;
   }
   async function toggleFlag() {
@@ -1380,8 +1382,8 @@
     title={t("filterPayee")}
     onclick={(e) => {
       e.stopPropagation();
-      go({ ...listView, payee: r.payee });
-    }}>{r.payee}</button
+      go({ ...listView, payee: r.title });
+    }}>{r.title}</button
   >
 {/snippet}
 
@@ -1503,16 +1505,16 @@
         <div class="headline">
           <div class="who">
             {#if typing === "payee"}
-              <input class="inline title" type="text" value={txn.payee} aria-label={t("payee")} use:focus
+              <input class="inline title" type="text" value={txn.title} aria-label={t("payee")} use:focus
                 onkeydown={(e) => typingKey(e, "payee")} onblur={() => (typing = null)} />
             {:else if txn.editable}
               <h2><button type="button" class="editable" title={t("changePayee")} onclick={() => (typing = "payee")}
-                >{txn.payee} <wa-icon name="pencil"></wa-icon></button></h2>
+                >{txn.title} <wa-icon name="pencil"></wa-icon></button></h2>
             {:else}
-              <h2>{txn.payee}</h2>
+              <h2>{txn.title}</h2>
             {/if}
             <span class="muted">
-              {new Intl.DateTimeFormat(app.lang, { dateStyle: "full" }).format(new Date(txn.date))}{#if txn.narration && txn.narration !== txn.payee}{` · ${txn.narration}`}{/if}
+              {new Intl.DateTimeFormat(app.lang, { dateStyle: "full" }).format(new Date(txn.date))}{#if txn.narration && txn.narration !== txn.title}{` · ${txn.narration}`}{/if}{#if txn.kind}{` · ${txn.kind}`}{/if}
             </span>
             {#if markedTxn(txn)}<span class="tag" title={t("flaggedTitle")}><wa-icon name="flag"></wa-icon> {t("flagged")}</span>{/if}
             {#if recOf(txn.payee)?.state === "confirmed"}
@@ -1649,7 +1651,7 @@
               onclick={() => {
                 // all the payee's transactions, not the period chosen before
                 const account = view.parent?.name === "txns" ? view.parent.account : undefined;
-                go({ name: "txns", account, payee: txn.payee, all: true });
+                go({ name: "txns", account, payee: txn.title, all: true });
               }}>{t("allOfPayee")} <wa-icon name="chevron-right"></wa-icon></button
             >
           </section>
@@ -2495,7 +2497,8 @@
                 <span class="title">{@render payeeButton(r)}</span>
                 <span class="sub">
                   {@render accountButton(r)}
-                  {#if r.narration && r.narration !== r.payee}<span class="text">{r.narration}</span>{/if}
+                  {#if r.kind}<span class="text">{r.kind}</span>
+                  {:else if r.narration && r.narration !== r.title}<span class="text">{r.narration}</span>{/if}
                   {@render tagButtons(r)}
                   {@render statementButton(r)}
                 </span>
@@ -2534,7 +2537,7 @@
                 onclick={(e) => choose(e, i) || openTxn(r)} onmousedown={(e) => e.shiftKey && e.preventDefault()}>
                 <td class="date">{i && shown[i - 1].date === r.date ? "" : day(r.date)}</td>
                 <td class="what" title={r.narration}>
-                  {@render payeeButton(r)}{#if r.narration && r.narration !== r.payee}<span class="muted"
+                  {@render payeeButton(r)}{#if r.narration && r.narration !== r.title && !r.kind}<span class="muted"
                       >{r.narration}</span
                     >{/if}{@render tagButtons(r)}
                 </td>
@@ -2549,6 +2552,7 @@
                         onclick={(e) => (e.stopPropagation(), (listPick = r.hash))}><wa-icon name="pencil"></wa-icon></button
                       >
                     {/if}
+                    {#if r.kind}<span class="muted">{r.kind}</span>{/if}
                   {/if}
                 </td>
                 <td class="num">{@render amountOf(r)}</td>

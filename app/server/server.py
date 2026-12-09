@@ -168,8 +168,10 @@ def make_app(ledger: Path, ui: Path):
             statement = bool(l.statement_path(hash_entry(e), "document"))
         except FavaAPIError:
             statement = False
-        name = e.payee or e.narration
-        used = Counter(p.account for t in l.all_entries if isinstance(t, Transaction) and (t.payee or t.narration) == name
+        generic = dashboard.generic_payees(l.all_entries)
+        name = dashboard.named(e, generic)["title"]  # the shop, not the bank's "Card payment"
+        used = Counter(p.account for t in l.all_entries
+                       if isinstance(t, Transaction) and dashboard.named(t, generic)["title"] == name
                        for p in t.postings[1:] if p.account.split(":")[0] in ("Expenses", "Income"))
         return dashboard.entry(e, l.all_entries, l.options, rate, statement) | {
             "editable": edit is not None and not edit.editable(e, l.all_entries),
