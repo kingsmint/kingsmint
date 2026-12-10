@@ -841,12 +841,15 @@
     const cur = Array(n).fill(0);
     const prev = Array(n).fill(0);
     const balance = listView.account && booked(listView.account);
+    // without an account filter, the spending only: a salary among the bars and in both running totals hid the rest
+    const spending = !listView.account && rows.some((r) => matches(r) && r.account.startsWith("Expenses"));
+    const val = (r) => (!spending ? amt(r) * sign : r.account.startsWith("Expenses") ? -amt(r) : 0);
     let start = null; // the balance before the period
     for (const r of rows) {
       if (r.date < range.start) start = r.balance ?? start;
       if (!matches(r) || at(r.date) >= n) continue;
-      if (r.date >= range.start) cur[at(r.date)] += amt(r) * sign;
-      else if (range.prevStart && r.date.slice(0, 7) <= range.prevEnd) prev[at(r.date)] += amt(r) * sign;
+      if (r.date >= range.start) cur[at(r.date)] += val(r);
+      else if (range.prevStart && r.date.slice(0, 7) <= range.prevEnd) prev[at(r.date)] += val(r);
     }
     const first = rows.find((r) => r.date >= range.start);
     // no row before the period: the balance before its first row, or, with no row at all, before the period
@@ -866,7 +869,7 @@
     );
     const label = (i) =>
       months ? periodShort(months[i]) : year ? date(`${d.period}-${pad(i)}`, { month: "short" }) : String(i + 1);
-    const columns = [t(months ? (months[0].length === 4 ? "year" : "month") : unit), t("amount"), balance ? t("balance") : t("running")];
+    const columns = [t(months ? (months[0].length === 4 ? "year" : "month") : unit), t(spending ? "spent" : "amount"), balance ? t("balance") : t("running")];
     if (!balance && range.prevStart) columns.push(t(L.last));
     const lastPrev = running(prev);
     return {
