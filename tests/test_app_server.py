@@ -782,3 +782,47 @@ def test_year_net_worth_at_year_end():
     assert now["ends"] == ["2024-03", "2025-03"] and now["flows"]["Income"] == [1000, 0]  # the flows: Jan-Mar
     assert worth(now, "2024") == worth(full, "2024") == 1500  # the balance: December's
     assert worth(now, "2025") == 1400
+
+
+def test_refunds_split_from_spending():
+    """A month whose refund (a VAT refund as a negative expense) outweighs its spending: what was spent and what came
+    back, by the leaf categories."""
+    import dashboard
+
+    text = """
+2026-01-01 open Assets:Bank EUR
+2026-01-01 open Expenses:Food
+2026-01-01 open Expenses:Taxes:VAT
+2026-01-01 open Expenses:Taxes:Income
+2026-01-01 open Expenses:Car
+2026-01-01 open Expenses:Car:Fuel
+2026-01-01 open Expenses:Cash
+2026-01-05 * "Station" ""
+  Assets:Bank  -40 EUR
+  Expenses:Car:Fuel
+2026-01-07 * "ATM" ""
+  Assets:Bank  -200 EUR
+  Expenses:Cash
+2026-02-04 * "Garage" ""
+  Assets:Bank  -100 EUR
+  Expenses:Car
+2026-02-06 * "Market" "paid in cash"
+  Expenses:Cash  -30 EUR
+  Expenses:Food
+2026-02-03 * "Shop" ""
+  Assets:Bank  -50 EUR
+  Expenses:Food
+2026-02-10 * "Tax office" ""
+  Assets:Bank  300 EUR
+  Expenses:Taxes:VAT
+2026-02-12 * "Tax office" ""
+  Assets:Bank  -20 EUR
+  Expenses:Taxes:Income
+"""
+    entries, errors, options = loader.load_string(text)
+    assert not errors, errors
+    d = dashboard.overview(entries, errors, options, lambda c, day: None, "2026-02")
+    assert d["flows"]["Expenses"][-1] == -130
+    # the parent's own 100 counts though its subaccount has postings in the window; the cash moved to Food is no refund
+    # and no new spending (it was spent at the ATM): spent less refunds is the Expenses total
+    assert d["split"] == {"spent": 170, "refunds": 300}
