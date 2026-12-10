@@ -7,6 +7,12 @@ here is the installed version.
 
 ## Unreleased
 
+- A rule written without diacritics also matches a bank text that has them: `"Clovek v ohrozeni"` matches
+  "Človek v ohrození", as PSD2 data and some statements send it.
+- PSD2 data: a card payment keeps the merchant's category code, as `mcc:` on the transaction, and a rule can match it
+  (`"mcc:5411"`) to categorize merchants that have no rule yet. The narration has every text the bank sends, once:
+  the payer's message and the owner's own note (Fio), the merchant (VÚB); Tatra banka comes through GoCardless, which
+  gives the merchant of a card payment that Enable Banking leaves out.
 - `kingsmint rename OLD NEW` renames an account and its sub-accounts everywhere: the ledger's files, kingsmint's
   base copies (edits stay), its folders in `ledger/` and `documents/`. A change of owner is one
   (`Assets:Me:…` to `Assets:Co:…`); the app does it from the account's panel.

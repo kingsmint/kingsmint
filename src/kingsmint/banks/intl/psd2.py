@@ -26,6 +26,7 @@ def parse_json(obj):
     txns = []
     for x in obj["transactions"]:
         t = Txn(day, num(x["amount"]), x.get("payee", ""), x.get("narration", ""), x.get("iban", "").replace(" ", ""))
+        t.mcc = x.get("mcc", "")
         reference(t, x.get("reference", ""))  # "/VS123/SS/KS0308" fills the variable symbol, as in the PDF parsers
         txns.append(t)
     closing = num(obj["balance"])

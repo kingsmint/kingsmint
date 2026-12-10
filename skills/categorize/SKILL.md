@@ -161,6 +161,9 @@ too.
 - Match a counterparty by IBAN when it has one; an amount match is a last resort.
 - A rule matches `payee | narration | iban | amount`, so `^` anchors the payee. To match the start of
   the narration, use `\\| text`; when the payee is empty, the text starts with `| `.
+- A card payment from PSD2 data may end in ` | mcc:<code>` (the `mcc` metadata, the merchant's category, ISO 18245).
+  A rule on it categorizes merchants that have no rule yet, e.g. `"mcc:(5411|5499)"` for groceries; put it after
+  the rules of named merchants.
 - A rule also matches `VS<variable symbol>` when the statement shows one (the `vs` metadata). Use it
   to split one counterparty, such as one utility IBAN for electricity and gas: `"^VS1234567890$"`.
   Do not match a variable symbol that also appears in unrelated payments, such as the owner's birth
