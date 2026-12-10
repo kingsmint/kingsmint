@@ -1,15 +1,15 @@
 <!-- Picks an account by typing: the words in any order, without accents ("potr jedl" finds Expenses:Food:Groceries
-     when it is named so). Empty, it offers the payee's categories, then the ones picked last. ↑ ↓ move, Enter picks,
-     Esc or a click elsewhere closes. -->
-<script module>
-  const recent = []; // the accounts picked in this session, the last first
-</script>
-
+     when it is named so). Empty, it offers the payee's categories, the ones picked last (kept in the app's settings, so
+     also after a restart), then the most used lately (`used`, the server's). ↑ ↓ move, Enter picks, Esc or a click
+     elsewhere closes. -->
 <script>
   import { accountName, fullLabel } from "./accounts.js";
+  import { app } from "./app.svelte.js";
   import { t } from "./i18n.js";
+  import { invoke } from "./util.js";
 
-  let { accounts, suggested = [], value = "", pick, cancel } = $props();
+  let { accounts, suggested = [], used = [], value = "", pick, cancel } = $props();
+  const recent = $derived(app.appSettings.pickedCategories ?? []); // the accounts picked last, the last first
   let query = $state("");
   let at = $state(0);
   let input;
@@ -18,7 +18,10 @@
   const categories = $derived(accounts.filter((a) => /^(Expenses|Income):/.test(a)));
   const list = $derived.by(() => {
     const words = norm(query).split(/\s+/).filter(Boolean);
-    if (!words.length) return [...new Set([...suggested, ...recent, ...categories])].filter((a) => a !== value).slice(0, 8);
+    if (!words.length)
+      return [...new Set([...suggested, ...recent, ...used, ...categories])]
+        .filter((a) => a !== value && categories.includes(a))
+        .slice(0, 8);
     const last = (a) => norm(a.split(":").at(-1));
     return accounts
       .filter((a) => words.every((w) => norm(a).includes(w)))
@@ -32,8 +35,8 @@
   $effect(() => input.focus());
 
   function choose(a) {
-    if (recent.includes(a)) recent.splice(recent.indexOf(a), 1);
-    recent.unshift(a);
+    app.appSettings = { ...app.appSettings, pickedCategories: [a, ...recent.filter((x) => x !== a)].slice(0, 20) };
+    invoke("save_app_settings", { settings: app.appSettings });
     pick(a);
   }
   function key(e) {

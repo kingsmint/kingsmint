@@ -143,7 +143,11 @@ def make_app(ledger: Path, ui: Path):
 
     def transactions(start: str, end: str, account: str | None = None) -> dict:
         l, rate = loaded()
-        return dashboard.transactions(l.all_entries, l.options, rate, start, end, account) | {
+        r = dashboard.transactions(l.all_entries, l.options, rate, start, end, account)
+        offer = dashboard.suggestions(l.all_entries)
+        return r | {
+            # the categories a row's picker offers first: by its title, and the most used lately
+            "suggested": {t: offer["payees"].get(t, []) for t in {x["title"] for x in r["rows"]}}, "used": offer["used"],
             "editable": edit is not None, "accounts": open_accounts(l.all_entries), "roles": dashboard.roles(l.all_entries),
             "valued": account in dashboard.valued(l.all_entries),  # the owner enters its value (edit.revalue)
             # an investment: its trades and its tickers' prices
@@ -168,16 +172,14 @@ def make_app(ledger: Path, ui: Path):
             statement = bool(l.statement_path(hash_entry(e), "document"))
         except FavaAPIError:
             statement = False
-        generic = dashboard.generic_payees(l.all_entries)
-        name = dashboard.named(e, generic)["title"]  # the shop, not the bank's "Card payment"
-        used = Counter(p.account for t in l.all_entries
-                       if isinstance(t, Transaction) and dashboard.named(t, generic)["title"] == name
-                       for p in t.postings[1:] if p.account.split(":")[0] in ("Expenses", "Income"))
+        name = dashboard.named(e, dashboard.generic_payees(l.all_entries))["title"]  # the shop, not "Card payment"
+        offer = dashboard.suggestions(l.all_entries)
         return dashboard.entry(e, l.all_entries, l.options, rate, statement) | {
             "editable": edit is not None and not edit.editable(e, l.all_entries),
             "edited": edit is not None and edit.hand_edited(root, e),
             "fee": edit is not None and edit.imported_fee(root, e),  # the import's bank fee: part of the statement row
-            "suggested": [a for a, _ in used.most_common(5)],  # the payee's categories, the most used first
+            "suggested": offer["payees"].get(name, []),  # the payee's categories, the most used first
+            "used": offer["used"],  # the most used lately
             "taggable": edit is not None and edit.in_ledger(root, e),  # tags also on transactions written by hand
             "revalued": edit is not None and edit.valuation(l.all_entries, e),  # a new value: its own detail
             "accounts": open_accounts(l.all_entries)}

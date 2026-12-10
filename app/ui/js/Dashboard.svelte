@@ -100,7 +100,7 @@
   let splitting = $state(false);
   // the transactions view's change of a row's category, in place: the row (its hash), the accounts to pick from
   let listPick = $state(null);
-  let listInfo = $state({ editable: false, accounts: [], valued: false, investment: false, tickers: [], opening: null });
+  let listInfo = $state({ editable: false, accounts: [], valued: false, suggested: {}, used: [], investment: false, tickers: [], opening: null });
   // the form of a cash payment (CashEntry.svelte), in a dialog over the view that shows: the accounts to pick from, and
   // the view's expense accounts (its account and those under it), filled in when one, offered first when more; null closed
   let cashing = $state(null);
@@ -786,7 +786,7 @@
           n === asked &&
           !waiting &&
           ((rows = r.rows.map((x) => (x.revalued ? { ...x, payee: t(revaluedName(x.account)), title: t(revaluedName(x.account)), narration: "" } : x))),
-          (listInfo = { editable: !!r.editable, accounts: r.accounts ?? [], valued: !!r.valued,
+          (listInfo = { editable: !!r.editable, accounts: r.accounts ?? [], valued: !!r.valued, suggested: r.suggested ?? {}, used: r.used ?? [],
             investment: !!r.investment, tickers: r.tickers ?? [], opening: r.opening ?? null })),
       )
       .catch(() => {});
@@ -1613,7 +1613,7 @@
                       <tr class="link cat-row" title={t("changeCategory")} onclick={() => (picking = i)}>
                         <td>
                           {#if picking === i}
-                            <CategoryPicker accounts={txn.accounts} suggested={txn.suggested} value={p.account}
+                            <CategoryPicker accounts={txn.accounts} suggested={txn.suggested} used={txn.used} value={p.account}
                               pick={(a) => pickCategory(i, a)} cancel={() => (picking = -1)} />
                           {:else}
                             <span class="cat">{p.account} <wa-icon name="pencil"></wa-icon></span>
@@ -2603,7 +2603,8 @@
                 </td>
                 <td class="cat-cell">
                   {#if listPick === r.hash}
-                    <CategoryPicker accounts={listInfo.accounts} value={accountOf(r)} pick={(a) => pickRow(r, a)}
+                    <CategoryPicker accounts={listInfo.accounts} suggested={listInfo.suggested[r.title]} used={listInfo.used}
+                      value={accountOf(r)} pick={(a) => pickRow(r, a)}
                       cancel={() => (listPick = null)} />
                   {:else}
                     {@render accountButton(r)}
