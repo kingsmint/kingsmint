@@ -6,7 +6,7 @@
      on an axis of their own (a running total over the bars), those in `dashed` grey and dashed (the period before); `lineScale`: their axis from their lowest
      value (a balance), not from 0.
      `onrange(i, j)`: a drag across the bars picks the i-th to the j-th, a click elsewhere drops it (null); `range`:
-     the bars picked. -->
+     the bars picked. `mark`: the index of the chosen period, whose bars stay full and its label bold, the others fainter. -->
 <script module>
   // Fava's chart colors (colors10 in its charts): d3's hcl(270 + 36 i, 45, 70), here as hex
   export const FAVA = ["#7eaefd", "#c29bee", "#eb8cc6", "#f78a94", "#e5986a", "#beaa57", "#8bb866", "#4bbf90", "#00c0c3", "#17bbec"];
@@ -51,6 +51,7 @@
     onrange = null,
     range = null,
     lineScale = false,
+    mark = null,
   } = $props();
   let el;
   // the app's dark mode as state: the chart is drawn again in the other mode's theme
@@ -75,11 +76,12 @@
         return [{ name, type: "line", yAxisIndex: 1, data, symbol: "none", color, lineStyle: style, z: grey ? 2 : 3 }];
       }
       const sign = bySign ? { itemStyle: { color: (p) => colors[p.value < 0 ? 1 : 0] } } : {};
-      const mark =
+      const avg =
         average != null && i === 0
           ? { markLine: { silent: true, symbol: "none", data: [{ yAxis: average }], lineStyle: { type: "dashed" }, label: { show: false } } }
           : {};
-      return data.every((v) => !Number.isNaN(v)) ? [{ name, type, data, ...sign, ...mark }] : [];
+      const items = mark == null || type !== "bar" ? data : data.map((value, j) => ({ value, itemStyle: { opacity: j === mark ? 1 : 0.45 } }));
+      return data.every((v) => !Number.isNaN(v)) ? [{ name, type, data: items, ...sign, ...avg }] : [];
     });
     const axis = (o) => ({ type: "value", axisLabel: { formatter: (v) => compact.format(v) }, ...o });
     chart.setOption({
@@ -90,7 +92,11 @@
       tooltip: { trigger: "axis", valueFormatter: (v) => exact.format(v) },
       legend: { show: series.length > 1, top: 0 },
       grid: { left: 8, right: 8, top: series.length > 1 ? 32 : 8, bottom: 8, containLabel: true },
-      xAxis: { type: "category", data: rows.map((r) => String(r[0])) },
+      xAxis: {
+        type: "category",
+        data: rows.map((r) => String(r[0])),
+        axisLabel: { formatter: (v, j) => (j === mark ? `{b|${v}}` : v), rich: { b: { fontWeight: "bold" } } },
+      },
       // a line from its lowest value, so a balance's change shows; bars from 0
       yAxis: [
         axis({ scale: type === "line" }),

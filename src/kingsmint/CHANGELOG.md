@@ -7,6 +7,10 @@ here is the installed version.
 
 ## Unreleased
 
+- The Kingsmint app's charts over periods (cash flow, net worth, savings rate, a category's bars) keep their window
+  when a bar or another period is picked: they show the periods up to the latest one (an older period: a page back
+  from it) and mark the chosen one, instead of ending at it, so the bars after it disappeared and the chart moved and
+  shrank with each click.
 - The Kingsmint app's cash flow tile says "Income 0 € · Spent 70 € · Refunds +300 €" when a period's refunds (a VAT
   refund booked as a negative expense) outweigh its spending, not "Expenses −230 €"; the top category's share is then
   of what was spent, not "−79 % of expenses". Other periods show as before.
