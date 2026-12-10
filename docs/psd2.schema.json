@@ -76,6 +76,11 @@
           "value_date": {
             "type": "string",
             "format": "date"
+          },
+          "mcc": {
+            "type": "string",
+            "pattern": "^[0-9]{4}$",
+            "description": "The card merchant's category code (ISO 18245), when the bank gives it. Rules match it as \"mcc:5411\"."
           }
         }
       }

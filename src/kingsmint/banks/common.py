@@ -16,6 +16,7 @@ class Txn:
     fee: Decimal = Decimal(0)
     vs: str = ""  # variable symbol (Slovak and Czech payments)
     ref: str = ""  # payment reference, when it is not only the symbols, e.g. "RF18 5390 0754 7034"
+    mcc: str = ""  # the card merchant's category (ISO 18245), when PSD2 data gives it: rules match "mcc:5411"
 
 
 @dataclass

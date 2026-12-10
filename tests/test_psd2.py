@@ -24,6 +24,23 @@ def test_parse():
     assert parse_json(EXAMPLES[1]).txns[0].ref == "RF18 5390 0754 7034"
 
 
+def test_merchant_category():
+    obj = {**EXAMPLES[0], "transactions": [{"amount": "-12.30", "payee": "Example Shop", "mcc": "5411"}]}
+    st = parse_json(obj)
+    rules = [(dt.date.min, importer.re.compile("mcc:5411"), "Expenses:Food:Groceries", [], "rules.beancount:1")]
+    assert importer.match(st.txns[0], {}, rules)[0] == "Expenses:Food:Groceries"
+    assert 'mcc: "5411"' in importer.render(st, ACCOUNT, {}, rules, "x.json")
+
+
+def test_rule_without_diacritics():
+    obj = {**EXAMPLES[0], "transactions": [{"amount": "-5.00", "payee": "Nadácia Príklad", "narration": "Dar"}]}
+    rules = [(dt.date.min, importer.re.compile("Nadacia Priklad"), "Expenses:Gifts:Charity", [], "rules.beancount:1")]
+    assert importer.match(parse_json(obj).txns[0], {}, rules)[0] == "Expenses:Gifts:Charity"
+    school = [(dt.date.min, importer.re.compile("^Popl(?!atok za ŠKD)"), "Expenses:Bank:Fees", [], "rules.beancount:1")]
+    obj = {**EXAMPLES[0], "transactions": [{"amount": "-5.00", "payee": "Poplatok za ŠKD"}]}
+    assert importer.match(parse_json(obj).txns[0], {}, school)[0] == "Expenses:Uncategorized"
+
+
 def test_same_ids_as_a_statement():
     st = parse_json(EXAMPLES[0])
     pdf = Txn(st.start, Decimal("-12.30"), "EXAMPLE SHOP BRATISLAVA", "other text the PDF parser reads")

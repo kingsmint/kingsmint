@@ -116,7 +116,8 @@ Rules (`rules.beancount`):
 2000-01-01 custom "rule" "REGEX" Account [Account share ...]
 ```
 
-The regex is matched against `payee | narration | counterparty IBAN | amount`. The first matching
+The regex is matched against `payee | narration | counterparty IBAN | amount`, with ` | mcc:5411` after it for a card
+payment whose PSD2 data gives the merchant's category code (ISO 18245). The first matching
 rule in file order wins; the date is the first day the rule applies. A rule also matches
 `VS<variable symbol>` (`VS1234567890`) when the statement shows one.
 

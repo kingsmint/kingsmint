@@ -22,6 +22,7 @@ matched to: `matched:` under the entry, which the import writes when the match i
 import csv
 import datetime as dt
 import filecmp
+import functools
 import hashlib
 import json
 import re
@@ -196,7 +197,7 @@ def tag_names(text):
     out = []
     for word in text.split():
         if not re.fullmatch(r"[A-Za-z0-9_/.-]+", word := word.lstrip("#")):
-            word = "".join(c for c in unicodedata.normalize("NFKD", word) if not unicodedata.combining(c)).lower()
+            word = fold(word).lower()
             word = re.sub(r"[^a-z0-9_/.-]+", "-", word).strip("-")
         if word:
             out.append(word)
@@ -295,20 +296,35 @@ def match(t, own, rules, currency="EUR"):
         return ("Equity:Conversions" if other_currency not in (None, currency) else "Assets:Transit"), [], "own account"
     text = text_of(t)
     for since, rx, account, splits, *where in rules:
-        if since <= t.date and (rx.search(text) or t.vs and rx.search(f"VS{t.vs}") or t.ref and rx.search(t.ref)):
+        if since <= t.date and (hits(rx, text) or t.vs and rx.search(f"VS{t.vs}") or t.ref and rx.search(t.ref)):
             return account, splits, where[0] if where else "rule"
     return "Income:Uncategorized" if t.amount > 0 else "Expenses:Uncategorized", [], "no rule"
 
 
 def text_of(t):
-    """What a rule matches: the bank's payee, narration, counterparty IBAN and amount."""
-    return f"{t.payee} | {t.narration} | {t.iban} | {t.amount}"
+    """What a rule matches: the bank's payee, narration, counterparty IBAN and amount, and the card merchant's category."""
+    return f"{t.payee} | {t.narration} | {t.iban} | {t.amount}" + (f" | mcc:{t.mcc}" if t.mcc else "")
+
+
+def fold(s):
+    return "".join(c for c in unicodedata.normalize("NFKD", s) if not unicodedata.combining(c))
+
+
+@functools.cache
+def folded(rx):
+    return re.compile(fold(rx.pattern), rx.flags)
+
+
+def hits(rx, text):
+    """A rule written without diacritics ("Clovek v ohrozeni") also matches a bank that sends them ("Človek v ohrození");
+    the rule is folded too, so its exceptions ("(?!ŠKD)") still hold."""
+    return rx.search(text) or folded(rx).search(fold(text))
 
 
 def rename(t, names):
     """(name, "file:line") of the first payee rule that matches the bank's text, or (None, None)."""
     for since, rx, name, where in names:
-        if since <= t.date and rx.search(text_of(t)):
+        if since <= t.date and hits(rx, text_of(t)):
             return name, where
     return None, None
 
@@ -333,7 +349,7 @@ def preview():
         bank = e.postings[0] if isinstance(e, data.Transaction) and e.postings else None
         if bank and e.meta.get("id") in pinned and bank.account in iban_of:
             t = Txn(e.date, bank.units.number, named.get(e.meta.get("id"), bank_payee(e)), e.narration or "", e.meta.get("iban", ""),
-                    vs=e.meta.get("vs", ""), ref=e.meta.get("ref", ""))
+                    vs=e.meta.get("vs", ""), ref=e.meta.get("ref", ""), mcc=e.meta.get("mcc", ""))
             rule, _, why = match(t, {k: v for k, v in own.items() if k != iban_of[bank.account]}, rules, bank.units.currency)
             if e.meta["id"] in expected and why != "own account":  # as render(): never on a transfer
                 rule = expected[e.meta["id"]].category
@@ -346,7 +362,7 @@ def preview():
             continue  # IBKR, hand-written, and zero-amount entries are not categorized by rules
         fee = e.postings[1].units.number if e.postings[1] is not auto[0] and e.postings[1].account == "Expenses:Bank:Fees" else 0
         t = Txn(e.date, bank.units.number + fee, named.get(e.meta.get("id"), bank_payee(e)), e.narration or "", e.meta.get("iban", ""),
-                vs=e.meta.get("vs", ""), ref=e.meta.get("ref", ""))
+                vs=e.meta.get("vs", ""), ref=e.meta.get("ref", ""), mcc=e.meta.get("mcc", ""))
         name, where = rename(t, NAMES)
         if (name or t.payee) != (e.payee or "") and e.meta.get("id") not in named:
             names.setdefault((where or "no payee rule", e.payee or "", name or t.payee), []).append(
@@ -494,6 +510,8 @@ def render(st, account, own, rules, source):
             out.append(f"  vs: {q(t.vs)}")
         if t.ref:
             out.append(f"  ref: {q(t.ref)}")
+        if t.mcc:
+            out.append(f"  mcc: {q(t.mcc)}")
         if e and e.note:
             out.append(f"  note: {q(e.note)}")
         out.append(f"  {account}  {t.amount + t.fee:.2f} {st.currency}")
