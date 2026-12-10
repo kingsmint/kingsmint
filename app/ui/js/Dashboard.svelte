@@ -554,6 +554,11 @@
     period = p;
     load();
   }
+  // ↺: the last full month, where the overview opens
+  function home() {
+    unit = "month";
+    pick(null);
+  }
   // from a month to its year, from a year to its December, or to the last full month in the year that is not over
   function setUnit(u) {
     if (listView.all) go({ ...listView, all: undefined, days: undefined });
@@ -1828,6 +1833,10 @@
         {#if !listView.all && unit === "year" && d.months < 12}
           <span class="muted">{t("ytd", { months: date(d.ends.at(-1), { month: "long" }) })}</span>
         {/if}
+        <!-- a period the statements end in: its numbers are not the whole month or year yet -->
+        {#if !listView.all && d.last?.startsWith(d.period)}
+          <span class="muted">{t("dataThrough", { date: day(d.last) })}</span>
+        {/if}
         <!-- All: the transactions of all the ledger's months (a tag's: its months); the transactions view only -->
         <wa-radio-group orientation="horizontal" size="small" value={listView.all ? "all" : unit}
           onchange={(e) => (e.currentTarget.value === "all" ? go({ ...listView, all: true, days: undefined }) : setUnit(e.currentTarget.value))}>
@@ -1841,6 +1850,9 @@
             {#each d.periods as p}<option value={p}>{periodName(p)}</option>{/each}
           </select>
           <button type="button" class="arrow" disabled={!newer} title={t("next")} onclick={() => pick(newer)}><wa-icon name="chevron-right"></wa-icon></button>
+          {#if d.home && (unit !== "month" || d.period !== d.home)}
+            <button type="button" class="arrow" title={t("backToHome")} onclick={home}><wa-icon name="rotate-ccw"></wa-icon></button>
+          {/if}
         {/if}
       </div>
     {/if}
