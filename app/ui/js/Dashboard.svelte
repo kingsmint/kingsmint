@@ -238,7 +238,8 @@
     const small = Math.abs(v - base) < Math.abs(total) * 0.005;
     const mark = (level) => (small ? "small" : MARKS[rise === "bad" ? level : -level]);
     if (!base) return { text: t("new"), cls: mark(v > 0 ? 2 : -2) };
-    if (rise === "bad" && (v < 0 || base < 0)) return { text: "–", cls: "small" };
+    // nor are two periods of different signs: a loss against a surplus has no percentage
+    if (rise === "bad" ? v < 0 || base < 0 : v * base < 0) return { text: "–", cls: "small" };
     const c = (v - base) / Math.abs(base);
     // over ten times as much: the number says no more than that
     const text = fmt({ style: "percent", maximumFractionDigits: 0, signDisplay: "exceptZero" }).format(Math.min(c, 9.99));

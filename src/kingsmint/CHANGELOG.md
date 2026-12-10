@@ -7,6 +7,8 @@ here is the installed version.
 
 ## Unreleased
 
+- The Kingsmint app shows no change in % between two periods of different signs: a month with a loss against a
+  month with a surplus showed "−177 %" in the transactions' headline; it now shows "–", as the phone app does.
 - The Kingsmint app shows money and numbers in the ledger's number format (Settings, Number format; Fava's `locale`
   option), as Fava and the phone app do: with sk_SK, 1 234,50 € also when the app is in English. A ledger without one
   shows them in the app's language. Dates written in digits only follow the number format too (10. 12. 2026 or
