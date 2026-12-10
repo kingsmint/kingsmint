@@ -753,3 +753,32 @@ def test_categories_used_lately():
     offer = dashboard.suggestions(entries)
     assert offer["used"][0] == "Expenses:Rent" and "Expenses:Old" not in offer["used"]
     assert "Expenses:Uncategorized" not in offer["used"] and offer["payees"]["New"] == []
+
+
+def test_year_net_worth_at_year_end():
+    """A year's balances are at its end, whichever year is chosen: the year that is not over makes its years before
+    count only its months for the flows, not for the net worth."""
+    import dashboard
+
+    text = """
+2024-01-01 open Assets:Bank EUR
+2024-01-01 open Income:Salary
+2024-01-01 open Expenses:Food
+2024-01-05 * "Job" ""
+  Assets:Bank  1000 EUR
+  Income:Salary
+2024-12-05 * "Job" ""
+  Assets:Bank  500 EUR
+  Income:Salary
+2025-03-05 * "Shop" ""
+  Assets:Bank  -100 EUR
+  Expenses:Food
+"""
+    entries, errors, options = loader.load_string(text)
+    assert not errors, errors
+    worth = lambda d, y: d["accounts"][0]["history"][d["window"].index(y)]  # noqa: E731
+    now = dashboard.overview(entries, errors, options, lambda c, day: None, unit="year", today=dt.date(2025, 6, 10))
+    full = dashboard.overview(entries, errors, options, lambda c, day: None, "2024", "year", today=dt.date(2025, 6, 10))
+    assert now["ends"] == ["2024-03", "2025-03"] and now["flows"]["Income"] == [1000, 0]  # the flows: Jan-Mar
+    assert worth(now, "2024") == worth(full, "2024") == 1500  # the balance: December's
+    assert worth(now, "2025") == 1400

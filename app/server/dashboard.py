@@ -147,7 +147,7 @@ def overview(entries, errors, options, rate, period: str | None = None, unit: st
     """`period` (a month YYYY-MM or a year YYYY, by `unit`; else the last full month, or its year) and the `span`
     periods before it (Trends asks 24 months: each of 13 against the same month a year before), from the first with transactions. `window`: their labels; `ends`: the last month of each (YYYY-MM);
     `flows`: the Income and Expenses accounts and their parents, an amount per period; `accounts`: the balances at
-    each end, with their `kind`, `owner` and `name` (meanings()), `valued` when the owner enters the value (valued()); `owners`: of the assets not closed (owners()); `cash`: in the chosen period, the cash withdrawn and the cash payments entered (cash.beancount): the
+    each period's end (a year's December, the year that is not over its last full month; `ends` may stop earlier), with their `kind`, `owner` and `name` (meanings()), `valued` when the owner enters the value (valued()); `owners`: of the assets not closed (owners()); `cash`: in the chosen period, the cash withdrawn and the cash payments entered (cash.beancount): the
     difference is the cash nobody categorized; `home`: the last full month (the period without one); `last`: the
     date of the last transaction, where the statements end; `months`: how many months of each year count. A year that is not over
     counts its months up to the last full one, and so do the years before it, as Fava's Trends report compares them; a year before it whose statements
@@ -172,6 +172,9 @@ def overview(entries, errors, options, rate, period: str | None = None, unit: st
         # the years before it from their January only: a year that starts later would compare less than its months
         window = [y for y in range(sel - span, sel) if y * 12 >= first] + [sel]
         ends = [y * 12 + months - 1 for y in window]
+        # a balance at the year's end, the year that is not over at its last full month: its net worth is the same in
+        # every window (the flows count the same months to compare, a balance needs none)
+        points = [min(y * 12 + 11, default) for y in window]
         bucket = {y * 12 + m: y for y in window for m in range(months)}  # month -> its year, the months that count
         names = [str(y) for y in window]
         periods = [str(y) for y in range(max(last, default) // 12, first // 12 - 1, -1)]
@@ -180,7 +183,7 @@ def overview(entries, errors, options, rate, period: str | None = None, unit: st
         sel = (key(dt.date.fromisoformat(period + "-01")) if len(period) > 4 else min(int(period) * 12 + 11, default)
                ) if period else default
         months = 1
-        window = ends = [k for k in range(sel - span, sel + 1) if k >= first]
+        window = ends = points = [k for k in range(sel - span, sel + 1) if k >= first]
         bucket = {k: k for k in window}
         names = [label(k) for k in window]
         periods = [label(k) for k in range(last, first - 1, -1)]
@@ -231,7 +234,7 @@ def overview(entries, errors, options, rate, period: str | None = None, unit: st
             out[a] = sum((led.value(n, c, month_end(k)) or Decimal(0) for c, n in total.items() if n), Decimal(0))
         return out
 
-    history = [balances(k) for k in ends]
+    history = [balances(k) for k in points]
     totals = defaultdict(Decimal)  # the units in the investment accounts at the end, by currency
     for a, by_month in units.items():
         if inv(a):
@@ -245,7 +248,7 @@ def overview(entries, errors, options, rate, period: str | None = None, unit: st
             priced[e.currency] = max(priced.get(e.currency, e.date), e.date)
     if any(inv(a) for a in units):
         result["investments"] = {
-            "invested": [money(sum((n for m, n in deposits.items() if m <= k), Decimal(0))) for k in ends],
+            "invested": [money(sum((n for m, n in deposits.items() if m <= k), Decimal(0))) for k in points],
             "priced": min(priced.values()).isoformat() if priced else None,  # the oldest
             "unpriced": sorted(c for c in held if led.rate(c, month_end(hi)) is None),
         }

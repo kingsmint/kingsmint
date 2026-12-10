@@ -7,6 +7,8 @@ here is the installed version.
 
 ## Unreleased
 
+- The Kingsmint app's net worth by year is the balance at each year's end, whichever year is chosen: with the year
+  that is not over chosen, the years before showed their balance at the same month (Nov 2021, not Dec 2021).
 - The Kingsmint app shows a change of ten times and more as a multiple ("×66"), not ">+999 %", which did not
   fit its column.
 - The Kingsmint app's net worth chart shows its move in each month (or year) as bars under the line, green up and
