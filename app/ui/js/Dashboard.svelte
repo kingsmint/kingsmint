@@ -2288,11 +2288,16 @@
       {/each}
     </div>
     {#if worthChart}
+      <!-- the line says where it is, the bars how it got there: its move in each period -->
       <Chart
-        type="line"
-        columns={[t(unit), t("netWorth")]}
+        type="bar"
+        columns={[t(unit), t(unit === "year" ? "changeByYear" : "changeByMonth"), t("netWorth")]}
+        colors={[FAVA[6], FAVA[3]]}
+        bySign
+        lines={[t("netWorth")]}
+        lineScale
         unit={money}
-        rows={d.window.map((m, i) => [periodShort(m), worth[i]])}
+        rows={d.window.map((m, i) => [periodShort(m), i ? worth[i] - worth[i - 1] : null, worth[i]])}
         onselect={(i) => pick(d.window[i])}
       />
     {/if}
