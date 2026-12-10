@@ -7,6 +7,10 @@ here is the installed version.
 
 ## Unreleased
 
+- The Kingsmint app helps to categorize the import's Uncategorized payments one by one: the overview's "where the
+  money went" says how much is not categorized and opens them; the transactions get an "Uncategorized (n)" filter. In
+  a transaction open beside the list, a category picked for an Uncategorized payment opens the next one, ↑ ↓ go to
+  the transaction above and below, and "3 of 24" shows where it is in the list.
 - The Kingsmint app's transactions chart without an account filter shows the spending only: its bars and the
   running total against the month before by the same day. With income mixed in, one salary hid the rest.
 - The Kingsmint app shows no change in % between two periods of different signs: a month with a loss against a
