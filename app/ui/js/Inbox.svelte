@@ -23,7 +23,6 @@
   import ConnectDialog from "./ConnectDialog.svelte";
   import { t, tAgent } from "./i18n.js";
   import { INBOX_ACTIONS, removeFile } from "./inbox.js";
-  import OfferDialog from "./OfferDialog.svelte";
   import { active, assign } from "./state.js";
   import StatementViewer from "./StatementViewer.svelte";
   import SyncDialog from "./SyncDialog.svelte";
@@ -323,7 +322,6 @@
 <AccountPanel {rows} {money} onadd={() => act("add")} />
 <SyncDialog />
 <ConnectDialog />
-<OfferDialog />
 <StatementViewer />
 
 <style>
