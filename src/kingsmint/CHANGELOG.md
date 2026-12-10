@@ -7,6 +7,8 @@ here is the installed version.
 
 ## Unreleased
 
+- The Kingsmint app's transactions chart without an account filter shows the spending only: its bars and the
+  running total against the month before by the same day. With income mixed in, one salary hid the rest.
 - The Kingsmint app shows no change in % between two periods of different signs: a month with a loss against a
   month with a surplus showed "−177 %" in the transactions' headline; it now shows "–", as the phone app does.
 - The Kingsmint app shows money and numbers in the ledger's number format (Settings, Number format; Fava's `locale`
