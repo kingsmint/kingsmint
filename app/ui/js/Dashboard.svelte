@@ -815,6 +815,8 @@
     (!listView.payee || r.payee === listView.payee || r.title === listView.payee) &&
     (!search ||
       `${r.title} ${r.payee} ${r.narration} ${r.account} ${r.others.join(" ")}`.toLowerCase().includes(search.toLowerCase()));
+  // the search as a pattern that splits a text at its matches (each match at an odd index)
+  const searchRe = $derived(search.trim() && new RegExp(`(${search.trim().replace(/[.*+?^${}()|[\]\\]/g, "\\$&")})`, "i"));
   // the days chosen in the chart: [first, last] (YYYY-MM-DD), inside the period
   const inDays = (r) => !listView.days || (r.date >= listView.days[0] && r.date <= listView.days[1]);
   // the rows of the period that match, the newest first, each with the sum from the period's start up to it
@@ -1411,6 +1413,10 @@
   {#if c}<small class="chg {c.cls}">{c.text}</small>{/if}
 {/snippet}
 
+<!-- a text with what the search found in it in bold -->
+{#snippet hit(text)}{#each searchRe ? text.split(searchRe) : [text] as part, i}{#if i % 2}<b class="hit">{part}</b
+    >{:else}{part}{/if}{/each}{/snippet}
+
 {#snippet payeeButton(r)}
   <button
     type="button"
@@ -1419,7 +1425,7 @@
     onclick={(e) => {
       e.stopPropagation();
       go({ ...listView, payee: r.title });
-    }}>{r.title}</button
+    }}>{@render hit(r.title)}</button
   >
 {/snippet}
 
@@ -2570,7 +2576,7 @@
                 <span class="sub">
                   {@render accountButton(r)}
                   {#if r.kind}<span class="text">{r.kind}</span>
-                  {:else if r.narration && r.narration !== r.title}<span class="text">{r.narration}</span>{/if}
+                  {:else if r.narration && r.narration !== r.title}<span class="text">{@render hit(r.narration)}</span>{/if}
                   {@render tagButtons(r)}
                   {@render statementButton(r)}
                 </span>
@@ -2610,7 +2616,7 @@
                 <td class="date">{i && shown[i - 1].date === r.date ? "" : day(r.date)}</td>
                 <td class="what" title={r.narration}>
                   {@render payeeButton(r)}{#if r.narration && r.narration !== r.title && !r.kind}<span class="muted"
-                      >{r.narration}</span
+                      >{@render hit(r.narration)}</span
                     >{/if}{@render tagButtons(r)}
                 </td>
                 <td class="cat-cell">

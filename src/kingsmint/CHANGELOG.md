@@ -7,6 +7,7 @@ here is the installed version.
 
 ## Unreleased
 
+- The Kingsmint app's transactions show what the search found in bold, in the payee and the text.
 - The Kingsmint app's period says "data through Dec 10" when the statements end inside it, so a month that is
   not complete yet does not read as a whole one; away from the last full month, ↺ beside the arrows goes back to it.
 - The Kingsmint app's category picker offers first the payee's categories, then the ones picked last, which it now

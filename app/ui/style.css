@@ -2162,6 +2162,11 @@ wa-button:not([variant="brand"]) .agent-icon {
 .dashboard .txn .close {
   margin-left: auto;
 }
+/* what the transactions' search found */
+.dashboard b.hit {
+  font-weight: 700;
+  color: var(--wa-color-brand-on-quiet);
+}
 /* ↑ n of m ↓: the open transaction's place in the list beside it, at the right before Close */
 .dashboard .txn .pager {
   display: inline-flex;
