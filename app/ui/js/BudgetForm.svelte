@@ -4,9 +4,8 @@
      budget's own current period. `averages`: the accounts' average month of the last 12, shown by the limit. -->
 <script>
   import { accountLabel } from "./accounts.js";
-  import { app } from "./app.svelte.js";
   import EntryDialog from "./EntryDialog.svelte";
-  import { t } from "./i18n.js";
+  import { numberLang, t } from "./i18n.js";
   import Message from "./Message.svelte";
   import { toast } from "./toast.js";
   import { focusField, rpc } from "./util.js";
@@ -39,7 +38,7 @@
   };
   const target = $derived(account ?? chosen);
   const average = $derived(averages?.[target]);
-  const eur = (v) => new Intl.NumberFormat(app.lang, { style: "currency", currency, maximumFractionDigits: 0 }).format(v);
+  const eur = (v) => new Intl.NumberFormat(numberLang(), { style: "currency", currency, maximumFractionDigits: 0 }).format(v);
 
   function start() {
     chosen = account ?? "";

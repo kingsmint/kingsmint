@@ -14,7 +14,14 @@
   const short = (n) => (n.length > 12 ? `${n.slice(0, 4)} ${n.slice(4, 8)} … ${n.slice(-4)}` : n);
 
   async function load() {
-    data = await rpc("settings", { lang: app.lang }).catch((e) => ((error = String(e)), data));
+    const dir = app.current;
+    const d = await rpc("settings", { lang: app.lang }).catch((e) => ((error = String(e)), null));
+    // only an answer for the ledger still open: a failed or late load keeps the shown settings and number format;
+    // a saved number format shows at once, before the ledger's state comes after the change of its files
+    if (d && app.current === dir) {
+      data = d;
+      app.numberLocale = d.settings.locale;
+    }
   }
 
   async function save(e) {

@@ -35,7 +35,7 @@ export async function opened(dir, again = () => openDir(dir)) {
   window.__TAURI__.window.getCurrentWindow().setTitle(`${basename(dir)} — Kingsmint`);
   app.status = { message: t("preparing"), failed: false, log: [], again };
   app.cover = "status";
-  assign({ imported: true, ledgerLang: "en" });
+  assign({ imported: true, ledgerLang: "en", numberLocale: "" });
   // the last lines of uv (Downloading fava (11.2MiB), ...), so the user sees what the first start downloads
   const setupLog = async () => {
     const lines = await invoke("setup_log").catch(() => []);
@@ -57,7 +57,11 @@ export async function opened(dir, again = () => openDir(dir)) {
     );
     await loadLayout(dir);
     app.cover = null;
-    rpc("state").then(applyState, (e) => console.error(e));
+    // a late answer belongs to a ledger no longer open
+    rpc("state").then(
+      (s) => app.current === dir && applyState(s),
+      (e) => console.error(e),
+    );
     document.dispatchEvent(new Event("km-ledger")); // the Svelte views of the ledger load
   } catch (e) {
     app.status.failed = true;
@@ -133,7 +137,7 @@ export function ledgerState(check) {
   app.check = check;
 }
 
-// The ledger's state: statements waiting, the check's problems, a first import. The app sends it after the ledger's
+// The ledger's state: statements waiting, the check's problems, a first import, the number format. The app sends it after the ledger's
 // files changed (ledger-changed); the page asks for it when the ledger opens.
 function applyState(status) {
   const { inbox, check } = status;
@@ -149,6 +153,7 @@ function applyState(status) {
   }
   app.waiting = inbox;
   app.upgrade = status.upgrade;
+  app.numberLocale = status.locale ?? "";
   const seen = `${inbox.join("\n")}\0${check}\0${app.imported}`;
   if (seen !== app.inboxSeen) {
     assign({ inboxSeen: seen });

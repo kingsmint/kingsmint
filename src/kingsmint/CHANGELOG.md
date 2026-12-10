@@ -7,6 +7,10 @@ here is the installed version.
 
 ## Unreleased
 
+- The Kingsmint app shows money and numbers in the ledger's number format (Settings, Number format; Fava's `locale`
+  option), as Fava and the phone app do: with sk_SK, 1 234,50 € also when the app is in English. A ledger without one
+  shows them in the app's language. Dates written in digits only follow the number format too (10. 12. 2026 or
+  12/10/2026); texts and dates with a month's name stay in the app's language. A changed number format shows at once.
 - The Kingsmint app names a card payment by its shop, not by the bank's "Card payment": a payee with many different
   narrations (10 or more) in many categories (4 or more) is the kind of a payment, and the shop comes from the
   narration, without the card's time and the address after it. The transactions, a transaction's detail and its

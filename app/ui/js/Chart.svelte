@@ -1,6 +1,6 @@
 <!-- A bar or line chart of a query's result: the first column on the x axis, each other numeric column a series. The
      series take Fava's colors (FAVA), or `colors` in their order; `bySign`: a bar takes the first color when it is 0 or
-     more, the second when it is below 0. Numbers are in the app's language; `unit`: Intl.NumberFormat's options that give
+     more, the second when it is below 0. Numbers are in the ledger's number format (numberLang); `unit`: Intl.NumberFormat's options that give
      them a unit, e.g. { style: "currency", currency: "EUR" } or { style: "unit", unit: "percent" }. `average`: a dashed
      line at that value; `onselect(i)`: a click on the i-th point or bar. In a bar chart, the columns in `lines` are lines
      on an axis of their own (a running total over the bars), those in `dashed` grey and dashed (the period before); `lineScale`: their axis from their lowest
@@ -23,7 +23,7 @@
   } from "echarts/components";
   import * as echarts from "echarts/core";
   import { SVGRenderer } from "echarts/renderers";
-  import { app } from "./app.svelte.js";
+  import { numberLang } from "./i18n.js";
   import { dark } from "./util.js";
 
   echarts.use([
@@ -63,8 +63,8 @@
 
   $effect(() => {
     const chart = echarts.init(el, isDark ? "dark" : null, { renderer: "svg" }); // SVG: sharp text at any pixel ratio and zoom
-    const compact = new Intl.NumberFormat(app.lang, { ...unit, notation: "compact" });
-    const exact = new Intl.NumberFormat(app.lang, { ...unit, maximumFractionDigits: 2 });
+    const compact = new Intl.NumberFormat(numberLang(), { ...unit, notation: "compact" });
+    const exact = new Intl.NumberFormat(numberLang(), { ...unit, maximumFractionDigits: 2 });
     // numbers come as exact strings (Decimal); a column with a value that is not a number is not a series
     const series = columns.slice(1).flatMap((name, i) => {
       const data = rows.map((r) => (r[i + 1] == null ? null : Number(r[i + 1])));

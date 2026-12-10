@@ -4,8 +4,7 @@
      the rule and runs `kingsmint reimport`; a transaction changed by hand keeps its category. -->
 <script>
   import { accountLabel } from "./accounts.js";
-  import { app } from "./app.svelte.js";
-  import { t } from "./i18n.js";
+  import { numberLang, t } from "./i18n.js";
   import { rpc } from "./util.js";
 
   // ref: the changed transaction ({id} or {hash}); undo(): the change back; apply(): adds the rule, as the page saves
@@ -24,7 +23,7 @@
       .catch(() => {});
   });
   const others = $derived(offer?.rows.filter((x) => !ref.id || x.id !== ref.id) ?? []);
-  const fmt = (v, c) => new Intl.NumberFormat(app.lang, { style: "currency", currency: c, minimumFractionDigits: 2 }).format(v);
+  const fmt = (v, c) => new Intl.NumberFormat(numberLang(), { style: "currency", currency: c, minimumFractionDigits: 2 }).format(v);
 
   async function yes() {
     busy = true;

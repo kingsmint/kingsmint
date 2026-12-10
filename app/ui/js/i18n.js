@@ -13,6 +13,15 @@ const fill = (text, vars = {}) =>
   typeof text !== "string" ? text : text.replace(/\{(\w+)\}/g, (_, k) => vars[k] ?? "");
 export const t = (key, vars) => fill(STRINGS[app.lang][key] ?? STRINGS.en[key] ?? key, vars);
 export const tAgent = (key, vars) => fill(AGENT_STRINGS[app.ledgerLang][key] ?? AGENT_STRINGS.en[key], vars);
+// The locale that formats numbers and money (Intl.NumberFormat): the open ledger's number format, the same in Fava and
+// the phone app, as a BCP 47 tag (sk_SK: sk-SK); the app's language when the ledger has none or Intl does not know it.
+export function numberLang() {
+  const tag = app.numberLocale.replaceAll("_", "-");
+  try {
+    if (tag && Intl.NumberFormat.supportedLocalesOf(tag).length) return tag;
+  } catch {} // not a locale tag
+  return app.lang;
+}
 export const systemLang = () => ((navigator.language || "en").toLowerCase().startsWith("sk") ? "sk" : "en");
 
 // Sets the static texts of the page: data-i18n (text), data-i18n-html, data-i18n-title, data-i18n-placeholder,

@@ -1,5 +1,5 @@
 """The ledger's state, which the page polls: the statements waiting in inbox/, what `kingsmint check` says, whether a
-statement was imported, and whether the ledger needs changes of a newer kingsmint. The check and `kingsmint upgrade`
+statement was imported, whether the ledger needs changes of a newer kingsmint, and its number format. The check and `kingsmint upgrade`
 run again only when a ledger file changed."""
 
 import re
@@ -11,6 +11,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 import jj_versions
+import ledger_settings
 from inbox import imported, kingsmint
 
 SKIP = {".venv", ".git", ".jj", "inbox", "documents", "node_modules"}
@@ -64,6 +65,15 @@ class State:
     check: str  # output of `kingsmint check`: empty when the ledger is fine
     imported: bool  # a statement was imported (documents/ holds one): false for a new ledger
     upgrade: bool  # `kingsmint upgrade` lists changes for a ledger made with an older kingsmint
+    locale: str = ""  # the number format: Fava's locale option (sk_SK); "" when the ledger has none
+
+
+def locale(ledger: Path) -> str:
+    """The ledger's number format, as the settings read it: the page formats its numbers with it."""
+    try:
+        return ledger_settings.quoted((ledger / "main.beancount").read_text(), ledger_settings.LOCALE) or ""
+    except OSError:
+        return ""
 
 
 class Checker:
@@ -93,4 +103,5 @@ class Checker:
                 upgrade = "kingsmint upgrade --done" in kingsmint(self.ledger, "upgrade")
                 self.seen = (t, text, upgrade)
             # no check yet: kingsmint wrote the ledger since the app opened it
-            return State(waiting, self.seen[1] if self.seen else "", imported(self.ledger), bool(self.seen and self.seen[2]))
+            return State(waiting, self.seen[1] if self.seen else "", imported(self.ledger), bool(self.seen and self.seen[2]),
+                         locale(self.ledger))

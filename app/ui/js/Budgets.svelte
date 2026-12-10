@@ -4,10 +4,9 @@
      a tag's, each in a dialog. Color only for the state. -->
 <script>
   import { accountLabel } from "./accounts.js";
-  import { app } from "./app.svelte.js";
   import BudgetForm from "./BudgetForm.svelte";
   import EntryDialog from "./EntryDialog.svelte";
-  import { t } from "./i18n.js";
+  import { numberLang, t } from "./i18n.js";
   import Message from "./Message.svelte";
   import { toast } from "./toast.js";
   import { focusField, rpc } from "./util.js";
@@ -28,11 +27,12 @@
       .catch(() => {});
   });
 
-  const fmt = (o) => new Intl.NumberFormat(app.lang, o);
+  const fmt = (o) => new Intl.NumberFormat(numberLang(), o);
   const eur = (v) => (v == null ? "–" : fmt({ style: "currency", currency, maximumFractionDigits: 0 }).format(v));
   const pct = (v) => fmt({ style: "percent", maximumFractionDigits: 0 }).format(v);
-  const day = (iso, o = { day: "numeric", month: "numeric", year: "numeric" }) =>
-    new Intl.DateTimeFormat(app.lang, o).format(new Date(iso));
+  // a date in digits only, so in the ledger's number format (10. 12. 2026 or 12/10/2026), as the amounts
+  const day = (iso) =>
+    new Intl.DateTimeFormat(numberLang(), { day: "numeric", month: "numeric", year: "numeric" }).format(new Date(iso));
   const range = (x) => `${day(x.start)} – ${x.end ? day(x.end) : t("budgetOpenEnd")}`;
 
   // a tag's form: a new budget, or the one of `editing` (its tag)
