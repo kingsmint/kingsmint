@@ -7,6 +7,8 @@ here is the installed version.
 
 ## Unreleased
 
+- The Kingsmint app shows a change of ten times and more as a multiple ("×66"), not ">+999 %", which did not
+  fit its column.
 - The Kingsmint app's net worth chart shows its move in each month (or year) as bars under the line, green up and
   red down: the line shows where it is, the bars how it got there.
 - The Kingsmint app's transactions show what the search found in bold, in the payee and the text.
