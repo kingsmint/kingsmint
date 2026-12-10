@@ -15,7 +15,7 @@
   import { app } from "./app.svelte.js";
   import Chart, { FAVA } from "./Chart.svelte";
   import { stepToFava } from "./fava.js";
-  import { t, tAgent } from "./i18n.js";
+  import { numberLang, t, tAgent } from "./i18n.js";
   import { saveSoon, showPart, visible } from "./panels.js";
   import { pinKey, pinOf, railKey, togglePin, VIEWS } from "./rail.js";
   import Spark from "./Spark.svelte";
@@ -177,8 +177,8 @@
   let chosen = $state([]);
   let anchor = null; // the transaction (keyOf) a Shift click chooses from: the last clicked, by key, as rows come and go
 
-  // numbers in the app's language: money without cents, percentages with one decimal
-  const fmt = (o) => new Intl.NumberFormat(app.lang, o);
+  // numbers in the ledger's number format: money without cents, percentages with one decimal
+  const fmt = (o) => new Intl.NumberFormat(numberLang(), o);
   const eur = (v, sign = "auto") =>
     v == null ? "–" : fmt({ style: "currency", currency: d.currency, maximumFractionDigits: 0, signDisplay: sign }).format(v);
   const delta = (v) => eur(v, "exceptZero");
@@ -912,7 +912,8 @@
     assign({ appSettings: { ...app.appSettings, transactionsFold: { ...fold, [part]: !open } } });
     invoke("save_app_settings", { settings: app.appSettings });
   }
-  const dayName = (iso) => new Intl.DateTimeFormat(app.lang, { day: "numeric", month: "numeric" }).format(new Date(iso));
+  // digits only, so in the ledger's number format (10. 12. or 12/10); dates with a month's name are in the app's language
+  const dayName = (iso) => new Intl.DateTimeFormat(numberLang(), { day: "numeric", month: "numeric" }).format(new Date(iso));
   // the sum of each day (YYYY-MM-DD) and month (YYYY-MM) that shows
   const sums = $derived.by(() => {
     const out = {};

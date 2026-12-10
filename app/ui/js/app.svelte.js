@@ -10,6 +10,7 @@ export const app = $state({
   claude: "", // the kingsmint extension in the Claude app: "missing", "old", "current"; "" without the Claude app
   lang: "en", // the app's language
   ledgerLang: "en", // the open ledger's: tasks for its agent
+  numberLocale: "", // the open ledger's number format, Fava's locale option (sk_SK); "": the app's language (numberLang)
   inboxSeen: "", // the inbox and check the inbox panel shows
   inboxError: "", // an error of the last inbox action, shown once
   recent: [], // the ledgers opened before that still exist, newest first

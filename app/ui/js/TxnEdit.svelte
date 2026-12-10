@@ -3,9 +3,8 @@
      amount. The server takes the rest last: the rows go to it in that order. -->
 <script>
   import { untrack } from "svelte";
-  import { app } from "./app.svelte.js";
   import CategoryPicker from "./CategoryPicker.svelte";
-  import { t } from "./i18n.js";
+  import { numberLang, t } from "./i18n.js";
 
   // txn: what rpc("entry") gives; save(args): saves it as the page saves its changes, the result or null (the page
   // shows the error); a save gives the page a new transaction, which ends the split
@@ -29,7 +28,7 @@
   let busy = $state(false);
 
   const money = (v) =>
-    new Intl.NumberFormat(app.lang, { style: "currency", currency: bank.currency, minimumFractionDigits: 2 }).format(v);
+    new Intl.NumberFormat(numberLang(), { style: "currency", currency: bank.currency, minimumFractionDigits: 2 }).format(v);
   const given = $derived(rows.slice(1).reduce((s, r) => s + (Number(r.amount) || 0), 0));
   const rest = $derived(Math.round((total - given) * 100) / 100);
   const ok = $derived(rows.every((r) => r.account) && rows.slice(1).every((r) => Number(r.amount) > 0) && rest > 0);

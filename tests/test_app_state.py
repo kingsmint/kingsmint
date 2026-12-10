@@ -25,6 +25,19 @@ def test_state(tmp_path, monkeypatch):
     assert checks == ["check", "upgrade", "check", "upgrade"] and reloads == [1]  # a change after the first check: Fava loads again
 
 
+def test_locale(tmp_path, monkeypatch):
+    """The ledger's number format (Fava's locale option) goes to the page with the state, also after it changed."""
+    monkeypatch.setattr(ledger_state, "kingsmint", lambda ledger, command: "")
+    main = tmp_path / "main.beancount"
+    main.write_text('option "title" "Test"\n; custom "fava-option" "locale" "en_US"\n')
+    c = ledger_state.Checker(tmp_path, lambda: None)
+    assert c.state().locale == ""  # none, only a comment: the page formats numbers in the app's language
+    main.write_text('option "title" "Test"\n2020-01-01 custom "fava-option" "locale" "sk_SK"\n')
+    assert c.state().locale == "sk_SK"
+    main.unlink()
+    assert c.state().locale == ""
+
+
 def test_upgrade(tmp_path, monkeypatch):
     """`kingsmint upgrade` lists changes for the ledger: the page offers them to the agent."""
     out = {"check": "", "upgrade": "## 0.2.0\n\n- a change\n\nApply these ..., then run `kingsmint upgrade --done`.\n"}
