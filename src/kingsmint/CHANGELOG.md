@@ -7,6 +7,8 @@ here is the installed version.
 
 ## Unreleased
 
+- The Kingsmint app's period says "data through Dec 10" when the statements end inside it, so a month that is
+  not complete yet does not read as a whole one; away from the last full month, ↺ beside the arrows goes back to it.
 - The Kingsmint app's category picker offers first the payee's categories, then the ones picked last, which it now
   keeps after a restart, then the ones most used in the last 3 months, not the categories in alphabetical order. The
   picker in a row of the transactions list offers the payee's categories too, and none offers Uncategorized.

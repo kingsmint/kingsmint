@@ -730,6 +730,17 @@ def test_categories_offered_by_shop(tmp_path):
     assert methods["transactions"]("2026-01", "2026-01")["suggested"]["Shop One City"] == ["Expenses:Food"]
 
 
+def test_home_and_last():
+    """The overview says where it opens (the last full month) and where the statements end."""
+    import dashboard
+
+    entries, errors, options = loader.load_string(card_payments())
+    d = dashboard.overview(entries, errors, options, lambda c, day: None, "2026-01", today=dt.date(2026, 2, 5))
+    assert (d["home"], d["last"]) == ("2026-01", "2026-01-20")
+    d = dashboard.overview(entries, errors, options, lambda c, day: None, today=dt.date(2026, 1, 25))
+    assert d["period"] == d["home"] == "2025-12"  # no period asked: the last full month
+
+
 def test_categories_used_lately():
     """The picker's filler: the categories most used in the 90 days up to the last transaction, never Uncategorized."""
     import dashboard

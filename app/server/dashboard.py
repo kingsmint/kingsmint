@@ -148,7 +148,8 @@ def overview(entries, errors, options, rate, period: str | None = None, unit: st
     periods before it (Trends asks 24 months: each of 13 against the same month a year before), from the first with transactions. `window`: their labels; `ends`: the last month of each (YYYY-MM);
     `flows`: the Income and Expenses accounts and their parents, an amount per period; `accounts`: the balances at
     each end, with their `kind`, `owner` and `name` (meanings()), `valued` when the owner enters the value (valued()); `owners`: of the assets not closed (owners()); `cash`: in the chosen period, the cash withdrawn and the cash payments entered (cash.beancount): the
-    difference is the cash nobody categorized; `months`: how many months of each year count. A year that is not over
+    difference is the cash nobody categorized; `home`: the last full month (the period without one); `last`: the
+    date of the last transaction, where the statements end; `months`: how many months of each year count. A year that is not over
     counts its months up to the last full one, and so do the years before it, as Fava's Trends report compares them; a year before it whose statements
     start after January is left out. An investment account's `invested`: the money put into it by the end, less taken
     out. `investments`, when there are investment accounts: `invested` at each end, the
@@ -183,7 +184,8 @@ def overview(entries, errors, options, rate, period: str | None = None, unit: st
         bucket = {k: k for k in window}
         names = [label(k) for k in window]
         periods = [label(k) for k in range(last, first - 1, -1)]
-    result |= {"period": str(sel) if unit == "year" else label(sel), "periods": periods, "months": months}
+    result |= {"period": str(sel) if unit == "year" else label(sel), "periods": periods, "months": months,
+               "home": label(default), "last": max(e.date for e in led.txns).isoformat()}
     if not window:
         return result | {"window": [], "ends": [], "flows": {}, "accounts": []}
     lo, hi = ends[0], ends[-1]
