@@ -148,7 +148,8 @@ def overview(entries, errors, options, rate, period: str | None = None, unit: st
     periods before it (Trends asks 24 months: each of 13 against the same month a year before), from the first with transactions. `window`: their labels; `ends`: the last month of each (YYYY-MM);
     `flows`: the Income and Expenses accounts and their parents, an amount per period; `accounts`: the balances at
     each period's end (a year's December, the year that is not over its last full month; `ends` may stop earlier), with their `kind`, `owner` and `name` (meanings()), `valued` when the owner enters the value (valued()); `owners`: of the assets not closed (owners()); `cash`: in the chosen period, the cash withdrawn and the cash payments entered (cash.beancount): the
-    difference is the cash nobody categorized; `home`: the last full month (the period without one); `last`: the
+    difference is the cash nobody categorized; `split`: the chosen period's expenses as `spent` and `refunds`, by the
+    accounts above and below zero (each with its own postings; Expenses:Cash by its net, in spent); `home`: the last full month (the period without one); `last`: the
     date of the last transaction, where the statements end; `months`: how many months of each year count. A year that is not over
     counts its months up to the last full one, and so do the years before it, as Fava's Trends report compares them; a year before it whose statements
     start after January is left out. An investment account's `invested`: the money put into it by the end, less taken
@@ -195,6 +196,7 @@ def overview(entries, errors, options, rate, period: str | None = None, unit: st
     flows = defaultdict(lambda: defaultdict(Decimal))  # an Income or Expenses account or its parent -> period -> amount
     units = defaultdict(lambda: defaultdict(lambda: defaultdict(Decimal)))  # account -> month (lo: before) -> currency -> units
     cash = [Decimal(0), Decimal(0)]  # in the chosen period: withdrawn (to Expenses:Cash), entered (out of it)
+    own = defaultdict(Decimal)  # in the chosen period: an expense account -> its own postings, without its subaccounts'
     deposits = defaultdict(Decimal)  # month (lo: before) -> money moved into the investment accounts, less taken out
     put = defaultdict(Decimal)  # an investment account -> the money moved into it by the end, less taken out
     for e in led.txns:
@@ -220,6 +222,8 @@ def overview(entries, errors, options, rate, period: str | None = None, unit: st
                     continue
                 if p.account == led.cash and bucket[k] == sel:
                     cash[n < 0] += abs(n)
+                elif root == "Expenses" and bucket[k] == sel:  # the cash moved to categories is no refund
+                    own[p.account] += n
                 for a in acc.parents(p.account):
                     flows[a][bucket[k]] += -n if root == "Income" else n
 
@@ -256,8 +260,15 @@ def overview(entries, errors, options, rate, period: str | None = None, unit: st
     # an asset or debt whose value the owner enters shows at 0 too, from its opening on: its new value is entered there
     closed = {e.account for e in entries if isinstance(e, Close) and key(e.date) <= hi}
     empty = {e.account for e in entries if isinstance(e, Open) and e.account in manual and key(e.date) <= hi} - closed
+    # the chosen period's expenses by account: spent above zero, refunds below (a VAT refund booked as a negative
+    # expense); the app shows them when the refunds outweigh the spending, where the net reads wrong.
+    # shortcut: by account, not by posting: a refund inside an account still above zero counts as spent less.
+    # Expenses:Cash counts in spent as its net (withdrawn less entered): cash moved to categories is spent once, at the
+    # ATM, so spent less refunds is the Expenses total
+    now = own.values()
     return result | {
         "window": names,
+        "split": {"spent": money(sum(n for n in now if n > 0) + cash[0] - cash[1]), "refunds": money(-sum(n for n in now if n < 0))},
         "cash": {"withdrawn": money(cash[0]), "entered": money(cash[1])},
         "ends": [label(k) for k in ends],
         "flows": {a: [money(f.get(w, Decimal(0))) for w in window] for a, f in sorted(flows.items())

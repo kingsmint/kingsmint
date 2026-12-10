@@ -7,6 +7,9 @@ here is the installed version.
 
 ## Unreleased
 
+- The Kingsmint app's cash flow tile says "Income 0 € · Spent 70 € · Refunds +300 €" when a period's refunds (a VAT
+  refund booked as a negative expense) outweigh its spending, not "Expenses −230 €"; the top category's share is then
+  of what was spent, not "−79 % of expenses". Other periods show as before.
 - The Kingsmint app's net worth by year is the balance at each year's end, whichever year is chosen: with the year
   that is not over chosen, the years before showed their balance at the same month (Nov 2021, not Dec 2021).
 - The Kingsmint app shows a change of ten times and more as a multiple ("×66"), not ">+999 %", which did not

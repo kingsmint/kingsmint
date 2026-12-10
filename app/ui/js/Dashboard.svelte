@@ -416,7 +416,12 @@
         title: t("cashFlow"),
         empty: !has && t("noData"),
         value: has && delta(net.at(-1)),
-        sub: has && `${t("income")} ${eur(income.at(-1))} · ${t("expenses")} ${eur(expenses.at(-1))}`,
+        // refunds that outweigh the spending (a VAT refund): what was spent and what came back, not "Expenses −274 €"
+        sub:
+          has &&
+          (expenses.at(-1) < 0 && d.split
+            ? `${t("income")} ${eur(income.at(-1))} · ${t("spent")} ${eur(d.split.spent)} · ${t("refunds")} +${eur(d.split.refunds)}`
+            : `${t("income")} ${eur(income.at(-1))} · ${t("expenses")} ${eur(expenses.at(-1))}`),
         compare: [
           prevOf(net) != null && [t(L.last), delta(prevOf(net))],
           avgOf(net) != null && [t(L.avg), delta(avgOf(net))],
@@ -430,7 +435,7 @@
         title: t("topCategory"),
         empty: !top && t("noData"),
         value: top && eur(top.series.at(-1)),
-        sub: top && `${name(top.account)} · ${pct(top.series.at(-1) / expenses.at(-1))} ${t("ofExpenses")}`,
+        sub: top && `${name(top.account)} · ${pct(top.series.at(-1) / (expenses.at(-1) > 0 ? expenses.at(-1) : d.split.spent))} ${t("ofExpenses")}`,
         compare: [
           top && prevOf(top.series) != null && [t(L.last), eur(prevOf(top.series))],
           top && avgOf(top.series) != null && [t(L.avg), eur(avgOf(top.series))],
