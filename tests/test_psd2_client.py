@@ -59,6 +59,9 @@ class Fake(BaseHTTPRequestHandler):
         return True
 
     def do_GET(self):
+        if self.path == "/v1/billing/plans":  # no sign-in: the device has no ledger yet
+            return self.reply(200, [{"price": "kingsmint_year", "plan": "kingsmint", "name": "Kingsmint", "amount": 4900,
+                                     "currency": "eur", "interval": "year", "trial_days": 30}])
         assert self.authorized()
         self.reply(200, [{"id": "p:BANK_X", "name": "Example Bank", "bic": "EXAMSKBX"}])
 
@@ -73,8 +76,23 @@ class Fake(BaseHTTPRequestHandler):
             fp = base64.urlsafe_b64encode(hashlib.sha256(unb64u(b["public_key"])).digest()).rstrip(b"=").decode()
             if fp not in Fake.allowed:
                 return self.reply(403, {"error": "unknown device"})
-            return self.reply(200, {"access_token": f"token-{b['public_key']}", "expires_in": 900})
+            return self.reply(200, {"access_token": f"token-{b['public_key']}", "expires_in": 900, "plan": "kingsmint",
+                                    "features": ["sync"]})
+        if self.path == "/v1/billing/checkout":
+            assert b == {"price": "kingsmint_year"}
+            return self.reply(200, {"url": "https://checkout.test/pay", "session_id": "cs_test_1"})
+        if self.path == "/v1/billing/activate":
+            key = Ed25519PublicKey.from_public_bytes(unb64u(b["public_key"]))
+            key.verify(unb64u(b["signature"]), f"kingsmint-activate-v1:{b['session_id']}".encode())
+            assert b["session_id"] == "cs_test_1" and b["name"] == "desk"
+            if Fake.paying:
+                Fake.paying -= 1
+                return self.reply(202, {"status": "pending"})
+            Fake.allowed.add(base64.urlsafe_b64encode(hashlib.sha256(unb64u(b["public_key"])).digest()).rstrip(b"=").decode())
+            return self.reply(201, {"fingerprint": "fp", "plan": "kingsmint"})
         assert self.authorized()
+        if self.path == "/v1/billing/portal":
+            return self.reply(200, {"url": "https://billing.test/session"})
         if self.path == "/v1/psd2/consents":
             return self.reply(200, {"consent_id": "p:c-1", "link": "https://bank.test/consent"})
         if self.path == "/v1/psd2/consents/p%3Ac-1/complete":
@@ -125,7 +143,7 @@ def server(tmp_path, monkeypatch):
     monkeypatch.setattr(keyring, "set_password", lambda s, u, p: store.__setitem__((s, u), p))
     httpd = ThreadingHTTPServer(("localhost", 0), Fake)
     threading.Thread(target=httpd.serve_forever, daemon=True).start()
-    Fake.allowed, Fake.log, Fake.pending = set(), [], 0
+    Fake.allowed, Fake.log, Fake.pending, Fake.paying = set(), [], 0, 0
     opened = []
     monkeypatch.setattr(psd2_client.webbrowser, "open", opened.append)
     monkeypatch.setattr(psd2_client, "POLL", 0)
@@ -331,3 +349,21 @@ def test_a_paused_consent_and_the_limits(server, tmp_path, monkeypatch):
     s = {c["file"]: c for c in psd2_client.status()["consents"]}
     assert s["a.consent"]["next_fetch"] and s["b.consent"]["left"] == 2 and s["b.consent"]["next_fetch"]
     assert psd2_client.fetch_data(only=["b.consent"])["consents"][0]["file"] == "b.consent"
+
+
+def test_subscribe_activate_portal(server, tmp_path):
+    """A purchase: the plans and the payment page need no sign-in; activating signs the session id with a new device
+    key and waits while the user pays; the device then signs in with the plan's features and opens the portal."""
+    psd2_client.set_server(server.pop("url"))
+    assert psd2_client.plans()[0]["price"] == "kingsmint_year"
+    r = psd2_client.checkout("kingsmint_year")  # no key yet: without a sign-in
+    assert r == {"url": "https://checkout.test/pay", "session_id": "cs_test_1"}
+    assert not any(p == "/v1/auth/challenge" for p, _ in Fake.log)
+    Fake.paying = 1
+    assert psd2_client.activate(" cs_test_1 ", "desk") == {"status": "pending"}
+    assert psd2_client.activate("cs_test_1", "desk") == {"status": "active", "plan": "kingsmint"}
+    assert psd2_client.account() == {"plan": "kingsmint", "features": ["sync"]}
+    assert psd2_client.portal() == "https://billing.test/session"
+    Fake.log.clear()
+    assert psd2_client.checkout("kingsmint_year")["session_id"] == "cs_test_1"  # subscribing again: signed in
+    assert [p for p, _ in Fake.log][-1] == "/v1/billing/checkout" and Fake.log[0][0] == "/v1/auth/challenge"

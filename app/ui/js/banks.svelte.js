@@ -13,6 +13,8 @@ export const SOON = 14; // days before a consent ends that the page warns
 
 export const banks = $state({
   status: null, // psd2_status: { available, server, fingerprint, consents, banks, default_server }
+  account: null, // billing_status: { available, plan, features, error }
+  paying: null, // a payment page is open: { session_id, until }
   accounts: [], // accounts_overview: [{ account, currency, balance, iban, closed }]
   error: "",
   syncing: [], // the consent files being fetched
@@ -28,14 +30,22 @@ export const banks = $state({
   viewer: null, // the statement viewer: { account, list (statements, oldest first), index }
 });
 
-// The ledger's kingsmint has `psd2`, and the ledger a kingsmint server: the subscription's features are on.
-export const subscribed = () => !!(banks.status?.available && banks.status.server);
+// A feature of the ledger's plan ("sync", "ai", "psd2"); unknown features (an older server or kingsmint, no answer)
+// hide nothing.
+export const has = (f) => !banks.account?.available || !banks.account.features || banks.account.features.includes(f);
+// The ledger's kingsmint has `psd2`, the ledger a kingsmint server, and its plan the banks.
+export const subscribed = () => !!(banks.status?.available && banks.status.server && has("psd2"));
 export const consents = () => (banks.status?.available ? banks.status.consents : []);
 
 export async function loadBanks() {
   try {
-    const [status, accounts] = await Promise.all([rpc("psd2_status"), rpc("accounts_overview").catch(() => [])]);
+    const [status, accounts, account] = await Promise.all([
+      rpc("psd2_status"),
+      rpc("accounts_overview").catch(() => []),
+      rpc("billing_status").catch(() => null),
+    ]);
     banks.status = status;
+    banks.account = account;
     banks.accounts = accounts;
     banks.error = "";
   } catch (e) {
@@ -124,6 +134,39 @@ export function openConnect(renew = null) {
   }
   banks.renew = renew;
   banks.connectOpen = true;
+}
+
+// Opens Stripe's payment page for `price` and waits until the payment is there: true once this device is in the
+// subscription's ledger, false when cancelled.
+export async function subscribe(price) {
+  const r = await rpc("billing_checkout", { price });
+  const p = { session_id: r.session_id, until: Date.now() + WAIT };
+  banks.paying = p;
+  await invoke("open_url", { url: r.url });
+  try {
+    while (banks.paying === p) {
+      if ((await rpc("billing_activate", { session_id: p.session_id })).status !== "pending") {
+        await loadBanks();
+        return true;
+      }
+      if (Date.now() > p.until) throw new Error(t("billingTimeout"));
+      await new Promise((ok) => setTimeout(ok, POLL));
+    }
+    return false;
+  } finally {
+    if (banks.paying === p) banks.paying = null;
+  }
+}
+
+// The activation code of a purchase on the web (its checkout's session id).
+export async function activate(code) {
+  if ((await rpc("billing_activate", { session_id: code })).status === "pending") throw new Error(t("billingPending"));
+  await loadBanks();
+  return true;
+}
+
+export async function openPortal() {
+  await invoke("open_url", { url: (await rpc("billing_portal")).url });
 }
 
 // Starts the consent, opens the bank in the browser, and waits for it: the finished consent (with the accounts the

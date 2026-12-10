@@ -4,6 +4,7 @@
 <script>
   import { t } from "./i18n.js";
   import { app } from "./app.svelte.js";
+  import { has } from "./banks.svelte.js";
   import { phones as sync } from "./phones.svelte.js";
   import { rpc } from "./util.js";
 
@@ -57,7 +58,7 @@
   const day = (ms) => (ms ? new Date(ms).toLocaleDateString(app.lang) : "");
 </script>
 
-{#if status?.available}
+{#if status?.available && has("sync")}
   <div class="inbox-page wa-stack wa-gap-s">
     <h2>{t("phones")}</h2>
     <p class="muted">{t("phonesNote")}</p>

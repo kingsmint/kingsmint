@@ -121,6 +121,7 @@ class Client:
 
     def __init__(self, base: str, key):
         self.base, self.key, self.token, self.until = base, key, None, 0.0
+        self.plan = self.features = None  # the sign-in's; features None: a server without plans (all of them)
 
     def http(self, method, url, body=None, headers=None):
         raw = isinstance(body, bytes)  # an encrypted sync body (sync_client)
@@ -159,6 +160,7 @@ class Client:
                                 f"allowlist: {fingerprint(self.key)}") from None
             raise
         self.token, self.until = t["access_token"], time.time() + t["expires_in"] - 30
+        self.plan, self.features = t.get("plan"), t.get("features")
 
     def call(self, method, path, body=None, headers=None):
         if not self.token or self.until < time.time():
@@ -181,6 +183,48 @@ def device(url=None):
         set_server(url)
     key = device_key(create=True)
     print(f"device key in the system keychain; fingerprint for the server's allowlist: {fingerprint(key)}")
+
+
+def account(c=None) -> dict:
+    """The plan of this device's ledger and its features ("sync", "ai", "psd2"), from the server's sign-in."""
+    c = c or client()
+    c.login()
+    return {"plan": c.plan, "features": c.features}
+
+
+def plans() -> list:
+    """The subscriptions on sale: [{price, plan, name, amount (cents), currency, interval, trial_days}]."""
+    c = Client(server(), None)
+    return c.http("GET", f"{c.base}/v1/billing/plans")
+
+
+def checkout(price) -> dict:
+    """Stripe's payment page for `price` (one of plans()): {url, session_id}. The app opens the url in the system
+    browser, then activates with the session id. A device of a ledger whose subscription ended signs in, so the
+    ledger keeps its customer and its devices."""
+    try:
+        return client().call("POST", "/v1/billing/checkout", {"price": price})
+    except Psd2Error as e:
+        if "does not know this device" not in str(e) and "has no key" not in str(e):
+            raise
+    c = Client(server(), None)  # no ledger yet
+    return c.http("POST", f"{c.base}/v1/billing/checkout", {"price": price})
+
+
+def activate(session_id, name) -> dict:
+    """One try to join this device to the ledger of a paid checkout; its session id is also the activation code of a
+    purchase on the web. {"status": "pending"} while the user pays, else {"status": "active", "plan": plan}."""
+    key, session_id = device_key(create=True), session_id.strip()
+    c = Client(server(), key)
+    r = c.http("POST", f"{c.base}/v1/billing/activate",
+               {"session_id": session_id, "public_key": b64u(public(key)), "name": name[:64],
+                "signature": b64u(key.sign(f"kingsmint-activate-v1:{session_id}".encode()))})
+    return {"status": "pending"} if r.get("status") == "pending" else {"status": "active", "plan": r["plan"]}
+
+
+def portal(c=None) -> str:
+    """Stripe's customer portal for the ledger's subscription: the card, invoices, another plan, cancelling."""
+    return (c or client()).call("POST", "/v1/billing/portal")["url"]
 
 
 def consent_file(consent_id) -> Path:

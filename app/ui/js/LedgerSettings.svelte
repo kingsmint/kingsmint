@@ -4,7 +4,7 @@
 <script>
   import { t, tAgent } from "./i18n.js";
   import { app } from "./app.svelte.js";
-  import { banks, loadBanks } from "./banks.svelte.js";
+  import { banks, loadBanks, openPortal } from "./banks.svelte.js";
   import { accountLabel } from "./accounts.js";
   import { tell } from "./tasks.js";
   import Phones from "./Phones.svelte";
@@ -111,6 +111,25 @@
     </form>
   </div>
 
+  {#if banks.account?.available}
+    {@const plan = banks.account.plan}
+    <div class="inbox-page wa-stack wa-gap-xs">
+      <h2>{t("billing")}</h2>
+      {#if plan}
+        <div class="row wa-split"><span>{t("billingPlan")}</span><span>{t(`plan_${plan}`)}</span></div>
+      {/if}
+      {#if !plan || plan === "none"}<p class="muted">{t("billingNone")}</p>{/if}
+      <div class="wa-cluster wa-gap-s">
+        {#if !plan || plan === "none"}
+          <wa-button variant="brand" onclick={() => (banks.offer = true)}>{t("billingSubscribe")}</wa-button>
+        {/if}
+        {#if plan && plan !== "owner"}
+          <wa-button onclick={() => openPortal().catch((e) => (error = String(e)))}>{t("billingManage")}</wa-button>
+        {/if}
+      </div>
+      {#if banks.account.error}<p class="error">{banks.account.error}</p>{/if}
+    </div>
+  {/if}
   {#if banks.status?.available && banks.status.server}
     <div class="inbox-page wa-stack wa-gap-xs">
       <h2>{t("banks")}</h2>

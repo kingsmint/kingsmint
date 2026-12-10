@@ -25,6 +25,7 @@ import functools
 import json
 import logging
 import os
+import platform
 import re
 import sys
 import threading
@@ -565,6 +566,42 @@ def make_app(ledger: Path, ui: Path):
     def psd2_complete(consent_id: str, bank: str, bank_id: str | None = None, replaces: str | None = None) -> dict:
         return psd2_client.finish(consent_id, bank=bank, bank_id=bank_id, replaces=replaces)
 
+    # The subscription (Stripe, through the kingsmint server). The payment page opens in the system browser; the app
+    # then asks billing_activate until the payment is there. A purchase on the web gives its session id as a code.
+    def billing_status() -> dict:
+        """The ledger's `plan` (None: no subscription) and `features` (None: unknown, a server without plans or no
+        answer, which hides nothing); `error` when the server did not answer."""
+        s = psd2_status()
+        if not s.get("available") or not hasattr(psd2_client, "account"):  # the ledger's kingsmint is older
+            return {"available": False}
+        if not s.get("fingerprint"):
+            return {"available": True, "plan": None, "features": []}
+        try:
+            return {"available": True, **psd2_client.account()}
+        except psd2_client.Psd2Error as e:
+            if "does not know this device" in str(e):  # a key without a subscription
+                return {"available": True, "plan": None, "features": []}
+            return {"available": True, "plan": None, "features": None, "error": str(e)}
+
+    def billing_server():
+        if not (psd2_client.folder() / "server.json").exists():  # the first purchase: kingsmint's server
+            psd2_client.set_server(DEFAULT_SERVER)
+
+    def billing_plans() -> list:
+        billing_server()
+        return psd2_client.plans()
+
+    def billing_checkout(price: str) -> dict:
+        billing_server()
+        return psd2_client.checkout(price)
+
+    def billing_activate(session_id: str) -> dict:
+        billing_server()
+        return psd2_client.activate(session_id, platform.node() or "desktop")
+
+    def billing_portal() -> dict:
+        return {"url": psd2_client.portal()}
+
     def accounts_overview() -> list:
         """The asset accounts with a statement source (an IBAN or a broker number): balance, currency, IBAN, and
         whether it is closed. The page shows them with the imported periods (`inbox`) and the connected banks."""
@@ -777,6 +814,9 @@ def make_app(ledger: Path, ui: Path):
                          "versions_restore": exclusive(versions_restore), "versions_save": versions_save,
                          "psd2_status": psd2_status, "psd2_device": psd2_device, "psd2_banks": psd2_banks,
                          "psd2_connect": psd2_connect, "psd2_complete": psd2_complete, "psd2_sync": psd2_sync,
+                         "billing_status": billing_status, "billing_plans": billing_plans,
+                         "billing_checkout": billing_checkout, "billing_activate": billing_activate,
+                         "billing_portal": billing_portal,
                          "accounts_overview": accounts_overview, "psd2_add_accounts": psd2_add_accounts,
                          "import_statements": import_statements,
                          "account_documents": account_documents, "account_rename": account_rename,
