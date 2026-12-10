@@ -337,6 +337,20 @@
   const worth = $derived(
     d?.accounts?.length ? d.window.map((_, i) => sum(d.accounts.map((a) => a.history[i]))) : null,
   );
+  // The charts over periods: the window that ends at the latest period (an older period: a page back from it, as
+  // long as the latest window), with the chosen period marked, so a click on a bar does not move or shrink the chart.
+  // `cw`: that answer of the server, `d` while it loads or when it is of another unit.
+  const cw = $derived(charted?.unit === d?.unit ? charted : d);
+  const cwFlow = (a) => cw?.flows?.[a] ?? cw?.window?.map(() => 0) ?? [];
+  const cwIncome = $derived(cwFlow("Income"));
+  const cwExpenses = $derived(cwFlow("Expenses"));
+  const cwNet = $derived(cwIncome.map((v, i) => v - cwExpenses[i]));
+  const cwRates = $derived(cwIncome.map((v, i) => (v > 0 ? cwNet[i] / v : 0)));
+  // summed over the chart's own window: the balances of another window are of other periods
+  const cwWorth = $derived(
+    cw?.accounts?.length ? cw.window.map((_, i) => sum(cw.accounts.map((a) => a.history[i]))) : null,
+  );
+  const cwMark = $derived(((i) => (i >= 0 ? i : null))(cw?.window?.indexOf(d?.period) ?? -1));
   // the investment accounts: the money put in less taken out (server/dashboard.py), and the gain over it
   const gains = $derived.by(() => {
     const inv = d?.investments;
@@ -602,6 +616,29 @@
     loadRec();
   }
 
+  let charted = $state(null); // the charts' answer (cw)
+  const windows = new Map(); // "unit/period" -> the server's answer for a chart's window; emptied when the ledger changes
+  function windowOf(unit, period) {
+    const k = `${unit}/${period}`;
+    if (!windows.has(k)) windows.set(k, rpc("dashboard", { unit, period }).catch((e) => (windows.delete(k), Promise.reject(e))));
+    return windows.get(k);
+  }
+  // the window of the charts for the answer `r` of the load `n`: d.periods are consecutive, the newest first
+  async function loadCharts(r, n) {
+    const back = r.periods?.indexOf(r.period) ?? -1;
+    const latest = r.periods?.[0];
+    if (back < 0) return (charted = r);
+    if (back === 0) windows.set(`${r.unit}/${latest}`, Promise.resolve(r));
+    try {
+      const head = await windowOf(r.unit, latest);
+      const size = head.window.length;
+      const end = size < 2 || back < size ? latest : r.periods[Math.floor(back / size) * size];
+      const page = end === latest ? head : await windowOf(r.unit, end);
+      if (n === loads) charted = page;
+    } catch {
+      if (n === loads) charted = r; // the chosen period's window, as before
+    }
+  }
   let loads = 0; // the last request: an older answer that comes later is dropped, it is of another period or unit
   let failure = $state(""); // the server's error of the last load: shown with Try again, not the old numbers alone
   async function load() {
@@ -611,6 +648,7 @@
       if (n !== loads) return;
       d = r;
       failure = "";
+      loadCharts(r, n);
     } catch (e) {
       // no ledger's server yet: the start screen; with a ledger open, an error the owner sees and can leave
       if (n === loads && app.current) {
@@ -650,7 +688,7 @@
       .then((r) => (rec = r))
       .catch(() => {});
   }
-  const reload = () => (load(), loadRec());
+  const reload = () => (windows.clear(), load(), loadRec());
   function loadTags() {
     rpc("tags")
       .then((r) => (tagged = r))
@@ -1909,8 +1947,9 @@
           colors={[FAVA[6], FAVA[3]]}
           bySign
           unit={money}
-          rows={d.window.map((m, i) => [periodShort(m), net[i]])}
-          onselect={(i) => pick(d.window[i])}
+          rows={cw.window.map((m, i) => [periodShort(m), cwNet[i]])}
+          mark={cwMark}
+          onselect={(i) => pick(cw.window[i])}
         />
       </section>
       <section class="card">
@@ -2109,8 +2148,9 @@
       colors={[FAVA[0]]}
       unit={money}
       average={avgOf(s)}
-      rows={d.window.map((m, i) => [periodShort(m), s[i]])}
-      onselect={(i) => pick(d.window[i])}
+      rows={cw.window.map((m, i) => [periodShort(m), cwFlow(view.account)[i]])}
+      mark={cwMark}
+      onselect={(i) => pick(cw.window[i])}
     />
     {#if list.length}
       <table>
@@ -2234,8 +2274,9 @@
       columns={[t(unit), t("income"), t("expenses")]}
       colors={[FAVA[6], FAVA[3]]}
       unit={money}
-      rows={d.window.map((m, i) => [periodShort(m), income[i], expenses[i]])}
-      onselect={(i) => pick(d.window[i])}
+      rows={cw.window.map((m, i) => [periodShort(m), cwIncome[i], cwExpenses[i]])}
+      mark={cwMark}
+      onselect={(i) => pick(cw.window[i])}
     />
     <table>
       <thead>
@@ -2245,26 +2286,26 @@
         </tr>
       </thead>
       <tbody>
-        {#each d.window.map((m, i) => i).reverse() as i}
+        {#each cw.window.map((m, i) => i).reverse() as i}
           <tr
             class="link"
-            class:on={d.window[i] === d.period}
+            class:on={cw.window[i] === d.period}
             onclick={() => {
-              pick(d.window[i]);
+              pick(cw.window[i]);
               go({ name: "account", account: "Expenses" });
             }}
           >
-            <td>{periodName(d.window[i])}</td>
+            <td>{periodName(cw.window[i])}</td>
             <td
               class="num"
               onclick={(e) => {
                 e.stopPropagation();
-                pick(d.window[i]);
+                pick(cw.window[i]);
                 go({ name: "account", account: "Income" });
-              }}>{eur(income[i])}</td
+              }}>{eur(cwIncome[i])}</td
             >
-            <td class="num">{eur(expenses[i])}</td>
-            <td class="num" data-state={net[i] < 0 ? "bad" : ""}>{delta(net[i])}</td>
+            <td class="num">{eur(cwExpenses[i])}</td>
+            <td class="num" data-state={cwNet[i] < 0 ? "bad" : ""}>{delta(cwNet[i])}</td>
           </tr>
         {/each}
       </tbody>
@@ -2292,7 +2333,8 @@
         <span><i class={`dot part-${g.id}`}></i>{t(g.title)} {eur(g.total)}</span>
       {/each}
     </div>
-    {#if worthChart}
+    <!-- the chart's window may have no balances at all (a later page of an older period): no chart then -->
+    {#if worthChart && cwWorth}
       <!-- the line says where it is, the bars how it got there: its move in each period -->
       <Chart
         type="bar"
@@ -2302,8 +2344,9 @@
         lines={[t("netWorth")]}
         lineScale
         unit={money}
-        rows={d.window.map((m, i) => [periodShort(m), i ? worth[i] - worth[i - 1] : null, worth[i]])}
-        onselect={(i) => pick(d.window[i])}
+        rows={cw.window.map((m, i) => [periodShort(m), i ? cwWorth[i] - cwWorth[i - 1] : null, cwWorth[i]])}
+        mark={cwMark}
+        onselect={(i) => pick(cw.window[i])}
       />
     {/if}
     </div>
@@ -2328,8 +2371,9 @@
       bySign
       unit={PERCENT}
       average={avgRate == null ? null : avgRate * 100}
-      rows={d.window.map((m, i) => [periodShort(m), Math.round(rates[i] * 1000) / 10])}
-      onselect={(i) => pick(d.window[i])}
+      rows={cw.window.map((m, i) => [periodShort(m), Math.round(cwRates[i] * 1000) / 10])}
+      mark={cwMark}
+      onselect={(i) => pick(cw.window[i])}
     />
     {#if prevOf(income) != null}
       <h2>{t("moved")}</h2>
