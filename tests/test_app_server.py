@@ -727,3 +727,18 @@ def test_categories_offered_by_shop(tmp_path):
     rows = methods["transactions"]("2026-01", "2026-01")["rows"]
     last = next(r for r in rows if r["narration"] == "Shop One City 09:15")
     assert methods["entry"](hash=last["hash"])["suggested"] == ["Expenses:Food"]
+    assert methods["transactions"]("2026-01", "2026-01")["suggested"]["Shop One City"] == ["Expenses:Food"]
+
+
+def test_categories_used_lately():
+    """The picker's filler: the categories most used in the 90 days up to the last transaction, never Uncategorized."""
+    import dashboard
+
+    text = card_payments() + "2025-01-01 open Expenses:Old\n2025-01-01 open Assets:Cash\n2026-01-01 open Expenses:Uncategorized\n"
+    text += "".join(f'2025-06-{d:02d} * "Old shop" ""\n  Assets:Cash\n  Expenses:Old  1 EUR\n' for d in range(1, 20))
+    text += "".join(f'2026-01-{d:02d} * "New" ""\n  Assets:Bank\n  Expenses:Uncategorized  1 EUR\n' for d in range(1, 20))
+    entries, errors, _ = loader.load_string(text)
+    assert not errors, errors
+    offer = dashboard.suggestions(entries)
+    assert offer["used"][0] == "Expenses:Rent" and "Expenses:Old" not in offer["used"]
+    assert "Expenses:Uncategorized" not in offer["used"] and offer["payees"]["New"] == []

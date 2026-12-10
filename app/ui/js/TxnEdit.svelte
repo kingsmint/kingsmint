@@ -53,7 +53,7 @@
         <tr>
           <td>
             {#if picking === i}
-              <CategoryPicker accounts={txn.accounts} suggested={txn.suggested} value={r.account}
+              <CategoryPicker accounts={txn.accounts} suggested={txn.suggested} used={txn.used} value={r.account}
                 pick={(a) => ((r.account = a), (picking = -1))} cancel={() => (picking = -1)} />
             {:else}
               <button type="button" class="cat" class:empty={!r.account} onclick={() => (picking = i)}

@@ -9,7 +9,7 @@ import functools
 import math
 import re
 import string
-from collections import defaultdict
+from collections import Counter, defaultdict
 from dataclasses import asdict, dataclass
 from decimal import Decimal
 from statistics import median
@@ -284,6 +284,24 @@ def generic_payees(entries) -> frozenset[str]:
     r = frozenset(p for p, n in seen.items() if len(n) >= 10 and len(cats[p]) >= 4)
     _last_generic = (entries, r)
     return r
+
+
+def suggestions(entries) -> dict:
+    """The categories a category picker offers first: `payees`, by a payment's title (`named`), the categories its
+    payments went to, the most used first (5); `used`, the most used in the 90 days up to the last transaction (8),
+    which fill the picker after the payee's and the ones picked last. Uncategorized is never offered."""
+    generic = generic_payees(entries)
+    txns = [e for e in entries if isinstance(e, Transaction)]
+    last = max((e.date for e in txns), default=dt.date.today())
+    by, used = defaultdict(Counter), Counter()
+    for e in txns:
+        cats = [p.account for p in e.postings[1:]
+                if p.account.split(":")[0] in ("Expenses", "Income") and not p.account.endswith(":Uncategorized")]
+        by[named(e, generic)["title"]].update(cats)
+        if e.date > last - dt.timedelta(days=90):
+            used.update(cats)
+    return {"payees": {t: [a for a, _ in c.most_common(5)] for t, c in by.items()},
+            "used": [a for a, _ in used.most_common(8)]}
 
 
 def named(e, generic: frozenset[str]) -> dict:
