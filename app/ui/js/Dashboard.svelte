@@ -389,6 +389,10 @@
   const cash = $derived(runway && cashOf(runway));
   const level = (months) => (months >= d.goal ? "good" : months >= d.goal / 2 ? "warn" : "bad");
   const areas = $derived(d?.flows ? parts("Expenses").filter((c) => c.series.at(-1) > 0) : []);
+  // what the import could not categorize in the period, income and expenses
+  const unsorted = $derived(
+    sum(Object.entries(d?.flows ?? {}).filter(([a]) => a.endsWith(":Uncategorized")).map(([, s]) => Math.abs(s.at(-1) ?? 0))),
+  );
 
   // the tiles: a main number, a line under it, the comparisons, a small chart, a state, and the detail they open;
   // `empty` says why data are missing
@@ -654,11 +658,15 @@
       // in the overview, or on the page or the panel around it (a closed dialog leaves the focus there)
       const around = e.target === document.body || (root && e.target.contains?.(root));
       const here = root?.contains(e.target) || (around && dock?.activePanel?.id === id);
-      const own = e.target.closest?.("select, input, textarea, wa-radio-group, wa-dialog, [role=radiogroup]");
+      const own = e.target.closest?.("select, input, textarea, wa-radio-group, wa-dialog, wa-dropdown, [role=radiogroup]");
       if (!here || !visible(id) || own || root?.querySelector("wa-dialog[open]")) return;
       if (e.key === "Escape" && view.name !== "overview") up();
       if (e.key === "ArrowLeft" && older) pick(older);
       if (e.key === "ArrowRight" && newer) pick(newer);
+      if ((e.key === "ArrowDown" || e.key === "ArrowUp") && pager) {
+        e.preventDefault();
+        stepTxn(e.key === "ArrowDown" ? 1 : -1);
+      }
     };
     addEventListener("keydown", key);
     // back and forward: the view of that step, in front; a step into Fava shows that Fava view
@@ -793,8 +801,11 @@
   const marked = (flag, accounts) => flag === "!" && !accounts.some((a) => a.endsWith("Uncategorized"));
   const markedRow = (r) => marked(r.flag, [r.account, ...r.others]);
   const markedTxn = (x) => marked(x.flag, x.postings.map((p) => p.account));
+  // the payments the import gave no category (Expenses:Uncategorized, Income:Uncategorized)
+  const uncategorized = (r) => [r.account, ...r.others].some((a) => a.endsWith("Uncategorized"));
   const matches = (r) =>
     (!listView.flagged || markedRow(r)) &&
+    (!listView.uncategorized || uncategorized(r)) &&
     (!listView.tag || r.tags?.includes(listView.tag)) &&
     (!listView.payee || r.payee === listView.payee || r.title === listView.payee) &&
     (!search ||
@@ -816,6 +827,9 @@
   // the flagged transactions among the rows the other filters show; a split's rows are one transaction
   const flaggedCount = $derived(
     new Set((rows ?? []).filter((r) => r.date >= range.start && markedRow(r) && matches(r) && inDays(r)).map(keyOf)).size,
+  );
+  const uncategorizedCount = $derived(
+    new Set((rows ?? []).filter((r) => r.date >= range.start && uncategorized(r) && matches(r) && inDays(r)).map(keyOf)).size,
   );
   // the same filter in the period before
   const before = $derived(
@@ -1037,6 +1051,15 @@
   // a transaction's detail, its way back the view it was opened from
   const openTxn = (r) =>
     go({ name: "txn", hash: r.hash, id: r.id, parent: view.name === "txn" ? view.parent : $state.snapshot(view) });
+  // the open transaction's place in the list beside it, a split's rows as one: { list, i }; null without the list
+  const pager = $derived.by(() => {
+    if (view.name !== "txn" || listView === view || !shown) return null;
+    const list = shown.filter((r, i, a) => a.findIndex((x) => keyOf(x) === keyOf(r)) === i);
+    const i = list.findIndex(isOpen);
+    return i < 0 ? null : { list, i };
+  });
+  // the transaction `n` rows below (1) or above (-1) the open one; nothing past the list's ends
+  const stepTxn = (n) => pager?.list[pager.i + n] && openTxn(pager.list[pager.i + n]);
   // whether a row is the transaction that shows: by its id, which a change keeps
   const isOpen = (r) => view.name === "txn" && (view.id ? view.id === r.id : view.hash === r.hash);
   const editInFava = (hash) => fava(`/ledger/journal/?time=${encodeURIComponent(favaTime)}#context-${hash}`);
@@ -1124,6 +1147,8 @@
     const list = categoriesOf(txn);
     if (list[i].account === account) return;
     const ref = refOf(txn);
+    // an uncategorized payment done: the next one of the list opens, so they are done one by one
+    const next = list[i].account.endsWith("Uncategorized") && pager?.list[pager.i + 1];
     const before = asPostings(list);
     const postings = asPostings(list.map((p, j) => (j === i ? { ...p, account } : p)));
     list[i].account = account; // shows at once, with its message; the transaction the server gives back replaces it
@@ -1132,6 +1157,7 @@
       if (shows(ref)) categoriesOf(txn).forEach((p, j) => before[j] && (p.account = before[j].account));
     });
     // the error's toast replaced the message; a change typed since stays
+    if (next) openTxn(next);
     if (!(await saved) && !waiting && shows(ref)) list[i].account = before[i].account;
   }
   async function typed(key, value) {
@@ -1548,6 +1574,17 @@
               ><wa-icon name="flag"></wa-icon> {markedTxn(txn) ? t("unflag") : t("flag")}</button
             >
           {/if}
+          {#if pager}
+            <span class="pager">
+              <button type="button" class="arrow" disabled={!pager.i} title={t("previousTxn")} onclick={() => stepTxn(-1)}
+                ><wa-icon name="chevron-up"></wa-icon></button
+              >
+              <span class="muted num">{t("txnOf", { n: pager.i + 1, m: pager.list.length })}</span>
+              <button type="button" class="arrow" disabled={pager.i === pager.list.length - 1} title={t("nextTxn")}
+                onclick={() => stepTxn(1)}><wa-icon name="chevron-down"></wa-icon></button
+              >
+            </span>
+          {/if}
           {#if listView !== view}
             <button type="button" class="action close" title={t("closeDetail")} onclick={up}
               ><wa-icon name="panel-right-close"></wa-icon> {t("close")}</button
@@ -1874,6 +1911,14 @@
           {/each}
         </ul>
         <p class="muted note">{t(L.note)}</p>
+        {#if unsorted}
+          <!-- what the import could not categorize in the period: its transactions, to categorize one by one -->
+          <p class="muted note">
+            <button type="button" class="more" title={t("uncategorizedTitle")} onclick={() => go({ name: "txns", uncategorized: true })}
+              >{t("uncategorizedLine", { amount: eur(unsorted) })}</button
+            >
+          </p>
+        {/if}
         {#if d.cash?.withdrawn || d.cash?.entered}
           <!-- cash: withdrawn, entered in cash.beancount, and the rest that stays in the cash account (km-role cash) -->
           <p class="muted note">
@@ -2328,6 +2373,16 @@
       {:else if flaggedCount}
         <button type="button" class="chip pick-tag" title={t("flaggedTitle")} onclick={() => go({ ...listView, flagged: true })}
           ><wa-icon name="flag"></wa-icon> {t("flaggedFilter")} ({flaggedCount})</button
+        >
+      {/if}
+      {#if listView.uncategorized}
+        <span class="chip">
+          <b>{t("uncategorizedFilter")}</b>
+          <button type="button" title={t("removeFilter")} onclick={() => go({ ...listView, uncategorized: undefined })}><wa-icon name="x"></wa-icon></button>
+        </span>
+      {:else if uncategorizedCount}
+        <button type="button" class="chip pick-tag" title={t("uncategorizedTitle")} onclick={() => go({ ...listView, uncategorized: true })}
+          >{t("uncategorizedFilter")} ({uncategorizedCount})</button
         >
       {/if}
       {#if listView.days}
