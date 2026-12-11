@@ -49,7 +49,11 @@
   // the template's boundary, where an error has no way back
   // a bank update's new transactions (ids) are for that moment: a saved view opens without them
   const sound = (v) =>
-    v && typeof v.name === "string" && (v.name !== "account" || typeof v.account === "string") ? { ...v, ids: undefined } : null;
+    v && typeof v.name === "string" && (v.name !== "account" || typeof v.account === "string")
+      ? unbounded({ ...v, ids: undefined })
+      : null;
+  // all the ledger's transactions without a filter: a saved one opens at the period instead (it may be very long)
+  const unbounded = (v) => (v.name === "txns" && v.all && !v.tag && !v.payee && !v.account ? { ...v, all: undefined } : v);
   let unit = $state(start.unit === "year" ? "year" : "month"); // "month" or "year"
   let period = $state(fits(start.unit, start.period)); // the chosen month (YYYY-MM) or year (YYYY); null: the last full month, or its year
   let d = $state(null); // what rpc("dashboard") gives
@@ -840,6 +844,8 @@
       prevEnd: d.ends.at(-2),
     },
   );
+  const ROWS = 500; // the rows a list shows at first, and each "show more"
+  let limit = $state(ROWS);
   let asked = 0; // the last request: an older answer that comes later is dropped
   let rowsOf = ""; // the request whose rows show
   $effect(() => {
@@ -848,7 +854,7 @@
     const { prevStart, start, end } = range;
     const args = { start: prevStart ?? start, end, ...(listView.account && { account: listView.account }) };
     // other rows: none until they come; the same rows again (after a change): the old ones until then, no flash
-    if (JSON.stringify(args) !== rowsOf) (rows = null), (chosen = []);
+    if (JSON.stringify(args) !== rowsOf) (rows = null), (chosen = []), (limit = ROWS);
     rowsOf = JSON.stringify(args);
     rpc("transactions", args)
       // rows asked while a change waits (the file watcher's reload after an earlier change) would take back what
@@ -1531,6 +1537,9 @@
     >
   {:else if on}
     <wa-icon name="flag" class="flag" title={t("flaggedTitle")}></wa-icon>
+  {:else}
+    <!-- the button's room, so the amounts of all rows line up -->
+    <span class="flag-toggle" aria-hidden="true" style="visibility: hidden"><wa-icon name="flag"></wa-icon></span>
   {/if}
 {/snippet}
 
@@ -2453,7 +2462,7 @@
         <span class="chip">
           <span>{t("payee")}</span>
           <b>{listView.payee}</b>
-          <button type="button" title={t("removeFilter")} onclick={() => go({ ...listView, payee: undefined })}><wa-icon name="x"></wa-icon></button>
+          <button type="button" title={t("removeFilter")} onclick={() => go({ ...listView, payee: undefined, all: undefined, days: undefined })}><wa-icon name="x"></wa-icon></button>
         </span>
       {/if}
       <!-- a tag: its transactions over all its months; chosen, a chip as the payee's; else a menu of the tags -->
@@ -2461,10 +2470,10 @@
         <span class="chip">
           <span>{t("tag")}</span>
           <b>#{listView.tag}</b>
-          <button type="button" title={t("removeFilter")} onclick={() => go({ ...listView, tag: undefined })}><wa-icon name="x"></wa-icon></button>
+          <button type="button" title={t("removeFilter")} onclick={() => go({ ...listView, tag: undefined, all: listView.wasAll, wasAll: undefined, days: undefined })}><wa-icon name="x"></wa-icon></button>
         </span>
       {:else if tagged?.tags?.length}
-        <wa-dropdown distance="6" onwa-select={(e) => go({ ...listView, tag: e.detail.item.value, all: true, days: undefined })}>
+        <wa-dropdown distance="6" onwa-select={(e) => go({ ...listView, tag: e.detail.item.value, all: true, wasAll: listView.all, days: undefined })}>
           <button slot="trigger" type="button" class="chip pick-tag"
             ><span>{t("tag")}</span><wa-icon name="chevron-down"></wa-icon></button
           >
@@ -2637,7 +2646,7 @@
         <!-- the days, the newest first, each with its sum; a row: the payee over what it is, the amount over the
              running total -->
         <ul class="txlist">
-          {#each shown as r, i (i)}
+          {#each shown.slice(0, limit) as r, i (i)}
             {@const m = r.date.slice(0, 7)}
             {#if (listView.all || unit === "year") && (i === 0 || shown[i - 1].date.slice(0, 7) !== m)}
               <li class="month"><span>{periodName(m)}</span><span class="num">{cents(sums[m])}</span></li>
@@ -2681,6 +2690,9 @@
             </li>
           {/each}
         </ul>
+        {#if shown.length > limit}<!-- a long list (all of a large ledger) in parts: the page stays quick -->
+          <button type="button" class="more" onclick={() => (limit += ROWS)}>{t("showMoreRows", { n: shown.length - limit })}</button>
+        {/if}
       {:else if shown.length}
         <table class="txns">
           <thead>
@@ -2694,7 +2706,7 @@
             </tr>
           </thead>
           <tbody>
-            {#each shown as r, i (i)}
+            {#each shown.slice(0, limit) as r, i (i)}
               {@const m = r.date.slice(0, 7)}
               {#if (listView.all || unit === "year") && (i === 0 || shown[i - 1].date.slice(0, 7) !== m)}
                 <tr class="group">
@@ -2732,6 +2744,9 @@
             {/each}
           </tbody>
         </table>
+        {#if shown.length > limit}<!-- a long list (all of a large ledger) in parts: the page stays quick -->
+          <button type="button" class="more" onclick={() => (limit += ROWS)}>{t("showMoreRows", { n: shown.length - limit })}</button>
+        {/if}
       {:else}
         <p class="muted">
           {t("noTransactions")}
