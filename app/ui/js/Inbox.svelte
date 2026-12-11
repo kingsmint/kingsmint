@@ -27,6 +27,7 @@
   import StatementViewer from "./StatementViewer.svelte";
   import SyncDialog from "./SyncDialog.svelte";
   import { tell } from "./tasks.js";
+  import { showView } from "./rail.js";
   import { rpc } from "./util.js";
 
   let inbox = $state(null); // { statements, coverage, imported, month }
@@ -225,6 +226,11 @@
                 .filter(Boolean)
                 .join(" · ")}
             </span>
+            {#if banks.sync.ids?.length}
+              <wa-button size="small" appearance="plain" onclick={() => showView({ name: "txns", ids: banks.sync.ids, all: true })}
+                >{t("bankShowNew")}</wa-button
+              >
+            {/if}
             {#if banks.sync.uncategorized || banks.sync.pending.length}
               <wa-button size="small" appearance="filled" onclick={withAgent}>
                 <wa-icon slot="start" class="agent-icon" name="sparkles"></wa-icon>{t("bankWithAgent")}
@@ -234,8 +240,8 @@
           {#each banks.sync.messages ?? [] as m (m)}<div class="sub"><span class="muted small">{m}</span></div>{/each}
           {#each banks.sync.pending as x, i (i)}
             <div class="sub wa-split">
-              <span class="muted small">{x.date} · {shortName(x.account)} · {x.text}</span>
-              <span class="small mono">{x.amount} {x.currency}</span>
+              <span class="muted small">{x.date} · {shortName(x.account)} · {x.text || t("bankNoText")}</span>
+              <span class="small amount">{money({ balance: x.amount, currency: x.currency })}</span>
             </div>
           {/each}
         {/if}
@@ -376,6 +382,10 @@
   }
   .sub {
     padding: 0 var(--wa-space-m) var(--wa-space-2xs) calc(var(--wa-space-m) + 1.25rem);
+  }
+  .amount {
+    flex: none;
+    white-space: nowrap;
   }
   .dot {
     width: 0.5rem;
