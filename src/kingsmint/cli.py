@@ -381,6 +381,8 @@ def rename(old, new, root=None):
         return print(f"FAIL {old}: no such account")
     if any(n == new or n.startswith(new + ":") for n in names):
         return print(f"FAIL {new}: the account exists")
+    if new.startswith(old + ":") or old.startswith(new + ":"):  # a folder cannot move into itself
+        return print(f"FAIL {old} -> {new}: not into its own sub-account or parent")
     token = re.compile(r"(?<![A-Za-z0-9:\-])" + re.escape(old) + r"(?=[:\s,;)\]\"']|$)", re.M)
     changed = 0
     files = [f for pattern in ("*.beancount", "reports/*.toml") for f in root.rglob(pattern)
@@ -391,11 +393,13 @@ def rename(old, new, root=None):
         if new_text != text:
             f.write_text(new_text, encoding="utf-8")
             changed += 1
-    dash_old, dash_new = old.replace(":", "-"), new.replace(":", "-")
+    # the folders of the renamed accounts only: "-" is allowed in a name, so Tatra-Savings is not under Tatra
+    moved = [a for a in names if a == old or a.startswith(old + ":")]
     for folder in (root / "ledger", root / merge.BASE / "ledger"):
-        for d in sorted(folder.glob(f"{dash_old}*")) if folder.is_dir() else []:
-            if d.name == dash_old or d.name.startswith(dash_old + "-"):
-                d.rename(d.with_name(dash_new + d.name[len(dash_old):]))
+        for a in moved:
+            d = folder / a.replace(":", "-")
+            if d.is_dir():
+                d.rename(folder / (new + a[len(old):]).replace(":", "-"))
     docs_old, docs_new = root / "documents" / old.replace(":", "/"), root / "documents" / new.replace(":", "/")
     if docs_old.is_dir():
         docs_new.parent.mkdir(parents=True, exist_ok=True)

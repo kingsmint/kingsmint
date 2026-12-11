@@ -203,3 +203,17 @@ def test_rename_moves_an_account_everywhere(tmp_path, capsys):
     assert not loader.load_file(str(tmp_path / "main.beancount"))[1]
     cli.rename(new, f"{old}2", tmp_path)
     assert "the account exists" in capsys.readouterr().out
+
+
+def test_rename_leaves_a_hyphenated_sibling_and_refuses_its_own_sub_account(tmp_path, capsys):
+    old, sibling = "Assets:Me:Tatra", "Assets:Me:Tatra-Savings"
+    (tmp_path / "main.beancount").write_text('include "accounts.beancount"\n')
+    (tmp_path / "accounts.beancount").write_text(f"2000-01-01 open {old} EUR\n2000-01-01 open {sibling} EUR\n")
+    for name in ("Assets-Me-Tatra", "Assets-Me-Tatra-Savings"):
+        (tmp_path / "ledger" / name).mkdir(parents=True)
+    cli.rename(old, f"{old}:Old", tmp_path)
+    assert "not into its own sub-account" in capsys.readouterr().out
+    assert f"open {old} EUR" in (tmp_path / "accounts.beancount").read_text()  # nothing written
+    cli.rename(old, "Assets:Me:Main", tmp_path)
+    assert "ok   " in capsys.readouterr().out
+    assert sorted(p.name for p in (tmp_path / "ledger").iterdir()) == ["Assets-Me-Main", "Assets-Me-Tatra-Savings"]

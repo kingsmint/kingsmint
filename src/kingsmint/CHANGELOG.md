@@ -15,7 +15,8 @@ here is the installed version.
   gives the merchant of a card payment that Enable Banking leaves out.
 - `kingsmint rename OLD NEW` renames an account and its sub-accounts everywhere: the ledger's files, kingsmint's
   base copies (edits stay), its folders in `ledger/` and `documents/`. A change of owner is one
-  (`Assets:Me:…` to `Assets:Co:…`); the app does it from the account's panel.
+  (`Assets:Me:…` to `Assets:Co:…`); the app does it from the account's panel. Not into the account's own
+  sub-account or parent.
 - `kingsmint coverage` no longer shows a gap between two statements, or a bank's days, whose balances meet: a bank
   gives no day file for a day without bookings, which read as missing days.
 - The Kingsmint app's charts over periods (cash flow, net worth, savings rate, a category's bars) keep their window
@@ -174,7 +175,8 @@ here is the installed version.
   `ledger/<account>/psd2-<YYYY-MM>.beancount`, with the same transaction ids as a PDF statement gives. A day that a
   PDF or CSV statement covers comes from the statement: its PSD2 transactions go away, and edits to them stay.
   An account history CSV covers only the years it wrote. A transfer to an own account between its first and last
-  PSD2 day is a transfer (`Assets:Transit`), also when that account had no booking that day.
+  PSD2 day is a transfer (`Assets:Transit`), also when that account had no booking that day, and also in a gap
+  without PSD2 days (a consent that lapsed): then `kingsmint check` reports its other side as missing.
 - A PSD2 day in another currency than its account (one IBAN with several currencies) is refused with a FAIL line,
   not posted to the account.
 - `kingsmint psd2-check` compares PSD2 days with the statements of the same days: how many transactions get the
@@ -195,9 +197,6 @@ here is the installed version.
 
 ### Ledger
 
-- In `rules.beancount`, add the comment block about `custom "psd2-fee"` from the template, after the one about
-  `custom "recurring"`. Why: it explains the rule that joins a fee in a bank's PSD2 data to its payment; comments
-  only, nothing changes without such a rule.
 - In `accounts.beancount`, add `km-role: "cash"` and `km-role: "opening"` under the `open` of `Expenses:Cash` and
   `Equity:Opening-Balances`, and the role under `Equity:Revaluation`, `Expenses:Loans:Interest`, `Income:Investments:Gains` and `Expenses:Investments:Fees` where they are open. Why:
   the role shows which accounts the Kingsmint app needs, and it stays when the owner renames the account. Where the

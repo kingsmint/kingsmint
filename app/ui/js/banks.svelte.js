@@ -57,7 +57,11 @@ export const canFetch = (c) => !banks.syncing.includes(c.file) && pausedFor(c) =
 // Fetches the given consents (all that can by default) and imports their days at once. `user`: the user asked;
 // the app's own update (autoSync) is not the user, which the bank counts in its daily limit.
 export async function syncBanks(files = null, user = true) {
-  const only = files ?? consents().filter(canFetch).map((c) => c.file);
+  const only =
+    files ??
+    consents()
+      .filter(canFetch)
+      .map((c) => c.file);
   if (!only.length) return;
   banks.syncing = [...banks.syncing, ...only];
   banks.error = "";
@@ -129,9 +133,11 @@ export async function connect(bank) {
   const r = await rpc("psd2_connect", { bank_id: bank.id });
   const w = { bank: bank.name, consent_id: r.consent_id, link: r.link, until: Date.now() + WAIT };
   banks.waiting = w;
+  // banks is $state: banks.waiting is a proxy of w, never w itself, so the consent id says it is still this one
+  const mine = () => banks.waiting?.consent_id === w.consent_id;
   await invoke("open_url", { url: r.link });
   try {
-    while (banks.waiting === w) {
+    while (mine()) {
       const done = await rpc("psd2_complete", {
         consent_id: w.consent_id,
         bank: bank.name,
@@ -147,7 +153,7 @@ export async function connect(bank) {
     }
     return null;
   } finally {
-    if (banks.waiting === w) banks.waiting = null;
+    if (mine()) banks.waiting = null;
   }
 }
 
