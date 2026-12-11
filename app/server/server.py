@@ -721,12 +721,13 @@ def make_app(ledger: Path, ui: Path):
         phone was paired on this computer."""
         if not sync_client.has_key():
             return {"paired": False}
-        applied, errors = 0, []
+        applied, errors, finished = 0, [], []
         seen = sync_client.applied()
-        for o in sync_client.ops():
+        c = psd2_client.client()  # one login for all: each login and delete counts against the ledger's requests a minute
+        for o in sync_client.ops(c):
             op, error = o.get("op"), o.get("error")
             if op and op.get("op") in seen:  # sent twice (a lost answer), or the server replays it: applied already
-                sync_client.done([o["id"]])
+                finished.append(o["id"])
                 continue
             if op and op["method"] not in SYNC_METHODS:
                 error = f"a phone cannot call {op['method']}"
@@ -743,8 +744,13 @@ def make_app(ledger: Path, ui: Path):
                 errors.append({"id": o["id"], "error": error})
             else:
                 applied += 1
-            sync_client.done([o["id"]])  # each one at once: an app closed mid-way leaves only the rest
-        return {"paired": True, "applied": applied, "errors": errors, "version": sync_client.push(force=False)}
+            finished.append(o["id"])
+            if len(finished) >= 50:  # in batches: an app closed mid-way leaves the rest, mark_applied skips the done ones
+                sync_client.done(finished, c)
+                finished = []
+        if finished:
+            sync_client.done(finished, c)
+        return {"paired": True, "applied": applied, "errors": errors, "version": sync_client.push(force=False, c=c)}
 
     app.state = SimpleNamespace(checker=checker)
     def exclusive(method):

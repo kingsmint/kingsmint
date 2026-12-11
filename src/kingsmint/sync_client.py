@@ -101,17 +101,22 @@ def has_key() -> bool:
         return False
 
 
-def push(force=True) -> str | None:
+def push(force=True, c=None) -> str | None:
     """Uploads the ledger's snapshot; its version. Not `force`: only when the files changed since the last upload
-    from this computer (None then)."""
-    data, key = snapshot(), ledger_key(create=True)
+    from this computer, or the server no longer has that upload (None then)."""
+    data, key, c = snapshot(), ledger_key(create=True), c or psd2_client.client()
     # the files, the key and the server: a new key or another server uploads again
     digest = hashlib.sha256(key + psd2_client.server().encode() + data).hexdigest()
-    last = psd2_client.folder() / "sync-pushed"  # no suffix: not in the snapshot
-    if not force and last.exists() and last.read_text() == digest:
-        return None
-    version = psd2_client.client().call("PUT", "/v1/sync/snapshot", seal(key, "snapshot", data))["version"]
-    last.write_text(digest)
+    last = psd2_client.folder() / "sync-pushed"  # no suffix: not in the snapshot; "<digest> <version>"
+    was, _, version = (last.read_text() if last.exists() else "").partition(" ")
+    if not force and was == digest:
+        try:  # 304: the server still has it; a server that lost it (404) gets it again
+            c.call("GET", "/v1/sync/snapshot", headers={"if-none-match": f'"{version}"'})
+        except Psd2Error as e:
+            if "HTTP 304" in str(e):
+                return None
+    version = c.call("PUT", "/v1/sync/snapshot", seal(key, "snapshot", data))["version"]
+    last.write_text(f"{digest} {version}")
     return version
 
 
@@ -125,10 +130,10 @@ def remove(fingerprint: str):
     psd2_client.client().call("DELETE", f"/v1/devices/{urllib.parse.quote(fingerprint, safe='')}")
 
 
-def ops() -> list[dict]:
+def ops(c=None) -> list[dict]:
     """The phones' ops that wait, oldest first: [{id, device, at, op}], `op` decrypted, or `error` when it does not
     open or is not an op."""
-    c, key, out, after = psd2_client.client(), ledger_key(), [], ""
+    c, key, out, after = c or psd2_client.client(), ledger_key(), [], ""
     while True:
         page = c.call("GET", f"/v1/sync/ops{f'?after={after}' if after else ''}")
         for o in page["ops"]:
@@ -161,9 +166,9 @@ def mark_applied(op_id: str):
     f.write_text("\n".join(ids) + "\n")
 
 
-def done(ids: list[str]):
+def done(ids: list[str], c=None):
     """Deletes the ops this computer applied (or could not apply) from the server."""
-    c = psd2_client.client()
+    c = c or psd2_client.client()
     for i in range(0, len(ids), 1000):
         c.call("POST", "/v1/sync/ops/delete", {"ids": ids[i:i + 1000]})
 

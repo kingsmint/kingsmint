@@ -19,7 +19,13 @@ class FakeServer:
     def __init__(self):
         self.snapshot, self.ops, self.n, self.phones, self.fail_delete = None, [], 0, ["ph/1"], False
 
-    def call(self, method, path, body=None):
+    def call(self, method, path, body=None, headers=None):
+        if (method, path) == ("GET", "/v1/sync/snapshot"):
+            if self.snapshot is None:
+                raise psd2_client.Psd2Error("GET /v1/sync/snapshot: HTTP 404 no snapshot yet")
+            if (headers or {}).get("if-none-match") == f'"v{len(self.snapshot)}"':
+                raise psd2_client.Psd2Error("GET /v1/sync/snapshot: HTTP 304")
+            return None
         if (method, path) == ("POST", "/v1/devices/pairing"):
             return {"code": "c0de", "expires_in": 600}
         if (method, path) == ("PUT", "/v1/sync/snapshot"):
@@ -91,6 +97,9 @@ def test_pair_and_push(fake, monkeypatch, tmp_path):
 
     assert sync_client.push().startswith("v")
     assert sync_client.push(force=False) is None  # the same files: no upload
+    kept, fake.snapshot = fake.snapshot, None  # the server lost it (a restart, a new bucket)
+    assert sync_client.push(force=False).startswith("v")
+    assert sync_client.unseal(key, "snapshot", fake.snapshot) == sync_client.unseal(key, "snapshot", kept)
     tar = tarfile.open(fileobj=io.BytesIO(sync_client.unseal(key, "snapshot", fake.snapshot)))
     assert sorted(tar.getnames()) == [".kingsmint/psd2/server.json", "ledger/2026.beancount", "main.beancount"]
     assert sync_client.snapshot() == sync_client.snapshot()  # the same files, the same bytes
