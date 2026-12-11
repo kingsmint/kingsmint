@@ -52,7 +52,11 @@
     document.addEventListener("km-settings", load);
     return () => document.removeEventListener("km-settings", load);
   });
-  load();
+  // again when the plan gets sync: the status from before the subscription says the device has no key yet
+  $effect(() => {
+    has("sync");
+    load();
+  });
 
   const phones = () => (status?.devices ?? []).filter((d) => !d.this);
   const day = (ms) => (ms ? new Date(ms).toLocaleDateString(app.lang) : "");

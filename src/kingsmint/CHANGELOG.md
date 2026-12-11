@@ -7,6 +7,13 @@ here is the installed version.
 
 ## Unreleased
 
+- App: the subscription (Settings → Subscription): the plans, Stripe's payment page in the browser, activation, also
+  with a code from a purchase on the web, and Stripe's portal to manage it. The banks need a plan with them, the
+  phones a plan with sync; with an older kingsmint in the ledger, or no answer from the server, nothing is hidden and
+  no Subscribe is offered.
+- App: the accounts page keeps the last update from the banks for the day, also each bank's error, and shows its new
+  transactions (a chip in Transactions removes the filter); a pending payment shows its amount in the ledger's
+  format, and a text when the bank gives none.
 - `kingsmint sync pair` gives a one-time link that pairs a phone with the ledger, and `kingsmint sync push`
   uploads the ledger's files for it, end to end encrypted with the ledger's own key (in the system keychain); the
   kingsmint server keeps only ciphertext. In the app: Settings → Phones → Add a phone shows the link as a QR code,

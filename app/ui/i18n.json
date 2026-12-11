@@ -706,6 +706,14 @@
       "billingFounding": "founding member, the price stays",
       "billingTrial": "The first {n} days are free. You can cancel any time.",
       "billingSubscribe": "Subscribe",
+      "billingHead": "Kingsmint subscription",
+      "billingLead": "Your ledger on your phone: the kingsmint app shows it and sends its changes here, end to end encrypted. The server cannot read it.",
+      "billingBanksSoon": "Connecting a bank comes to the subscription soon. Today it gives the phone app.",
+      "billingYearly": "Yearly",
+      "billingMonthly": "Monthly",
+      "billingFeat_kingsmint": "The phone app with this ledger",
+      "billingFeat_kingsmint_ai": "The phone app, and the AI assistant without your own key",
+      "billingHaveCode": "I have an activation code",
       "billingWaiting": "Pay on the page in your browser. kingsmint waits here and turns the subscription on by itself.",
       "billingTimeout": "The payment did not come in 10 minutes. If you paid, enter the activation code from the page after the payment.",
       "billingCode": "Activation code",
@@ -719,7 +727,8 @@
       "plan_kingsmint_ai": "Kingsmint + AI",
       "plan_none": "None (cancelled)",
       "bankNoText": "the bank gives no description yet",
-      "bankShowNew": "Show them"
+      "bankShowNew": "Show them",
+      "bankNewChip": "New from the update"
     },
     "sk": {
       "trySample": "Vyskúšať ukážku",
@@ -1427,6 +1436,14 @@
       "billingFounding": "zakladajúci člen, cena ostáva",
       "billingTrial": "Prvých {n} dní je zadarmo. Zrušiť môžete kedykoľvek.",
       "billingSubscribe": "Predplatiť",
+      "billingHead": "Predplatné kingsmint",
+      "billingLead": "Ledger aj v telefóne: aplikácia kingsmint ho ukazuje a posiela sem svoje zmeny, šifrované od zariadenia po zariadenie. Server ich nevie prečítať.",
+      "billingBanksSoon": "Pripojenie banky čoskoro pribudne do predplatného. Dnes predplatné dáva aplikáciu v telefóne.",
+      "billingYearly": "Ročne",
+      "billingMonthly": "Mesačne",
+      "billingFeat_kingsmint": "Aplikácia v telefóne s týmto ledgerom",
+      "billingFeat_kingsmint_ai": "Aplikácia v telefóne a AI asistent bez vlastného kľúča",
+      "billingHaveCode": "Mám aktivačný kód",
       "billingWaiting": "Zaplaťte na stránke v prehliadači. kingsmint tu čaká a predplatné zapne sám.",
       "billingTimeout": "Platba neprišla do 10 minút. Ak ste zaplatili, zadajte aktivačný kód zo stránky po platbe.",
       "billingCode": "Aktivačný kód",
@@ -1440,7 +1457,8 @@
       "plan_kingsmint_ai": "Kingsmint + AI",
       "plan_none": "Žiadny (zrušené)",
       "bankNoText": "banka zatiaľ nedala popis",
-      "bankShowNew": "Zobraziť"
+      "bankShowNew": "Zobraziť",
+      "bankNewChip": "Nové z aktualizácie"
     }
   },
   "agent": {

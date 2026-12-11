@@ -47,7 +47,9 @@
   const fits = (u, p) => (typeof p === "string" && (u === "year" ? /^\d{4}$/ : /^\d{4}-\d\d$/).test(p) ? p : null);
   // a saved view the overview can show: an account's view names its account. The script's effects read it outside
   // the template's boundary, where an error has no way back
-  const sound = (v) => (v && typeof v.name === "string" && (v.name !== "account" || typeof v.account === "string") ? v : null);
+  // a bank update's new transactions (ids) are for that moment: a saved view opens without them
+  const sound = (v) =>
+    v && typeof v.name === "string" && (v.name !== "account" || typeof v.account === "string") ? { ...v, ids: undefined } : null;
   let unit = $state(start.unit === "year" ? "year" : "month"); // "month" or "year"
   let period = $state(fits(start.unit, start.period)); // the chosen month (YYYY-MM) or year (YYYY); null: the last full month, or its year
   let d = $state(null); // what rpc("dashboard") gives
@@ -2414,6 +2416,13 @@
           {/each}
         </select>
       </label>
+      {#if listView.ids}
+        <span class="chip">
+          <span>{t("bankNewChip")}</span>
+          <b>{listView.ids.length}</b>
+          <button type="button" title={t("removeFilter")} onclick={() => go({ ...listView, ids: undefined, all: undefined })}><wa-icon name="x"></wa-icon></button>
+        </span>
+      {/if}
       {#if listView.payee}
         <span class="chip">
           <span>{t("payee")}</span>
