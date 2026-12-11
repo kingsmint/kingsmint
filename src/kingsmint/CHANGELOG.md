@@ -5,7 +5,7 @@ Changes a user notices, newest first. A release takes its notes from the section
 upgrade` shows these to the agent, which applies them with the owner. Ships in the package: the newest version
 here is the installed version.
 
-## Unreleased
+## 0.2.7
 
 - The Kingsmint app renews a bank's consent at the provider that serves the bank now: when the server moved the bank to
   another provider, **Renew** opens the list of banks filtered to its name instead of renewing at the old provider.
