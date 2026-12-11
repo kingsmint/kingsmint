@@ -697,8 +697,8 @@ def make_app(ledger: Path, ui: Path):
         """`kingsmint import` of just these files of inbox/ (a statement whose account kingsmint knows, or a bank's
         day file: no choice to make, unlike a new account), then a version. The new transactions (by id: a file
         imported again brings the same ids), how many of them the rules left Uncategorized, and the lines that need
-        the user (FAIL, WARN, skip)."""
-        done = {"transactions": 0, "messages": [], "uncategorized": 0, "error": ""}
+        the user (FAIL, WARN, skip); `ids`: the new transactions' ids."""
+        done = {"transactions": 0, "ids": [], "messages": [], "uncategorized": 0, "error": ""}
         if not files:
             return done
         ids = lambda l: {e.meta["id"]: e for e in l.all_entries if isinstance(e, Transaction) and "id" in e.meta}  # noqa: E731
@@ -710,6 +710,7 @@ def make_app(ledger: Path, ui: Path):
             l.load_file()
             new = [e for i, e in ids(l).items() if i not in before]
             done["transactions"] = len(new)
+            done["ids"] = [e.meta["id"] for e in new]  # the page's link to them in the transactions view
             done["uncategorized"] = sum(1 for e in new if any(p.account.endswith(":Uncategorized") for p in e.postings))
             try:
                 if versions.enabled(root) and new:

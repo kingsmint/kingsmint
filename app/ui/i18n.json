@@ -717,7 +717,9 @@
       "plan_owner": "Owner",
       "plan_kingsmint": "Kingsmint",
       "plan_kingsmint_ai": "Kingsmint + AI",
-      "plan_none": "None (cancelled)"
+      "plan_none": "None (cancelled)",
+      "bankNoText": "the bank gives no description yet",
+      "bankShowNew": "Show them"
     },
     "sk": {
       "trySample": "Vyskúšať ukážku",
@@ -1436,7 +1438,9 @@
       "plan_owner": "Vlastník",
       "plan_kingsmint": "Kingsmint",
       "plan_kingsmint_ai": "Kingsmint + AI",
-      "plan_none": "Žiadny (zrušené)"
+      "plan_none": "Žiadny (zrušené)",
+      "bankNoText": "banka zatiaľ nedala popis",
+      "bankShowNew": "Zobraziť"
     }
   },
   "agent": {

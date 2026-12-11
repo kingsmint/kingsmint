@@ -3,6 +3,7 @@
 // subscription note (OfferDialog). The bank's page opens in the system browser, never in the app: the page hands the
 // bank's answer to the kingsmint server, and connect asks psd2_complete until the consent is there.
 
+import { app } from "./app.svelte.js";
 import { t } from "./i18n.js";
 import { refreshInbox } from "./inbox.js";
 import { invoke, rpc } from "./util.js";
@@ -28,6 +29,7 @@ export const banks = $state({
   offer: false, // the subscription note shows
   waiting: null, // { bank, consent_id, link, until }
   viewer: null, // the statement viewer: { account, list (statements, oldest first), index }
+  kept: null, // the ledger whose last update (sync, results) was restored
 });
 
 // A feature of the ledger's plan ("sync", "ai", "psd2"); unknown features (an older server or kingsmint, no answer)
@@ -37,7 +39,29 @@ export const has = (f) => !banks.account?.available || !banks.account.features |
 export const subscribed = () => !!(banks.status?.available && banks.status.server && has("psd2"));
 export const consents = () => (banks.status?.available ? banks.status.consents : []);
 
+// The last update from the banks (the page's list, each consent's result) outlives a restart of the app, for the day.
+const keptKey = () => `km-bank-sync:${app.current}`;
+function keep() {
+  try {
+    localStorage.setItem(
+      keptKey(),
+      JSON.stringify({ day: new Date().toDateString(), sync: banks.sync, results: banks.results }),
+    );
+  } catch {}
+}
+function restore() {
+  banks.kept = app.current;
+  let k = null;
+  try {
+    k = JSON.parse(localStorage.getItem(keptKey()) ?? "null");
+  } catch {}
+  const today = k?.day === new Date().toDateString();
+  banks.sync = today ? k.sync : null;
+  banks.results = today ? k.results : {};
+}
+
 export async function loadBanks() {
+  if (banks.kept !== app.current) restore();
   try {
     const [status, accounts, account] = await Promise.all([
       rpc("psd2_status"),
@@ -79,6 +103,7 @@ export async function syncBanks(files = null, user = true) {
     const r = await rpc("psd2_sync", { only, user });
     for (const c of r.consents) banks.results[c.file] = { ...c, at: Date.now() };
     banks.sync = { ...r.imported, pending: r.recent.filter((x) => x.status === "pending" && !x.expected) };
+    keep();
     refreshInbox();
   } catch (e) {
     banks.error = String(e);
@@ -113,6 +138,7 @@ export async function importStatements(names) {
   banks.error = "";
   try {
     banks.sync = { ...(await rpc("import_statements", { names })), pending: [] };
+    keep();
     refreshInbox();
   } catch (e) {
     banks.error = String(e);

@@ -855,6 +855,7 @@
     (!listView.flagged || markedRow(r)) &&
     (!listView.uncategorized || uncategorized(r)) &&
     (!listView.tag || r.tags?.includes(listView.tag)) &&
+    (!listView.ids || listView.ids.includes(r.id)) && // the accounts page's new transactions of an update
     (!listView.payee || r.payee === listView.payee || r.title === listView.payee) &&
     (!search ||
       `${r.title} ${r.payee} ${r.narration} ${r.account} ${r.others.join(" ")}`.toLowerCase().includes(search.toLowerCase()));
