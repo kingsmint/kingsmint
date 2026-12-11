@@ -732,7 +732,8 @@
       "plan_none": "None (cancelled)",
       "bankNoText": "the bank gives no description yet",
       "bankShowNew": "Show them",
-      "bankNewChip": "New from the update"
+      "bankNewChip": "New from the update",
+      "showMoreRows": "Show more ({n} more)"
     },
     "sk": {
       "trySample": "Vyskúšať ukážku",
@@ -1466,7 +1467,8 @@
       "plan_none": "Žiadny (zrušené)",
       "bankNoText": "banka zatiaľ nedala popis",
       "bankShowNew": "Zobraziť",
-      "bankNewChip": "Nové z aktualizácie"
+      "bankNewChip": "Nové z aktualizácie",
+      "showMoreRows": "Zobraziť ďalšie (ešte {n})"
     }
   },
   "agent": {
