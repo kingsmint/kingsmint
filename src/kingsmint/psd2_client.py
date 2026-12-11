@@ -160,7 +160,7 @@ class Client:
             raise
         self.token, self.until = t["access_token"], time.time() + t["expires_in"] - 30
 
-    def call(self, method, path, body=None):
+    def call(self, method, path, body=None, headers=None):
         if not self.token or self.until < time.time():
             self.login()
         url = f"{self.base}{path}"
@@ -169,7 +169,7 @@ class Client:
                     {"htm": method, "htu": f"{u.scheme}://{u.netloc}{u.path}", "iat": int(time.time()),
                      "jti": b64u(secrets.token_bytes(16)), "ath": b64u(hashlib.sha256(self.token.encode()).digest())},
                     self.key)
-        return self.http(method, url, body, {"authorization": f"DPoP {self.token}", "dpop": proof})
+        return self.http(method, url, body, {"authorization": f"DPoP {self.token}", "dpop": proof, **(headers or {})})
 
 
 def client() -> Client:

@@ -83,8 +83,10 @@
     {#if error || status.error}<p class="error">{error || status.error}</p>{/if}
   </div>
 
-  <wa-dialog label={t("phoneAdd")} open={!!pairing} onwa-after-hide={close}>
-    {#if pairing}
+  <!-- rendered only while pairing: open={false} on a wa-dialog that is not defined yet sets the attribute
+       open="false", which opens it, empty, once Web Awesome defines it -->
+  {#if pairing}
+  <wa-dialog label={t("phoneAdd")} open onwa-after-hide={close}>
       <div class="wa-stack wa-gap-m pairing">
         <p>{t("phoneAddSteps")}</p>
         <wa-qr-code value={pairing.link} size="240" error-correction="M"></wa-qr-code>
@@ -95,9 +97,9 @@
         </wa-details>
         <p class="muted">{t("phoneAddSecret")}</p>
       </div>
-    {/if}
     <wa-button slot="footer" variant="brand" data-dialog="close">{t("close")}</wa-button>
   </wa-dialog>
+  {/if}
 {/if}
 
 <style>
