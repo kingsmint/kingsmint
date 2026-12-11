@@ -155,7 +155,7 @@ export async function setServer(url) {
 // The connect dialog; with `renew`, at that consent's renewal. Without a subscription: the note that it is planned.
 export function openConnect(renew = null) {
   if (!subscribed()) {
-    banks.offer = true;
+    banks.offer = "banks"; // the dialog says first that the banks are coming
     return;
   }
   banks.renew = renew;
@@ -168,9 +168,11 @@ export async function subscribe(price) {
   const r = await rpc("billing_checkout", { price });
   const p = { session_id: r.session_id, until: Date.now() + WAIT };
   banks.paying = p;
+  // banks is $state: banks.paying is a proxy of p, never p itself, so the session id says it is still this payment
+  const mine = () => banks.paying?.session_id === p.session_id;
   await invoke("open_url", { url: r.url });
   try {
-    while (banks.paying === p) {
+    while (mine()) {
       if ((await rpc("billing_activate", { session_id: p.session_id })).status !== "pending") {
         await loadBanks();
         return true;
@@ -180,7 +182,7 @@ export async function subscribe(price) {
     }
     return false;
   } finally {
-    if (banks.paying === p) banks.paying = null;
+    if (mine()) banks.paying = null;
   }
 }
 

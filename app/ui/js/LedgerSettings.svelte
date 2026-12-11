@@ -113,14 +113,16 @@
 
   {#if banks.account?.available}
     {@const plan = banks.account.plan}
+    <!-- no answer from the server (error): not known, so no Subscribe that could pay a second subscription -->
+    {@const none = plan === "none" || (!plan && !banks.account.error)}
     <div class="inbox-page wa-stack wa-gap-xs">
       <h2>{t("billing")}</h2>
       {#if plan}
         <div class="row wa-split"><span>{t("billingPlan")}</span><span>{t(`plan_${plan}`)}</span></div>
       {/if}
-      {#if !plan || plan === "none"}<p class="muted">{t("billingNone")}</p>{/if}
+      {#if none}<p class="muted">{t("billingNone")}</p>{/if}
       <div class="wa-cluster wa-gap-s">
-        {#if !plan || plan === "none"}
+        {#if none}
           <wa-button variant="brand" onclick={() => (banks.offer = true)}>{t("billingSubscribe")}</wa-button>
         {/if}
         {#if plan && plan !== "owner"}

@@ -60,12 +60,16 @@ export const PINS_ON_RAIL = 3; // the rest are in the rail's "…" menu, so the 
 // col: Trends' period. trends: false matches a view without it (a pin made before Trends), but a pin keeps it, so a
 // Categories pin opens as Categories whatever the app's setting
 export const pinKey = (view) =>
-  JSON.stringify({ ...view, days: undefined, col: undefined, trends: view.trends || undefined });
+  JSON.stringify({ ...view, days: undefined, col: undefined, ids: undefined, trends: view.trends || undefined });
 export const pinOf = (view) => app.pins.findIndex((p) => pinKey(p.view) === pinKey(view));
 export function togglePin(view, label) {
   const i = pinOf(view);
   if (i >= 0) app.pins.splice(i, 1);
-  else app.pins.push({ label, view: JSON.parse(JSON.stringify({ ...view, days: undefined, col: undefined })) });
+  else
+    app.pins.push({
+      label,
+      view: JSON.parse(JSON.stringify({ ...view, days: undefined, col: undefined, ids: undefined })),
+    });
   saveSoon();
 }
 export function renamePin(i, label) {
