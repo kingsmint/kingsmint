@@ -7,6 +7,9 @@ here is the installed version.
 
 ## Unreleased
 
+- App: Transactions shows 500 rows and "Show more" below them, so "All" on a large ledger no longer freezes the
+  app; sums, the chart and categories still count every row. Removing a tag's filter goes back to the period chosen
+  before the tag, removing a payee's ends "All", and a saved "All" without a filter opens at the period.
 - The Kingsmint app changes a cash payment in the shape it writes (from the desktop or the phone, also one written
   before this version) in its detail, as a bank's transaction: its category, text, note and mark, and **Remove the
   payment** removes it (Undo takes it back; its receipt stays). Cash payments of another shape (a payee and a text,
