@@ -71,7 +71,7 @@ except ImportError:  # a ledger on a kingsmint without `kingsmint sync`: no phon
     sync_client = None
 
 # the methods a phone's op may call: changes of the ledger the app makes too; never a restore, an import, the banks
-SYNC_METHODS = {"entry_save", "entry_reset", "cash_save", "tags_save", "budget_save", "budget_tag_save", "recurring_set",
+SYNC_METHODS = {"entry_save", "entry_reset", "cash_save", "cash_remove", "tags_save", "budget_save", "budget_tag_save", "recurring_set",
                 "rule_save", "runway_save", "save_settings"}
 
 DEFAULT_SERVER = "https://api.kingsmint.app"
@@ -194,7 +194,8 @@ def make_app(ledger: Path, ui: Path):
         name = dashboard.named(e, dashboard.generic_payees(l.all_entries))["title"]  # the shop, not "Card payment"
         offer = dashboard.suggestions(l.all_entries)
         return dashboard.entry(e, l.all_entries, l.options, rate, statement) | {
-            "editable": edit is not None and not edit.editable(e, l.all_entries),
+            "editable": edit is not None and (not edit.editable(e, l.all_entries) or edit.cash_entry(root, e, l.all_entries)),
+            "cash": edit is not None and edit.cash_entry(root, e, l.all_entries),  # a cash payment: the detail removes it
             "edited": edit is not None and edit.hand_edited(root, e),
             "fee": edit is not None and edit.imported_fee(root, e),  # the import's bank fee: part of the statement row
             "suggested": offer["payees"].get(name, []),  # the payee's categories, the most used first
@@ -314,6 +315,11 @@ def make_app(ledger: Path, ui: Path):
     def cash_save(date: str, amount: str, account: str, payee: str, receipt: dict | None = None) -> dict:
         """Adds a cash payment to cash.beancount (edit.add_cash), with its receipt; a version of it."""
         return written(edit.add_cash, date, amount, account, payee, receipt)
+
+    def cash_remove(hash: str) -> dict:
+        """Removes a cash payment in the app's shape (edit.remove_cash; the detail's `cash`); a version of it. The
+        detail changes its category, text and note as a bank's transaction (entry_save)."""
+        return written(edit.remove_cash, hash)
 
     def asset_save(kind: str, owner: str, name: str, date: str, value: str | None = None, ticker: str | None = None,
                    units: str | None = None) -> dict:
@@ -803,6 +809,7 @@ def make_app(ledger: Path, ui: Path):
     app.state.methods = {"query": query, "dashboard": overview, "transactions": transactions, "entry": entry,
                          "entry_save": exclusive(entry_save), "rule_preview": rule_preview,
                          "rule_save": exclusive(rule_save), "entry_reset": exclusive(entry_reset), "cash_save": exclusive(cash_save),
+                         "cash_remove": exclusive(cash_remove),
                          "asset_save": exclusive(asset_save), "asset_trade": exclusive(asset_trade), "asset_value": exclusive(asset_value),
                          "asset_value_remove": exclusive(asset_value_remove),
                          "recurring": recurring, "recurring_set": exclusive(recurring_set),

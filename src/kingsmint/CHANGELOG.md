@@ -7,6 +7,11 @@ here is the installed version.
 
 ## Unreleased
 
+- The Kingsmint app changes a cash payment in the shape it writes (from the desktop or the phone, also one written
+  before this version) in its detail, as a bank's transaction: its category, text, note and mark, and **Remove the
+  payment** removes it (Undo takes it back; its receipt stays). Cash payments of another shape (a payee and a text,
+  other metadata) stay Fava's. The detail of a bank's transaction names its text "bank text": the rules and the
+  reimport match it, so the app changes the payee and the note, not that text.
 - App: the subscription (Settings → Subscription): the plans, Stripe's payment page in the browser, activation, also
   with a code from a purchase on the web, and Stripe's portal to manage it. The banks need a plan with them, the
   phones a plan with sync; with an older kingsmint in the ledger, or no answer from the server, nothing is hidden and

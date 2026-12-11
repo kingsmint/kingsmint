@@ -11,6 +11,7 @@ import base64
 import binascii
 import datetime as dt
 import re
+import secrets
 import unicodedata
 from collections import defaultdict
 from decimal import Decimal, InvalidOperation
@@ -123,6 +124,8 @@ def save_entry(root: Path, e, entries, postings: list[dict] | None, payee: str |
     path = Path(e.meta["filename"]).resolve()
     if not path.is_relative_to(root.resolve()) or path.is_relative_to((root / ".kingsmint").resolve()):
         raise EditError(f"{path} is not a file of the ledger")
+    if cash_entry(root, e, entries):
+        return save_cash(root, e, entries, postings, payee, note, flagged)
     if why := editable(e, entries):
         raise EditError(why)
     fee = imported_fee(root, e)
@@ -344,17 +347,8 @@ def add_cash(root: Path, entries, currency: str, date: str, amount, account: str
     negative amount. A `receipt` ({name, data}: the file's name and its bytes in base64; the page has them from a
     file, a paste or the iPhone's camera) goes to documents/Expenses/Cash/<date>.<payee>.<ext>, linked with
     `document:`. Returns the version's message."""
-    path, cash = root / "cash.beancount", roles(entries)["cash"]
-    day, number = day_of(date), amount_of(amount)
-    if number <= 0:
-        raise EditError("The amount is more than 0")
-    if not (payee := plain(payee or "", "Payee")):
-        raise EditError("Name the payee or what was paid")
-    for a in (account, cash):
-        if not is_open(entries, a, day):
-            raise EditError(f"{a!r} is not open on {day}")
-    if not account.startswith("Expenses:") or account == cash:
-        raise EditError(f"The category is an expense other than {cash}")
+    path = root / "cash.beancount"
+    day, number, payee, cash = cash_fields(entries, date, amount, account, payee)
     data = target = None
     if receipt:
         suffix = Path(str(receipt.get("name", ""))).suffix.lower()
@@ -371,13 +365,132 @@ def add_cash(root: Path, entries, currency: str, date: str, amount, account: str
         while target.exists():
             n += 1
             target = folder / f"{day}.{slug(payee)}-{n}{suffix}"
-    out = appended(path, f'\n{day} * "{payee}"\n' + (f'  document: "{target.name}"\n' if target else "")
-                   + f"  {account}  {number} {currency}\n  {cash}  {-number} {currency}\n")
+    cid = f"cash-{secrets.token_hex(4)}"  # save_cash and remove_cash find it by this
+    out = appended(path, "\n" + cash_block(day, payee, cid, target and target.name, account, number, currency, cash))
     if target:
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_bytes(data)
     write(path, out)
     return f"Cash: {day} {payee} {number} {currency}"
+
+
+def cash_fields(entries, date: str, amount, account: str, payee: str):
+    """A cash payment's checked fields: (day, amount, payee, the cash account)."""
+    cash = roles(entries)["cash"]
+    day, number = day_of(date), amount_of(amount)
+    if number <= 0:
+        raise EditError("The amount is more than 0")
+    if not (payee := plain(payee or "", "Payee")):
+        raise EditError("Name the payee or what was paid")
+    for a in (account, cash):
+        if not is_open(entries, a, day):
+            raise EditError(f"{a!r} is not open on {day}")
+    if not account.startswith("Expenses:") or account == cash:
+        raise EditError(f"The category is an expense other than {cash}")
+    return day, number, payee, cash
+
+
+def cash_block(day, payee: str, cid: str, document: str | None, account: str, number, currency: str, cash: str,
+               note: str | None = None, flag: str = "*", tags=()) -> str:
+    return (f'{day} {flag} "{payee}"' + "".join(f" #{t}" for t in tags) + f'\n  id: "{cid}"\n' + (f'  document: "{document}"\n' if document else "")
+            + (f'  note: "{note}"\n' if note else "")
+            + f"  {account}  {number} {currency}\n  {cash}  {-number} {currency}\n")
+
+
+def header_tags(line: str) -> list[str]:
+    """The tags on a transaction's header line, in their order (tags_save adds a tag after the others)."""
+    return re.findall(r"#([^\s#^]+)", line.rsplit('"', 1)[-1])
+
+
+def cash_entry(root: Path, e, entries) -> bool:
+    """A cash payment in the shape add_cash writes, which the app changes like a bank's transaction: in cash.beancount,
+    one text (no payee and narration both), no metadata but its id, receipt and note, a category and the cash
+    account in one currency. The older ones without an id too; others there, written by hand in their own shape, are
+    Fava's."""
+    cash = roles(entries)["cash"]
+    if len(e.postings) != 2 or Path(e.meta.get("filename", "")).resolve() != (root / "cash.beancount").resolve():
+        return False
+    cat, out = e.postings
+    # links: Fava's link_documents links a payment and its receipt
+    if not (e.payee is None and (not e.links or "document" in e.meta)
+            and not {k for k in e.meta if not k.startswith("__")} - {"filename", "lineno", "id", "document", "note"}
+            and cat.account.startswith("Expenses:") and cat.account != cash and out.account == cash
+            and cat.units.currency == out.units.currency and not (cat.cost or cat.price or out.cost or out.price)
+            and cat.units.number == -out.units.number and cat.units.number > 0
+            and isinstance(e.meta.get("note", ""), str)  # note: 5 is a number
+            and not any(c in e.narration + e.meta.get("note", "") for c in '"\\\n')):
+        return False
+    try:
+        ls = merge.lines((root / "cash.beancount").read_text(encoding="utf-8"))
+    except OSError:
+        return False
+    start = e.meta["lineno"] - 1
+    tags = header_tags(ls[start]) if start < len(ls) else []
+    if set(tags) != set(e.tags):  # a tag a plugin added is not in the text
+        return False
+    # its text as cash_block writes it, so a rewrite loses nothing (comments, posting metadata or flags, links)
+    want = cash_block(e.date, e.narration, e.meta.get("id", ""), e.meta.get("document"), cat.account, cat.units.number,
+                      cat.units.currency, cash, e.meta.get("note"), e.flag, tags)
+    if "id" not in e.meta:
+        want = want.replace('  id: ""\n', "", 1)
+    return "".join(ls[start:start + want.count("\n")]) == want and (len(ls) == start + want.count("\n")
+                                                                    or not ls[start + want.count("\n")].startswith(" "))
+
+
+def cash_chunk(root: Path, e):
+    """cash.beancount's text, its lines, and the payment's first row (its header; what is above stays) and end row."""
+    path = root / "cash.beancount"
+    text = path.read_text(encoding="utf-8")
+    try:
+        found = [c for c in merge.chunks(text, path.name) if c[3] <= e.meta["lineno"] - 1 < c[4]]
+    except ValueError as err:
+        raise EditError(str(err)) from None
+    if not found or (e.meta.get("id") and found[0][0] != e.meta["id"]):
+        raise EditError(f"{path.name}: the payment is not there; the file changed")
+    return text, merge.lines(text), e.meta["lineno"] - 1, found[0][4]
+
+
+def checked_write(path: Path, text: str, out: str):
+    if len(parser.parse_string(out)[1]) > len(parser.parse_string(text)[1]):
+        raise EditError(f"The change would break {path.name}; nothing was written")
+    write(path, out)
+
+
+def save_cash(root: Path, e, entries, postings: list[dict] | None, payee: str | None, note: str | None,
+              flagged: bool | None):
+    """save_entry for a cash payment (cash_entry): its category (one), text, note and mark, with an id from now on."""
+    cat = e.postings[0]
+    account = cat.account
+    if postings is not None:
+        if len(postings) != 1:
+            raise EditError("A cash payment has one category: split it in Fava")
+        account = postings[0]["account"]
+    _, number, text_, cash = cash_fields(entries, e.date.isoformat(), cat.units.number, account,
+                                         e.narration if payee is None else payee)
+    new_note = e.meta.get("note") if note is None else (plain(note, "Note") or None)
+    flag = e.flag if flagged is None else ("!" if flagged else "*")
+    text, ls, start, end = cash_chunk(root, e)
+    cid = e.meta.get("id") or f"cash-{secrets.token_hex(4)}"
+    block = cash_block(e.date, text_, cid, e.meta.get("document"), account, number, cat.units.currency, cash, new_note, flag,
+                       header_tags(ls[start]))
+    checked_write(root / "cash.beancount", text, "".join(ls[:start]) + block + "".join(ls[end:]))
+    parts = [*(["category"] if postings is not None else []), *(["payee"] if payee is not None else []),
+             *(["note"] if note is not None else []), *(["flag"] if flagged is not None else [])]
+    return f"{e.date} {e.narration}", parts
+
+
+def remove_cash(root: Path, entries, currency: str, hash: str) -> str:
+    """Removes the cash payment with the Fava hash `hash` (cash_entry); its receipt stays in documents/. The
+    version's message."""
+    e = next((x for x in entries if isinstance(x, Transaction) and hash_entry(x) == hash), None)
+    if e is None or not cash_entry(root, e, entries):
+        raise EditError("Not a cash payment the app changes: change it in Fava")
+    text, ls, start, end = cash_chunk(root, e)
+    head = ls[:start]
+    if head and not head[-1].strip():
+        head = head[:-1]  # the blank line before it: the file keeps one between payments, none at its end
+    checked_write(root / "cash.beancount", text, "".join(head) + "".join(ls[end:]))
+    return f"Cash removed: {e.date} {e.narration}"
 
 
 def day_of(date: str) -> dt.date:

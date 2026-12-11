@@ -160,8 +160,30 @@
         act: () => rpc("versions_restore").then((u) => (u.error && problem(u.error), load())),
       });
     else toast(Message, { text: t("cashSaved") });
-    if (listView.name === "txns") showMonth(r.date); // else the view and its period stay
+    if (listView.name === "txns") {
+      // the new payment in sight: no filter of an account, tag, payee or search that would hide it
+      if (search || Object.keys(listView).some((k) => k !== "name" && k !== "all")) {
+        search = "";
+        go({ name: "txns", ...(listView.all && { all: true }) });
+      }
+      showMonth(r.date);
+    } // else the view and its period stay
     else load();
+  }
+  // a cash payment in the app's shape (the detail's `cash`) removed, with Undo; its receipt stays in documents/
+  async function removeCash(x) {
+    if (!confirm(t("cashRemoveConfirm", { payee: x.title }))) return;
+    const r = await rpc("cash_remove", { hash: x.hash }).catch((e) => ({ error: String(e) }));
+    if (r.error) return problem(r.error);
+    up();
+    toast(Message, {
+      text: t("cashRemoved"),
+      ...(r.version && {
+        action: t("runwayUndo"),
+        act: () => rpc("versions_restore").then((u) => (u.error && problem(u.error), load())),
+      }),
+    });
+    load();
   }
   // after a change on `date`: the overview again, in that date's month when the period shown leaves it out (a year
   // that is not over shows its full months only, d.ends; the default is the last full month, before today's entries)
@@ -1148,6 +1170,7 @@
   // a transaction's categories: the postings after the statement row, without the fee the import wrote beside the
   // category (x.fee, from the server); a fee a split by hand added is a category
   function categoriesOf(x) {
+    if (x.cash) return x.postings.slice(0, 1); // a cash payment: its category first, the cash account second
     const after = x.postings.slice(1);
     const fee = x.fee ? after.find((p) => p.account === FEES) : null;
     return after.filter((p) => p !== fee);
@@ -1602,7 +1625,7 @@
               <h2>{txn.title}</h2>
             {/if}
             <span class="muted">
-              {new Intl.DateTimeFormat(app.lang, { dateStyle: "full" }).format(new Date(txn.date))}{#if txn.narration && txn.narration !== txn.title}{` · ${txn.narration}`}{/if}{#if txn.kind}{` · ${txn.kind}`}{/if}
+              {new Intl.DateTimeFormat(app.lang, { dateStyle: "full" }).format(new Date(txn.date))}{#if txn.narration && txn.narration !== txn.title}{` · ${txn.editable && !txn.cash ? `${t("bankText")}: ` : ""}${txn.narration}`}{/if}{#if txn.kind}{` · ${txn.kind}`}{/if}
             </span>
             {#if markedTxn(txn)}<span class="tag" title={t("flaggedTitle")}><wa-icon name="flag"></wa-icon> {t("flagged")}</span>{/if}
             {#if recOf(txn.payee)?.state === "confirmed"}
@@ -1623,6 +1646,9 @@
         <div class="actions">
           {#if txn.statement}
             <button type="button" class="action" onclick={() => statementOf(txn.hash)}>{t("openStatement")} <wa-icon name="external-link"></wa-icon></button>
+          {/if}
+          {#if txn.cash}
+            <button type="button" class="action" onclick={() => removeCash(txn)}><wa-icon name="trash"></wa-icon> {t("cashRemove")}</button>
           {/if}
           <button type="button" class="action" onclick={() => editInFava(txn.hash)}>{t("editInFava")} <wa-icon name="external-link"></wa-icon></button>
           {@render markButton(txn.payee)}
@@ -1689,7 +1715,7 @@
                   {/each}
                 </tbody>
               </table>
-              {#if txn.editable && cats.length && !multi}
+              {#if txn.editable && cats.length && !multi && !txn.cash}
                 <button type="button" class="more" onclick={() => ((splitting = true), (picking = -1))}
                   >+ {t("splitMore")}</button
                 >

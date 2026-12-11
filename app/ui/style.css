@@ -2138,6 +2138,11 @@ wa-button:not([variant="brand"]) .agent-icon {
   border-radius: 4px;
   font: inherit;
 }
+/* the focus ring inside the field: the panel clips what is outside its edge */
+.dashboard input.inline:focus {
+  outline: 2px solid var(--wa-color-brand-fill-loud);
+  outline-offset: -2px;
+}
 .dashboard .txn section > .more {
   display: block;
   margin: -1em 0 1.5em;

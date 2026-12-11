@@ -266,9 +266,11 @@ def test_cash_save(ledger, tmp_path):
     moved = root / "documents" / "Expenses" / "Cash" / f"{day}.trh-durco.jpg"
     assert moved.read_bytes() == b"jpeg"
     text = (root / "cash.beancount").read_text()
-    assert text.endswith(f'\n{day} * "Trh Ďurčo"\n  document: "{moved.name}"\n  Expenses:Food:Groceries  12.50 EUR\n'
-                         f'  Expenses:Cash  -12.50 EUR\n\n{day} * "Trh Ďurčo"\n  Expenses:Gifts  3.00 EUR\n'
-                         '  Expenses:Cash  -3.00 EUR\n')
+    ids = re.findall(r'id: "(cash-[0-9a-f]{8})"', text)
+    assert len(ids) == 2 and text.endswith(
+        f'\n{day} * "Trh Ďurčo"\n  id: "{ids[0]}"\n  document: "{moved.name}"\n  Expenses:Food:Groceries  12.50 EUR\n'
+        f'  Expenses:Cash  -12.50 EUR\n\n{day} * "Trh Ďurčo"\n  id: "{ids[1]}"\n  Expenses:Gifts  3.00 EUR\n'
+        '  Expenses:Cash  -3.00 EUR\n')
     d = methods["dashboard"]()
     assert d["cash"] == {"withdrawn": 100.0, "entered": 15.5} and d["flows"]["Expenses:Cash"][-1] == 84.5
     # in the transactions, a cash payment is one row of its category, which counts 0: spent when withdrawn
@@ -280,7 +282,9 @@ def test_cash_save(ledger, tmp_path):
     assert abs(sum(r["amount"] for r in rows) - (flows["Income"][-1] - flows["Expenses"][-1])) < 0.05
     cash = methods["transactions"](start=d["period"], end=d["period"], account="Expenses:Cash")["rows"]
     assert sorted(r["amount"] for r in cash) == [-100.0, 3.0, 12.5] and not any("cash" in r for r in cash)
-    assert methods["entry"](hash=mine[0]["hash"])["amount"] == -12.5  # the detail: what the category got
+    hashes = [r["hash"] for r in mine]
+    detail = methods["entry"](hash=hashes[0])
+    assert detail["amount"] == -12.5 and detail["cash"] is True  # the detail: what the category got; the app changes it
     entries, errors, _ = loader.load_file(str(root / "main.beancount"))
     assert not [e for e in errors if "cash" in str(e.source.get("filename", "")) or "document" in e.message.lower()]
     assert any(isinstance(e, Document) and e.filename == str(moved) for e in entries)  # Fava finds the receipt
@@ -293,8 +297,67 @@ def test_cash_save(ledger, tmp_path):
                 dict(receipt={"name": "a.pdf", "data": ""})):
         args = dict(date=day, amount="5", account="Expenses:Gifts", payee="Trh") | bad
         assert methods["cash_save"](**args)["error"], bad
+    for bad in (dict(postings=[{"account": "Expenses:Gifts", "amount": "1"}, {"account": "Expenses:Food"}]),
+                dict(postings=[{"account": "Expenses:Cash"}]), dict(postings=[{"account": "Assets:Me:Bank:Current"}]),
+                dict(payee='Trh "X"'), dict(payee="a\nb"), dict(payee=" ")):
+        assert methods["entry_save"](hash=hashes[1], **bad)["error"], bad  # the detail's change of a cash payment
     assert (root / "cash.beancount").read_text() == before
 
+    # the detail changes a cash payment like a bank's (category, text, note; its receipt stays), and removes it
+    lines = (root / "cash.beancount").read_text().count("\n")
+    r = methods["entry_save"](hash=hashes[0], postings=[{"account": "Expenses:Gifts"}], payee="Trh", note="zelenina")
+    assert not r["error"] and r["entry"]["cash"] and r["entry"]["title"] == "Trh", r  # the detail shows it again
+    text = (root / "cash.beancount").read_text()
+    assert text.count("\n") == lines + 1  # the note; the comments and blank lines above stay
+    assert (f'{day} * "Trh"\n  id: "{ids[0]}"\n  document: "{moved.name}"\n  note: "zelenina"\n'
+            '  Expenses:Gifts  12.50 EUR\n  Expenses:Cash  -12.50 EUR\n') in text
+    # a change makes new hashes (Fava's, of the loaded entries): the page asks for the detail again, as here
+    rows = methods["transactions"](start=d["period"], end=d["period"])["rows"]
+    hashes = [r["hash"] for r in rows if r["payee"] == "Trh Ďurčo"]
+    assert len(hashes) == 1 and methods["cash_remove"](hash=hashes[0])["saved"]
+    text = (root / "cash.beancount").read_text()
+    assert ids[1] not in text and ids[0] in text and text.endswith("  Expenses:Cash  -12.50 EUR\n")
+    assert methods["cash_remove"](hash="0" * 32)["error"] and methods["cash_remove"](hash=hashes[0])["error"]
+    rows = methods["transactions"](start=d["period"], end=d["period"])["rows"]
+    assert not any(methods["entry"](hash=r["hash"])["cash"] for r in rows if r["payee"] != "Trh")  # bank rows
+
+    # an older payment without an id (written before ids), with a tag, is changed too: it gets an id and keeps the
+    # tag; one of another shape (a payee and a text) is Fava's
+    with open(root / "cash.beancount", "a") as f:
+        f.write(f'\n{day} * "Stánok" #trip\n  Expenses:Gifts  2.00 EUR\n  Expenses:Cash  -2.00 EUR\n'
+                f'\n{day} * "Pekáreň" "chlieb"\n  Expenses:Gifts  1.00 EUR\n  Expenses:Cash  -1.00 EUR\n'
+                # what a rewrite would lose, or what the form refuses: written by hand, Fava's
+                f'\n{day} * "Komentár"\n  ; pre dvoch\n  Expenses:Gifts  1.00 EUR\n  Expenses:Cash  -1.00 EUR\n'
+                f'\n{day} * "Meta"\n  Expenses:Gifts  1.00 EUR ; chlieb\n    receipt: "77"\n  Expenses:Cash  -1.00 EUR\n'
+                f'\n{day} * "Vrátené"\n  Expenses:Gifts  -1.00 EUR\n  Expenses:Cash  1.00 EUR\n'
+                f'\n{day} * "Číslo"\n  note: 5\n  Expenses:Gifts  1.00 EUR\n  Expenses:Cash  -1.00 EUR\n')
+    methods = server.make_app(root / "main.beancount", ui).state.methods  # the file as written by hand
+    rows = methods["transactions"](start=d["period"], end=d["period"])["rows"]
+    old = {r["payee"]: r["hash"] for r in rows if r["payee"] in ("Stánok", "Pekáreň", "Komentár", "Meta", "Vrátené", "Číslo")}
+    assert methods["entry"](hash=old["Stánok"])["editable"]
+    assert not any(methods["entry"](hash=old[p])["cash"] for p in ("Pekáreň", "Komentár", "Meta", "Vrátené", "Číslo"))
+    assert not methods["entry_save"](hash=old["Stánok"], payee="Stánok na trhu")["error"]
+    assert re.search(r'"Stánok na trhu" #trip\n  id: "cash-[0-9a-f]{8}"\n  Expenses:Gifts  2.00 EUR',
+                     (root / "cash.beancount").read_text())
+    # tags the detail adds go after the others, not sorted: the payment stays the app's and a change keeps their order
+    cid = re.search(r'"Stánok na trhu" #trip\n  id: "(cash-[0-9a-f]{8})"', (root / "cash.beancount").read_text())[1]
+    assert not methods["tags_save"](id=cid, add="aa").get("error")
+    assert methods["entry"](id=cid)["cash"]
+    assert not methods["entry_save"](id=cid, payee="Stánok na trhu")["error"]
+    assert '"Stánok na trhu" #trip #aa\n' in (root / "cash.beancount").read_text()
+    assert methods["cash_remove"](hash=old["Pekáreň"])["error"]
+
+    # what changed, for the version: a mark alone is none, a removed note is named
+    entries, _, _ = loader.load_file(str(root / "main.beancount"))
+    stanok = next(e for e in entries if getattr(e, "narration", "") == "Stánok na trhu")
+    assert server.edit.save_entry(root, stanok, entries, None, None, "kúpené", None)[1] == ["note"]
+    entries, _, _ = loader.load_file(str(root / "main.beancount"))
+    stanok = next(e for e in entries if getattr(e, "narration", "") == "Stánok na trhu")
+    assert server.edit.save_entry(root, stanok, entries, None, None, None, True)[1] == ["flag"]
+    entries, _, _ = loader.load_file(str(root / "main.beancount"))
+    stanok = next(e for e in entries if getattr(e, "narration", "") == "Stánok na trhu")
+    assert stanok.flag == "!" and server.edit.save_entry(root, stanok, entries, None, None, "", None)[1] == ["note"]
+    assert "kúpené" not in (root / "cash.beancount").read_text()
 
 @pytest.mark.skipif(not shutil.which("jj"), reason="needs jj")
 def test_flags_make_no_version(ledger, tmp_path):
