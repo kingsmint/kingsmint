@@ -174,20 +174,34 @@
     } // else the view and its period stay
     else load();
   }
-  // a cash payment in the app's shape (the detail's `cash`) removed, with Undo; its receipt stays in documents/
+  // a cash payment in the app's shape (the detail's `cash`) removed, with Undo; its receipt stays in documents/. It goes
+  // after the changes still on their way (save), by what they leave of it; a change that failed meanwhile is in the
+  // message too, which takes the place of the error's
+  let removing = $state(false);
   async function removeCash(x) {
-    if (!confirm(t("cashRemoveConfirm", { payee: x.title }))) return;
-    const r = await rpc("cash_remove", { hash: x.hash }).catch((e) => ({ error: String(e) }));
-    if (r.error) return problem(r.error);
-    up();
-    toast(Message, {
-      text: t("cashRemoved"),
-      ...(r.version && {
-        action: t("runwayUndo"),
-        act: () => rpc("versions_restore").then((u) => (u.error && problem(u.error), load())),
-      }),
-    });
-    load();
+    const ref = refOf(x);
+    removing = true;
+    failed = "";
+    try {
+      // async in the app (Tauri's dialog plugin); `confirm` alone is the recurring payments' here
+      if (!(await window.confirm(t("cashRemoveConfirm", { payee: x.title })))) return;
+      const r = await save("cash_remove", ref);
+      if (!r) return;
+      if (shows(ref)) up(); // not when another view was opened meanwhile
+      toast(
+        Message,
+        {
+          text: [failed, t("cashRemoved")].filter(Boolean).join("\n"),
+          ...(r.version && {
+            action: t("runwayUndo"),
+            act: () => rpc("versions_restore").then((u) => (u.error && problem(u.error), load())),
+          }),
+        },
+        failed ? { variant: "danger", duration: 0 } : {},
+      );
+    } finally {
+      removing = false;
+    }
   }
   // after a change on `date`: the overview again, in that date's month when the period shown leaves it out (a year
   // that is not over shows its full months only, d.ends; the default is the last full month, before today's entries)
@@ -1174,7 +1188,7 @@
     if (!same) (picking = -1), (typing = null), (splitting = false);
     const n = saves;
     // by id: a transaction changed meanwhile is found again; asked before a change, or while one waits, it is old
-    rpc("entry", tid ? { id: tid } : { hash })
+    rpc("entry", { id: tid, hash })
       .then((e) => view.hash === hash && n === saves && !waiting && (txn = e))
       .catch(() => {});
   });
@@ -1195,13 +1209,22 @@
   // a transaction asked for before a change, which comes after it, does not replace the one the change gave back.
   let queue = Promise.resolve();
   let saves = 0;
-  const refOf = (x) => ((x.id ?? x.meta?.id) ? { id: x.id ?? x.meta.id } : { hash: x.hash });
-  const shows = (ref) => view.name === "txn" && txn && (ref.id ? txn.meta.id === ref.id : txn.hash === ref.hash);
+  // How a change names the transaction `x`: one object for each `x`, which each change brings up to date (save), so the
+  // changes waiting and Undo name it as it is then. Its first change gives an older cash payment an id. Not a list of
+  // old hashes: a hash has the line in it, and another payment can stand there later.
+  const refs = new WeakMap();
+  function refOf(x) {
+    if (!refs.has(x)) refs.set(x, { id: x.id ?? x.meta?.id, hash: x.hash });
+    return refs.get(x);
+  }
+  const shows = (ref) =>
+    view.name === "txn" && txn && (refOf(txn) === ref || (ref.id ? txn.meta.id === ref.id : txn.hash === ref.hash));
   const problem = (text) => toast(Message, { text }, { variant: "danger", duration: 0 });
   // The transaction a change gives back shows only after the last change waiting: an earlier one's would replace
   // what was typed since, which shows already.
   let waiting = 0;
   let latest = null; // the last change's answer while others wait
+  let failed = ""; // the last change's error, for the message of a removal after it (removeCash)
   function save(method, ref, args = {}) {
     waiting++;
     const run = queue.then(async () => {
@@ -1209,8 +1232,9 @@
       const r = await rpc(method, { ...ref, ...args }).catch((e) => ({ error: String(e) }));
       saves++;
       waiting--;
+      if (r.hash) Object.assign(ref, { id: r.entry?.meta?.id ?? ref.id, hash: r.hash });
       const problems = [r.error, ...(r.messages ?? [])].filter(Boolean);
-      if (problems.length) problem(problems.join("\n"));
+      if (problems.length) problem((failed = problems.join("\n")));
       if (r.hash !== undefined) latest = { ref, r };
       else if (!waiting) load(); // nothing written: the rows load again, without what showed before the save
       if (waiting) return r.hash === undefined ? null : r;
@@ -1663,7 +1687,7 @@
             <button type="button" class="action" onclick={() => statementOf(txn.hash)}>{t("openStatement")} <wa-icon name="external-link"></wa-icon></button>
           {/if}
           {#if txn.cash}
-            <button type="button" class="action" onclick={() => removeCash(txn)}><wa-icon name="trash"></wa-icon> {t("cashRemove")}</button>
+            <button type="button" class="action" disabled={removing} onclick={() => removeCash(txn)}><wa-icon name="trash"></wa-icon> {t("cashRemove")}</button>
           {/if}
           <button type="button" class="action" onclick={() => editInFava(txn.hash)}>{t("editInFava")} <wa-icon name="external-link"></wa-icon></button>
           {@render markButton(txn.payee)}

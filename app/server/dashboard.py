@@ -632,6 +632,17 @@ def runway_edit(entries, errors, options, currency, changes: dict) -> RunwayEdit
               for e in entries if isinstance(e, Open) and e.account.startswith(("Assets:", "Expenses:", "Liabilities:"))})
 
 
+def find(entries, hash: str | None, id: str | None):
+    """The transaction with the `id`, which a change keeps, else with Fava's `hash`, which each change makes new. Several
+    with one id (a payment copied by hand): the one with the hash, so a change never goes to the other copy."""
+    txns = [x for x in entries if isinstance(x, Transaction)]
+    if id:
+        txns = [x for x in txns if x.meta.get("id") == id]
+        if len(txns) < 2 or not hash:
+            return txns[0] if txns else None
+    return next((x for x in txns if hash_entry(x) == hash), None)
+
+
 def entry(e, entries, options, rate, statement: bool) -> dict:
     """One transaction: its postings (units, and their value in the operating currency at its date), its metadata, its
     `amount` (money in positive: of its income and expenses, or what moved between own accounts), whether Fava finds

@@ -182,12 +182,8 @@ def make_app(ledger: Path, ui: Path):
         """A transaction (the overview's transaction view) by its `id`, which a change keeps, else by Fava's hash, which
         each change makes new; None when the ledger no longer has it."""
         l, rate = loaded()
-        try:
-            e = (next((x for x in l.all_entries if isinstance(x, Transaction) and x.meta.get("id") == id), None) if id
-                 else l.get_entry(hash))
-        except FavaAPIError:
-            return None
-        if not isinstance(e, Transaction):
+        e = dashboard.find(l.all_entries, hash, id)
+        if e is None:
             return None
         try:
             statement = bool(l.statement_path(hash_entry(e), "document"))
@@ -265,12 +261,8 @@ def make_app(ledger: Path, ui: Path):
         keeps, else by Fava's hash, which each change makes new (a transaction kingsmint did not write has no id)."""
         can_edit()
         l, _ = loaded()
-        try:
-            e = (next((x for x in l.all_entries if isinstance(x, Transaction) and x.meta.get("id") == id), None) if id
-                 else l.get_entry(hash))
-        except FavaAPIError:
-            e = None
-        if not isinstance(e, Transaction):
+        e = dashboard.find(l.all_entries, hash, id)
+        if e is None:
             raise ValueError("The ledger no longer has this transaction")
         return l, e
 
@@ -318,10 +310,17 @@ def make_app(ledger: Path, ui: Path):
         """Adds a cash payment to cash.beancount (edit.add_cash), with its receipt; a version of it."""
         return written(edit.add_cash, date, amount, account, payee, receipt)
 
-    def cash_remove(hash: str) -> dict:
-        """Removes a cash payment in the app's shape (edit.remove_cash; the detail's `cash`); a version of it. The
-        detail changes its category, text and note as a bank's transaction (entry_save)."""
-        return written(edit.remove_cash, hash)
+    def cash_remove(hash: str | None = None, id: str | None = None) -> dict:
+        """Removes a cash payment in the app's shape (edit.remove_cash; the detail's `cash`), by its `id`, which a change
+        keeps, else by Fava's hash; a version of it. What has no version yet (a mark) gets one before, so Undo gives the
+        payment back as it was. The detail changes its category, text and note as a bank's transaction (entry_save)."""
+        try:
+            if versions.enabled(root) and versions.dirty(root):
+                versions.save(root, "Changes since the last version")
+        except versions.VersionError:
+            pass  # the removal's own version says why
+        r = written(edit.remove_cash, hash, id)
+        return r | {"hash": None} if r.get("saved") else r  # no transaction to show, as tags_save of many
 
     def asset_save(kind: str, owner: str, name: str, date: str, value: str | None = None, ticker: str | None = None,
                    units: str | None = None) -> dict:

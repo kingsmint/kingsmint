@@ -21,7 +21,7 @@ from beancount.core.data import Balance, Close, Commodity, Open, Pad, Price, Tra
 from beancount.parser import parser
 from fava.beans.funcs import hash_entry
 
-from dashboard import TYPES, meanings, tickers, valued
+from dashboard import TYPES, find as find_txn, meanings, tickers, valued
 from kingsmint import importer, merge
 from kingsmint.roles import roles
 from kingsmint.banks.common import Txn
@@ -479,10 +479,12 @@ def save_cash(root: Path, e, entries, postings: list[dict] | None, payee: str | 
     return f"{e.date} {e.narration}", parts
 
 
-def remove_cash(root: Path, entries, currency: str, hash: str) -> str:
-    """Removes the cash payment with the Fava hash `hash` (cash_entry); its receipt stays in documents/. The
-    version's message."""
-    e = next((x for x in entries if isinstance(x, Transaction) and hash_entry(x) == hash), None)
+def remove_cash(root: Path, entries, currency: str, hash: str | None, id: str | None = None) -> str:
+    """Removes the cash payment with the `id`, else with the Fava hash `hash` (cash_entry); its receipt stays in
+    documents/. The version's message."""
+    e = find_txn(entries, hash, id)
+    if id and not hash and sum(x.meta.get("id") == id for x in entries if isinstance(x, Transaction)) > 1:
+        raise EditError(f"Two payments have the id {id}: change one in Fava")
     if e is None or not cash_entry(root, e, entries):
         raise EditError("Not a cash payment the app changes: change it in Fava")
     text, ls, start, end = cash_chunk(root, e)
