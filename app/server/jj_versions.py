@@ -31,8 +31,11 @@ class VersionError(Exception):
 
 def jj(ledger: Path, *args: str) -> str:
     # not the server's stdin: on Windows, starting a child with it waits while the RPC thread reads it (rpc.py)
-    out = subprocess.run([JJ, *args, "--color", "never"], cwd=ledger, capture_output=True, text=True,
-                         stdin=subprocess.DEVNULL)
+    try:
+        out = subprocess.run([JJ, *args, "--color", "never"], cwd=ledger, capture_output=True, text=True,
+                             stdin=subprocess.DEVNULL)
+    except OSError as e:  # jj does not start: a failed version, after the change was written
+        raise VersionError(f"jj does not start: {e}") from None
     if out.returncode:
         raise VersionError(out.stderr.strip())
     return out.stdout

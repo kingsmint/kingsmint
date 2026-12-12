@@ -113,8 +113,12 @@ def upload_key(c) -> bytes:
         return ledger_key()
     except Psd2Error:
         if server_snapshot(c) is not None:
-            raise Psd2Error("the ledger's phones use a key that is not on this computer: pair the phones from the "
-                            "computer that paired them, or unpair them there first") from None
+            if any(not d.get("this") for d in c.call("GET", "/v1/devices")):
+                raise Psd2Error("the ledger's phones use a key that is not on this computer: pair the phones from the "
+                                "computer that paired them, or remove them in the ledger's settings and pair them "
+                                "again") from None
+            # no other device can open that snapshot (a lost keychain): a new key, whose upload replaces it
+            (psd2_client.folder() / "sync-pushed").unlink(missing_ok=True)
         return ledger_key(create=True)
 
 
@@ -137,10 +141,19 @@ def has_key() -> bool:
         return False
 
 
-def push(force=True, c=None, lock=None) -> str | None:
+def opens(key: bytes, blob: bytes) -> bool:
+    try:
+        unseal(key, "snapshot", blob)
+        return True
+    except Psd2Error:
+        return False
+
+
+def push(force=True, c=None, lock=None, replace=False) -> str | None:
     """Uploads the ledger's snapshot; its version. Not `force`: only when the files changed since the last upload
     from this computer, or the server no longer has that upload (None then). Nothing while kingsmint writes the ledger
-    (an import): the phones would get it half written. `lock`: the app's, which its changes hold while they write."""
+    (an import): the phones would get it half written. `lock`: the app's, which its changes hold while they write.
+    `replace`: over another computer's upload that this key opens ("Add a phone": this computer's ledger wins)."""
     c = c or psd2_client.client()
     key = upload_key(c)
     with lock or contextlib.nullcontext():
@@ -149,8 +162,9 @@ def push(force=True, c=None, lock=None) -> str | None:
         data = snapshot()
     # the files, the key and the server: a new key or another server uploads again
     digest = hashlib.sha256(key + psd2_client.server().encode() + data).hexdigest()
-    last = psd2_client.folder() / "sync-pushed"  # no suffix: not in the snapshot; "<digest> <version>"
-    was, _, version = (last.read_text() if last.exists() else "").partition(" ")
+    # no suffix: not in the snapshot; "<digest> <version>", and while an upload runs the hash of what it sends
+    last = psd2_client.folder() / "sync-pushed"
+    was, version, sent = ((last.read_text() if last.exists() else "").split() + ["", "", ""])[:3]
     if not force and was == digest:
         try:  # 304: the server still has it; a server that lost it (404) gets it again
             c.call("GET", "/v1/sync/snapshot", headers={"if-none-match": f'"{version}"'})
@@ -159,15 +173,18 @@ def push(force=True, c=None, lock=None) -> str | None:
                 return None
     # only over this computer's last upload: another computer's (with the key) is never overwritten unseen
     sealed = seal(key, "snapshot", data)
+    last.write_text(f"{was} {version} {hashlib.sha256(sealed).hexdigest()}")  # an answer lost on the way: still ours
     try:
         r = c.call("PUT", "/v1/sync/snapshot", sealed, headers={"if-match": f'"{version}"'} if version else None)
     except Psd2Error as e:
         if "HTTP 412" not in str(e):
             raise
-        if server_snapshot(c) is not None:
+        theirs = server_snapshot(c)
+        if theirs is not None and hashlib.sha256(theirs).hexdigest() != sent and not (replace and opens(key, theirs)):
             raise Psd2Error("another computer uploaded this ledger for the phones since this one did: keep the ledger "
-                            "on one computer, or unpair the phones and pair them again from this one") from None
-        r = c.call("PUT", "/v1/sync/snapshot", sealed)  # the server lost it: upload again
+                            "on one computer, or press \"Add a phone\" on this one to upload its ledger") from None
+        # the server lost it, or has this computer's upload whose answer was lost, or "Add a phone" replaces it
+        r = c.call("PUT", "/v1/sync/snapshot", sealed)
     version = r["version"]
     last.write_text(f"{digest} {version}")
     return version
@@ -246,7 +263,7 @@ def main(args) -> bool:
     try:
         if cmd == "pair" and len(args) == 1:
             link = pair_link()
-            push()  # the phone needs the snapshot under the key in the link
+            push(replace=True)  # the phone needs the snapshot under the key in the link
             print(f"open this link on the phone within 10 minutes (it holds the ledger's key):\n{link}")
         elif cmd == "push" and len(args) == 1:
             print(f"snapshot uploaded, version {push()}")

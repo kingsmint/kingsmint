@@ -233,7 +233,7 @@ def make_app(ledger: Path, ui: Path):
         except versions.VersionError as err:
             error = str(err)
         l.load_file()
-        result = {"error": error, "tag": add or remove, "count": len(txns)}
+        result = {"saved": True, "error": error, "tag": add or remove, "count": len(txns)}
         if items is None:
             e = txns[0]
             return result | changed(edit.hash_at(l.all_entries, e.meta["filename"], e.meta["lineno"]))
@@ -252,7 +252,7 @@ def make_app(ledger: Path, ui: Path):
             return {"error": str(err)}
         error = save_version("Recurring: " + what)
         loaded()[0].load_file()
-        return {"error": error}
+        return {"saved": True, "error": error}
 
     def can_edit(reimport=False):
         if edit is None:
@@ -312,7 +312,7 @@ def make_app(ledger: Path, ui: Path):
         except versions.VersionError as err:
             error = str(err)
         l.load_file()
-        return changed(edit.hash_at(l.all_entries, e.meta["filename"], e.meta["lineno"]), error=error)
+        return changed(edit.hash_at(l.all_entries, e.meta["filename"], e.meta["lineno"]), error=error, saved=True)
 
     def cash_save(date: str, amount: str, account: str, payee: str, receipt: dict | None = None) -> dict:
         """Adds a cash payment to cash.beancount (edit.add_cash), with its receipt; a version of it."""
@@ -406,7 +406,7 @@ def make_app(ledger: Path, ui: Path):
             return {"error": str(err)}
         error = save_version("Rule: " + what)
         l.load_file()
-        return changed(edit.hash_of(l.all_entries, e.meta.get("id")), messages=messages, error=error)
+        return changed(edit.hash_of(l.all_entries, e.meta.get("id")), messages=messages, error=error, saved=True)
 
     def entry_reset(hash: str | None = None, id: str | None = None) -> dict:
         """The transaction takes the categories and flag the rules give (`kingsmint reset`, then reimport); `hash`:
@@ -422,7 +422,7 @@ def make_app(ledger: Path, ui: Path):
             return {"error": str(err)}
         error = save_version(f"Back to the rules: {e.date} {e.payee or e.narration}")
         l.load_file()
-        return changed(edit.hash_of(l.all_entries, e.meta["id"]), messages=messages, error=error)
+        return changed(edit.hash_of(l.all_entries, e.meta["id"]), messages=messages, error=error, saved=True)
 
     def budget_data(offset: int = 0) -> dict:
         """The budgets (budgets.py), the account budgets `offset` periods back; `expense_accounts`: those to budget,
@@ -753,7 +753,7 @@ def make_app(ledger: Path, ui: Path):
     def sync_pair() -> dict:
         """A one-time link for a phone (10 minutes), which the page shows as a QR code; the snapshot it gets first."""
         link = sync_client.pair_link()
-        sync_client.push(lock=checker.lock)  # always: the phone may need the snapshot under a key it never had
+        sync_client.push(lock=checker.lock, replace=True)  # always: the phone may need the snapshot under a key it never had
         return {"link": link, "expires_in": 600}
 
     def sync_remove(fingerprint: str) -> dict:
@@ -766,8 +766,9 @@ def make_app(ledger: Path, ui: Path):
         - an op the ledger refused (a bad change, a method a phone may not call): deleted, and kept in sync-refused; the
           phone shows the snapshot, where its change is missing;
         - an op that this computer's key does not open: left on the server, for the computer that has the key;
-        - a failure of this computer (the disk, kingsmint not installed yet): that op and the later ones wait for the
-          next run (`waiting`).
+        - a failure of this computer (the disk, kingsmint not installed yet, an import that writes the ledger): that op
+          and the later ones wait for the next run (`waiting`);
+        - the upload failed (`id` None): the phones get the changes with a later one.
         Nothing when no phone was paired on this computer."""
         if not sync_client.has_key():
             return {"paired": False}
@@ -783,8 +784,11 @@ def make_app(ledger: Path, ui: Path):
         for o in sync_client.ops(c):
             op, error = o.get("op"), o.get("error")
             if o.get("foreign"):  # sealed with another key: never deleted here, it is another computer's to apply
-                errors.append({"id": o["id"], "error": error})
+                errors.append({"id": o["id"], "error": error, "foreign": True})
                 continue
+            if sync_client.writing(root):  # an import writes the ledger (the CLI, an agent): it would find it half written
+                errors.append({"id": o["id"], "error": "kingsmint imports into the ledger now", "waiting": True})
+                break
             oid = op.get("op") if op and isinstance(op.get("op"), str) else None
             if oid and oid in seen:  # sent twice (a lost answer), or the server replays it: applied already
                 finished.append(o["id"])
@@ -797,19 +801,23 @@ def make_app(ledger: Path, ui: Path):
             elif not error:
                 if oid:
                     started.write_text(oid)
-                wait = False
+                wait = crashed = False
+                cash = root / "cash.beancount"
+                before = cash.read_bytes() if cash.exists() else None
                 try:
                     r = app.state.methods[op["method"]](**op["params"])
                     # saved with an error: written, only its version failed
                     error = r.get("error") if isinstance(r, dict) and not r.get("saved") else None
                     wait = str(error or "").startswith(CANNOT_EDIT)  # kingsmint to update or install first
-                except (ValueError, TypeError, KeyError) as e:  # a wrong op, refused for good
+                except OSError as e:  # this computer failed (the disk, a lock)
+                    error, wait, crashed = f"{type(e).__name__}: {e}", True, True
+                except Exception as e:  # a wrong op or a bug: refused for good, so it never blocks the later ones
                     error = f"{type(e).__name__}: {e}"
-                    wait = str(e).startswith(CANNOT_EDIT)
-                except Exception as e:  # this computer failed (the disk, a lock)
-                    error, wait = f"{type(e).__name__}: {e}", True
+                    wait = isinstance(e, ValueError) and str(e).startswith(CANNOT_EDIT)
                 if wait:  # this op and the later ones wait for the next run
-                    started.unlink(missing_ok=True)
+                    # a cash payment written before the failure: kept as started, so the next run reports it once
+                    if not (crashed and (cash.read_bytes() if cash.exists() else None) != before):
+                        started.unlink(missing_ok=True)
                     errors.append({"id": o["id"], "error": error, "waiting": True})
                     break
             if oid:
@@ -827,8 +835,12 @@ def make_app(ledger: Path, ui: Path):
                 finished = []
         if finished:
             sync_client.done(finished, c)
-        return {"paired": True, "applied": applied, "errors": errors,
-                "version": sync_client.push(force=False, c=c, lock=checker.lock)}
+        version = None
+        try:
+            version = sync_client.push(force=False, c=c, lock=checker.lock)
+        except psd2_client.Psd2Error as e:  # shown in the settings: the phones get no new snapshot until it works
+            errors.append({"id": None, "error": str(e)})
+        return {"paired": True, "applied": applied, "errors": errors, "version": version}
 
     app.state = SimpleNamespace(checker=checker)
     def exclusive(method):

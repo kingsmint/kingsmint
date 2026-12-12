@@ -79,7 +79,7 @@
     {/each}
     {#if sync.last}
       <p class="muted">
-        {t("phoneChanges", { n: sync.last.applied })}{#each sync.last.errors as e (e.id)}<br /><span class="error">{e.error}</span>{/each}
+        {t("phoneChanges", { n: sync.last.applied })}{#each sync.last.errors as e, i (e.id ?? i)}<br /><span class="error">{e.error}</span>{/each}
       </p>
     {/if}
     <div class="wa-cluster wa-gap-s">

@@ -155,3 +155,10 @@ def test_prices_are_their_own_version(tmp_path):
     assert not versions.dirty(d)
     versions.restore(d)  # passes over "Prices": undoes the asset, keeps today's prices
     assert (d / "rules.beancount").read_text() == "v1\n" and (d / "prices.beancount").read_text() == "p3\n"
+
+
+def test_a_jj_that_does_not_start_is_a_version_error(tmp_path, monkeypatch):
+    """A change written, then jj does not start: a failed version, which the methods report as saved with an error."""
+    monkeypatch.setattr(versions, "JJ", str(tmp_path / "no-jj"))
+    with pytest.raises(versions.VersionError, match="does not start"):
+        versions.jj(tmp_path, "status")

@@ -2,7 +2,9 @@
 Synthetic data; the server is a fake of its sync API."""
 import io
 import json
+import re
 import shutil
+import sys
 import tarfile
 import urllib.parse
 
@@ -18,7 +20,7 @@ class FakeServer:
 
     def __init__(self):
         self.snapshot, self.ops, self.n, self.phones, self.fail_delete = None, [], 0, ["ph/1"], False
-        self.version, self.uploads = None, 0
+        self.version, self.uploads, self.lose = None, 0, False
 
     def call(self, method, path, body=None, headers=None, raw_answer=False):
         headers = headers or {}
@@ -36,6 +38,8 @@ class FakeServer:
                 raise psd2_client.Psd2Error("PUT /v1/sync/snapshot: HTTP 412 the snapshot changed since that version")
             self.uploads += 1
             self.snapshot, self.version = body, f"v{self.uploads}"
+            if self.lose:  # stored, and the answer lost on the way (a timeout)
+                raise psd2_client.Psd2Error("PUT /v1/sync/snapshot: timed out")
             return {"version": self.version}
         if method == "GET" and path.startswith("/v1/sync/ops"):
             after = path.partition("after=")[2]
@@ -183,6 +187,61 @@ def test_sync_apply(fake, monkeypatch, tmp_path, ledger):
     assert r["applied"] == 0 and "closed while it wrote" in r["errors"][0]["error"] and fake.ops == []
     assert '"Closed Shop"' not in (root / "cash.beancount").read_text() and not (root / sync_client.STARTED).exists()
 
+    def cash(payee, op):
+        fake.add(key, {"op": op, "method": "cash_save", "params": {"date": day, "amount": "1", "account": "Expenses:Gifts",
+                                                                     "payee": payee}})
+
+    # an import writes the ledger (the CLI, an agent): the ops wait for it
+    (root / ".kingsmint" / "writing").write_text("1\n")
+    cash("Import Shop", "o-4")
+    r = methods["sync_apply"]()
+    assert r["applied"] == 0 and r["errors"][0]["waiting"] and len(fake.ops) == 1
+    (root / ".kingsmint" / "writing").unlink()
+    assert methods["sync_apply"]()["applied"] == 1 and fake.ops == []
+
+    # written, then this computer failed: the next run reports it, and it is booked once
+    def write_then_fail(**params):
+        real(**params)
+        raise OSError(28, "No space left on device")
+    methods["cash_save"] = write_then_fail
+    cash("Half Shop", "o-5")
+    assert methods["sync_apply"]()["errors"][0]["waiting"]
+    methods["cash_save"] = real
+    r = methods["sync_apply"]()
+    assert "closed while it wrote" in r["errors"][0]["error"] and fake.ops == []
+    assert (root / "cash.beancount").read_text().count('"Half Shop"') == 1
+
+    # a bug in one op is refused for good: it does not block the later ones
+    def broken(**params):
+        raise AttributeError("'int' object has no attribute 'strip'")
+    real_tags, methods["tags_save"] = methods["tags_save"], broken
+    fake.add(key, {"op": "o-6", "method": "tags_save", "params": {"add": 5}})
+    cash("After Shop", "o-7")
+    r = methods["sync_apply"]()
+    assert r["applied"] == 1 and "AttributeError" in r["errors"][0]["error"] and fake.ops == []
+    methods["tags_save"] = real_tags
+
+    # the version fails after the write (jj): the change is kept, not refused
+    versions = sys.modules["jj_versions"]
+
+    def no_jj(*args):
+        raise versions.VersionError("jj does not start")
+    with monkeypatch.context() as m:
+        m.setattr(versions, "enabled", lambda r: True)
+        m.setattr(versions, "save", no_jj)
+        m.setattr(versions, "save_change", no_jj)
+        cid = re.search(r'"After Shop".*\n  id: "(cash-[0-9a-f]{8})"', (root / "cash.beancount").read_text())[1]
+        fake.add(key, {"op": "o-8", "method": "entry_save", "params": {"id": cid, "note": "from the phone"}})
+        r = methods["sync_apply"]()
+    assert r["applied"] == 1 and "o-8" not in (root / sync_client.REFUSED).read_text()
+    assert "from the phone" in (root / "cash.beancount").read_text()
+
+    # another computer uploaded since: the change is applied, and the failed upload is shown
+    fake.snapshot, fake.version = sync_client.seal(b"y" * 32, "snapshot", b"x"), "other"
+    cash("Upload Shop", "o-9")
+    r = methods["sync_apply"]()
+    assert r["applied"] == 1 and r["errors"][-1]["id"] is None and "another computer" in r["errors"][-1]["error"]
+
 
 def test_a_second_computer_never_replaces_the_phones_key(fake, monkeypatch, tmp_path):
     """The ledger on a computer without its key (another one, a reset keychain): no new key while the server has a
@@ -190,12 +249,18 @@ def test_a_second_computer_never_replaces_the_phones_key(fake, monkeypatch, tmp_
     use(monkeypatch, tmp_path)
     (tmp_path / "main.beancount").write_text('option "title" "T"\n')
     first = sync_client.push()
-    monkeypatch.setattr(keyring, "get_password", lambda s, u: None)  # this computer has no key
+    store = {}  # this computer has no key
+    monkeypatch.setattr(keyring, "get_password", lambda s, u: store.get((s, u)))
+    monkeypatch.setattr(keyring, "set_password", lambda s, u, p: store.__setitem__((s, u), p))
     with pytest.raises(psd2_client.Psd2Error, match="not on this computer"):
         sync_client.push()
     with pytest.raises(psd2_client.Psd2Error, match="not on this computer"):
         sync_client.pair_link()
-    assert fake.version == first
+    assert fake.version == first and not store
+    # no other device on the server (the phones removed, a lost keychain): a new key, and its upload replaces the old
+    fake.phones = []
+    assert sync_client.push() != first
+    assert sync_client.unseal(sync_client.ledger_key(), "snapshot", fake.snapshot)
 
 
 def test_push_only_over_its_own_upload(fake, monkeypatch, tmp_path):
@@ -206,8 +271,28 @@ def test_push_only_over_its_own_upload(fake, monkeypatch, tmp_path):
     (tmp_path / "main.beancount").write_text('option "title" "T2"\n')
     with pytest.raises(psd2_client.Psd2Error, match="another computer"):
         sync_client.push(force=False)
+    assert sync_client.push(force=False, replace=True)  # "Add a phone": over an upload that this key opens
+    with pytest.raises(psd2_client.Psd2Error, match="another computer"):  # not over another key's
+        fake.snapshot, fake.version = sync_client.seal(b"y" * 32, "snapshot", b"x"), "other"
+        sync_client.push(replace=True)
     fake.snapshot = fake.version = None  # the server lost it: uploaded again
     assert sync_client.push(force=False)
     (tmp_path / "main.beancount").write_text('option "title" "T3"\n')
     (tmp_path / ".kingsmint" / "writing").write_text("1\n")  # an import writes the ledger: no half-written snapshot
     assert sync_client.push(force=False) is None
+
+
+def test_an_upload_whose_answer_was_lost(fake, monkeypatch, tmp_path):
+    """The server stored an upload, and its answer was lost: the next upload goes over it, not "another computer"."""
+    use(monkeypatch, tmp_path)
+    (tmp_path / "main.beancount").write_text('option "title" "T"\n')
+    sync_client.push()
+    (tmp_path / "main.beancount").write_text('option "title" "T2"\n')
+    fake.lose = True
+    with pytest.raises(psd2_client.Psd2Error, match="timed out"):
+        sync_client.push(force=False)
+    fake.lose = False
+    (tmp_path / "main.beancount").write_text('option "title" "T3"\n')
+    assert sync_client.push(force=False) == "v3"
+    tar = tarfile.open(fileobj=io.BytesIO(sync_client.unseal(sync_client.ledger_key(), "snapshot", fake.snapshot)))
+    assert b"T3" in tar.extractfile("main.beancount").read()
