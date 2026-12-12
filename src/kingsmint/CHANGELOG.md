@@ -17,6 +17,8 @@ here is the installed version.
 - Phones: a computer without the ledger's key (a second one, a new keychain) no longer makes a new key, which made the
   phones' changes unreadable and deleted them; it says to pair from the computer that has the key. An upload never
   replaces another computer's snapshot, and none is made while an import writes the ledger.
+- In the Kingsmint app's form of a new asset, the owners have a choice **Other** beside them, which opens a field
+  for the new owner's name. Before, the way to another owner was a button at the foot of the form, easy to miss.
 
 ## 0.2.7
 

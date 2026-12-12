@@ -19,6 +19,7 @@
   // a new ledger's first owner is Me, as accounts.beancount names it
   let owner = $state(untrack(() => (owners.includes("Me") || !owners.length ? "Me" : owners[0])));
   let other = $state(false); // a new owner, typed
+  const NEW = "+new"; // the radio of another owner: not an owner's name, which an account part makes of letters
   let typed = $state("");
   let name = $state("");
   // the value to change only starts the form: what one types then is the form's
@@ -28,7 +29,7 @@
   let units = $state("");
   let busy = $state(false);
   let error = $state("");
-  const bad = $derived(/["\\]/.test(name + typed) ? t("assetNameChars") : "");
+  const bad = $derived(/["\\]/.test(name + (other ? typed : "")) ? t("assetNameChars") : ""); // a hidden typed owner is not sent
   const debt = $derived(account ? account.startsWith("Liabilities:") : kind === "liabilities");
   // what one types, with a comma or a dot: the server takes both
   const num = (v) => Number(String(v ?? "").trim().replace(",", "."));
@@ -100,18 +101,22 @@
       </label>
       {#if !debt}
         <!-- whose: picked where the ledger has several owners; a new one typed -->
-        {#if other}
-          <label class="owner">
-            <span>{t("assetOwner")}</span>
-            <input type="text" bind:value={typed} placeholder={t("assetOwnerHint")} onkeydown={enter} />
-          </label>
-        {:else if owners.length > 1}
+        {#if owners.length > 1}
           <div class="owner">
             <span>{t("assetOwner")}</span>
-            <wa-radio-group orientation="horizontal" size="small" value={owner} onchange={(e) => (owner = e.currentTarget.value)}>
+            <!-- NEW: the choice of another owner, whose name is typed beside it -->
+            <wa-radio-group orientation="horizontal" size="small" value={other ? NEW : owner}
+              onchange={(e) => ((other = e.currentTarget.value === NEW), other || (owner = e.currentTarget.value))}>
               {#each owners as o (o)}<wa-radio appearance="button" value={o}>{o}</wa-radio>{/each}
+              <wa-radio appearance="button" value={NEW}>{t("assetOwnerOther")}</wa-radio>
             </wa-radio-group>
           </div>
+        {/if}
+        {#if other}
+          <label class="owner">
+            <span>{t(owners.length > 1 ? "assetOwnerName" : "assetOwner")}</span>
+            <input type="text" bind:value={typed} placeholder={t("assetOwnerHint")} use:focus onkeydown={enter} />
+          </label>
         {/if}
       {/if}
       {#if !debt && kind === "investments"}
@@ -144,7 +149,7 @@
   </div>
   <p class="muted note">{note}</p>
   <div class="foot">
-    {#if !account && !debt && !other}
+    {#if !account && !debt && !other && owners.length <= 1}
       <wa-button size="small" appearance="plain" onclick={() => (other = true)}>{t("assetOwnerNew")}</wa-button>
     {:else}
       <span></span>
