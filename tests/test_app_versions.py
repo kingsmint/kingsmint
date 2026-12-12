@@ -49,6 +49,26 @@ def test_versions(tmp_path):
         versions.restore(d, "x; rm")
 
 
+def test_undo_leaves_the_sync_state(tmp_path):
+    """A phone is paired: the sync writes its state after each version. Undo still takes back the owner's change, and
+    the state stays: an applied phone edit keeps its mark, so the phone never applies it again."""
+    d = tmp_path
+    state = d / ".kingsmint/psd2"
+    state.mkdir(parents=True)
+    (d / "cash.beancount").write_text("v1\n")
+    (state / "sync-applied").write_text("o-1\n")
+    versions.init(d, "New ledger")
+    (d / "cash.beancount").write_text("v2\n")
+    versions.save_change(d, "Cash", ["a payment"], ["cash.beancount"])
+    (state / "sync-applied").write_text("o-1\no-2\n")  # the minute's sync_apply, after the version
+    (state / "sync-pushed").write_text("digest v9")
+    assert not versions.dirty(d)
+    versions.restore(d)
+    assert (d / "cash.beancount").read_text() == "v1\n"
+    assert (state / "sync-applied").read_text() == "o-1\no-2\n" and (state / "sync-pushed").read_text() == "digest v9"
+    assert "Changes since the last version" not in [v.message for v in versions.history(d)]
+
+
 def test_restore_needs_the_ledgers_own_versions(tmp_path):
     # a ledger without versions inside another jj repository: jj would find that one and restore it
     outer, ledger = tmp_path, tmp_path / "ledger"

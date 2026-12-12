@@ -5,6 +5,17 @@ Changes a user notices, newest first. A release takes its notes from the section
 upgrade` shows these to the agent, which applies them with the owner. Ships in the package: the newest version
 here is the installed version.
 
+## Unreleased
+
+- Phones: Undo and a restored version take back the owner's change also while a phone is paired (they undid only the
+  sync's own state before), and the phone's applied edits stay applied.
+- Phones: a change from a phone is no longer lost when this computer fails while it writes it (a full disk, kingsmint
+  to update): it waits on the server for the next minute. A change the ledger refuses is kept in
+  `.kingsmint/psd2/sync-refused`. A cash payment that the app was writing when it closed is reported, not booked twice.
+- Phones: a computer without the ledger's key (a second one, a new keychain) no longer makes a new key, which made the
+  phones' changes unreadable and deleted them; it says to pair from the computer that has the key. An upload never
+  replaces another computer's snapshot, and none is made while an import writes the ledger.
+
 ## 0.2.7
 
 - The Kingsmint app renews a bank's consent at the provider that serves the bank now: when the server moved the bank to

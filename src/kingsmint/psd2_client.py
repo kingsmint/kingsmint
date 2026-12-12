@@ -123,14 +123,15 @@ class Client:
         self.base, self.key, self.token, self.until = base, key, None, 0.0
         self.plan = self.features = None  # the sign-in's; features None: a server without plans (all of them)
 
-    def http(self, method, url, body=None, headers=None):
+    def http(self, method, url, body=None, headers=None, raw_answer=False):
         raw = isinstance(body, bytes)  # an encrypted sync body (sync_client)
         req = urllib.request.Request(url, method=method, data=body if raw or body is None else json.dumps(body).encode(),
                                      headers={"content-type": "application/octet-stream" if raw else "application/json",
                                               "user-agent": AGENT, **(headers or {})})
         try:
             with urllib.request.urlopen(req, timeout=120) as r:
-                return json.loads(r.read() or b"null")
+                data = r.read()
+                return data if raw_answer else json.loads(data or b"null")
         except urllib.error.HTTPError as e:
             try:
                 err = json.loads(e.read())
@@ -162,7 +163,7 @@ class Client:
         self.token, self.until = t["access_token"], time.time() + t["expires_in"] - 30
         self.plan, self.features = t.get("plan"), t.get("features")
 
-    def call(self, method, path, body=None, headers=None):
+    def call(self, method, path, body=None, headers=None, raw_answer=False):
         if not self.token or self.until < time.time():
             self.login()
         url = f"{self.base}{path}"
@@ -171,7 +172,8 @@ class Client:
                     {"htm": method, "htu": f"{u.scheme}://{u.netloc}{u.path}", "iat": int(time.time()),
                      "jti": b64u(secrets.token_bytes(16)), "ath": b64u(hashlib.sha256(self.token.encode()).digest())},
                     self.key)
-        return self.http(method, url, body, {"authorization": f"DPoP {self.token}", "dpop": proof, **(headers or {})})
+        return self.http(method, url, body, {"authorization": f"DPoP {self.token}", "dpop": proof, **(headers or {})},
+                         raw_answer)
 
 
 def client() -> Client:

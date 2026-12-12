@@ -71,6 +71,8 @@ except ImportError:  # a ledger on a kingsmint without `kingsmint sync`: no phon
     sync_client = None
 
 # the methods a phone's op may call: changes of the ledger the app makes too; never a restore, an import, the banks
+# can_edit's refusals: the ledger takes changes again once kingsmint is updated or installed, so a phone's change waits
+CANNOT_EDIT = ("This ledger's kingsmint is too old", "kingsmint is not installed in this ledger")
 SYNC_METHODS = {"entry_save", "entry_reset", "cash_save", "cash_remove", "tags_save", "budget_save", "budget_tag_save", "recurring_set",
                 "rule_save", "runway_save", "save_settings"}
 
@@ -254,9 +256,9 @@ def make_app(ledger: Path, ui: Path):
 
     def can_edit(reimport=False):
         if edit is None:
-            raise ValueError("This ledger's kingsmint is too old to keep changes: update it (the import skill, step 0)")
+            raise ValueError(f"{CANNOT_EDIT[0]} to keep changes: update it (the import skill, step 0)")
         if reimport and not inbox.installed(root):  # checked before a rule is written, which reimport would apply
-            raise ValueError("kingsmint is not installed in this ledger yet")
+            raise ValueError(f"{CANNOT_EDIT[1]} yet")
 
     def changed_entry(hash: str | None, id: str | None):
         """The transaction to change, from the files as they are now (their line numbers): by its `id`, which a change
@@ -751,7 +753,7 @@ def make_app(ledger: Path, ui: Path):
     def sync_pair() -> dict:
         """A one-time link for a phone (10 minutes), which the page shows as a QR code; the snapshot it gets first."""
         link = sync_client.pair_link()
-        sync_client.push()  # always: the phone may need the snapshot under a key it never had
+        sync_client.push(lock=checker.lock)  # always: the phone may need the snapshot under a key it never had
         return {"link": link, "expires_in": 600}
 
     def sync_remove(fingerprint: str) -> dict:
@@ -760,32 +762,63 @@ def make_app(ledger: Path, ui: Path):
 
     def sync_apply() -> dict:
         """The phones' ops, applied in order with the app's own methods (each saves its version), deleted on the server;
-        then a new snapshot for the phones when the files changed. `applied`: how many; `errors`: [{id, error}] of the
-        ops that failed, which are deleted too: a phone shows the snapshot, where its change is missing. Nothing when no
-        phone was paired on this computer."""
+        then a new snapshot for the phones when the files changed. `applied`: how many; `errors`: [{id, error}]:
+        - an op the ledger refused (a bad change, a method a phone may not call): deleted, and kept in sync-refused; the
+          phone shows the snapshot, where its change is missing;
+        - an op that this computer's key does not open: left on the server, for the computer that has the key;
+        - a failure of this computer (the disk, kingsmint not installed yet): that op and the later ones wait for the
+          next run (`waiting`).
+        Nothing when no phone was paired on this computer."""
         if not sync_client.has_key():
             return {"paired": False}
+        try:
+            can_edit()
+        except ValueError as e:  # the ledger takes no change now: the ops wait on the server
+            return {"paired": True, "applied": 0, "errors": [{"id": None, "error": str(e), "waiting": True}], "version": None}
         applied, errors, finished = 0, [], []
         seen = sync_client.applied()
+        started = root / sync_client.STARTED
+        interrupted = started.read_text().strip() if started.exists() else None
         c = psd2_client.client()  # one login for all: each login and delete counts against the ledger's requests a minute
         for o in sync_client.ops(c):
             op, error = o.get("op"), o.get("error")
-            if op and op.get("op") in seen:  # sent twice (a lost answer), or the server replays it: applied already
+            if o.get("foreign"):  # sealed with another key: never deleted here, it is another computer's to apply
+                errors.append({"id": o["id"], "error": error})
+                continue
+            oid = op.get("op") if op and isinstance(op.get("op"), str) else None
+            if oid and oid in seen:  # sent twice (a lost answer), or the server replays it: applied already
                 finished.append(o["id"])
                 continue
-            if op and op["method"] not in SYNC_METHODS:
+            if not error and op["method"] not in SYNC_METHODS:
                 error = f"a phone cannot call {op['method']}"
-            if not error:
+            elif not error and oid and oid == interrupted and op["method"] == "cash_save":
+                # the app closed while it wrote it: written or not, a second time could book it twice
+                error = "the app closed while it wrote this cash payment: check that the ledger has it once"
+            elif not error:
+                if oid:
+                    started.write_text(oid)
+                wait = False
                 try:
                     r = app.state.methods[op["method"]](**op["params"])
-                    error = r.get("error") if isinstance(r, dict) else None
-                except Exception as e:  # a wrong op: the next ones still apply
+                    # saved with an error: written, only its version failed
+                    error = r.get("error") if isinstance(r, dict) and not r.get("saved") else None
+                    wait = str(error or "").startswith(CANNOT_EDIT)  # kingsmint to update or install first
+                except (ValueError, TypeError, KeyError) as e:  # a wrong op, refused for good
                     error = f"{type(e).__name__}: {e}"
-            if op and isinstance(op.get("op"), str):
-                sync_client.mark_applied(op["op"])  # before the delete: a failed delete never applies it twice
-                seen.add(op["op"])
+                    wait = str(e).startswith(CANNOT_EDIT)
+                except Exception as e:  # this computer failed (the disk, a lock)
+                    error, wait = f"{type(e).__name__}: {e}", True
+                if wait:  # this op and the later ones wait for the next run
+                    started.unlink(missing_ok=True)
+                    errors.append({"id": o["id"], "error": error, "waiting": True})
+                    break
+            if oid:
+                sync_client.mark_applied(oid)  # before the delete: a failed delete never applies it twice
+                seen.add(oid)
+            started.unlink(missing_ok=True)
             if error:
                 errors.append({"id": o["id"], "error": error})
+                sync_client.refused(op or {}, error)
             else:
                 applied += 1
             finished.append(o["id"])
@@ -794,7 +827,8 @@ def make_app(ledger: Path, ui: Path):
                 finished = []
         if finished:
             sync_client.done(finished, c)
-        return {"paired": True, "applied": applied, "errors": errors, "version": sync_client.push(force=False, c=c)}
+        return {"paired": True, "applied": applied, "errors": errors,
+                "version": sync_client.push(force=False, c=c, lock=checker.lock)}
 
     app.state = SimpleNamespace(checker=checker)
     def exclusive(method):
