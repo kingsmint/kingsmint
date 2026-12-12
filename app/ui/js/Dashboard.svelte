@@ -378,6 +378,12 @@
   const cwWorth = $derived(
     cw?.accounts?.length ? cw.window.map((_, i) => sum(cw.accounts.map((a) => a.history[i]))) : null,
   );
+  // a chosen older year counts its whole year, the bars of the latest window January to the last full month
+  const cwNote = $derived(
+    cw?.unit === "year" && cw.months < 12 && d?.period !== cw.period
+      ? t("ytdBars", { months: date(cw.ends.at(-1), { month: "long" }) })
+      : null,
+  );
   const cwMark = $derived(((i) => (i >= 0 ? i : null))(cw?.window?.indexOf(d?.period) ?? -1));
   // the investment accounts: the money put in less taken out (server/dashboard.py), and the gain over it
   const gains = $derived.by(() => {
@@ -1989,6 +1995,7 @@
           mark={cwMark}
           onselect={(i) => pick(cw.window[i])}
         />
+        {#if cwNote}<p class="muted">{cwNote}</p>{/if}
       </section>
       <section class="card">
         <h2>
@@ -2190,6 +2197,7 @@
       mark={cwMark}
       onselect={(i) => pick(cw.window[i])}
     />
+    {#if cwNote}<p class="muted">{cwNote}</p>{/if}
     {#if list.length}
       <table>
         <thead>
@@ -2316,6 +2324,7 @@
       mark={cwMark}
       onselect={(i) => pick(cw.window[i])}
     />
+    {#if cwNote}<p class="muted">{cwNote}</p>{/if}
     <table>
       <thead>
         <tr>
@@ -2413,6 +2422,7 @@
       mark={cwMark}
       onselect={(i) => pick(cw.window[i])}
     />
+    {#if cwNote}<p class="muted">{cwNote}</p>{/if}
     {#if prevOf(income) != null}
       <h2>{t("moved")}</h2>
       <table>
