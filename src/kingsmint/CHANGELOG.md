@@ -7,6 +7,8 @@ here is the installed version.
 
 ## Unreleased
 
+- Overview: in the year view, a chosen older year says under its charts that the bars count January to the last full
+  month of each year (as the year that is not over), while its numbers are the whole year.
 - Phones: Undo and a restored version take back the owner's change also while a phone is paired (they undid only the
   sync's own state before), and the phone's applied edits stay applied.
 - Phones: a change from a phone is no longer lost when this computer fails while it writes it (a full disk, kingsmint
