@@ -33,7 +33,8 @@
   }
 
   async function remove(d) {
-    if (!confirm(t("phoneRemoveConfirm", { name: d.name }))) return;
+    // async in the app: Tauri's dialog plugin
+    if (!(await window.confirm(t("phoneRemoveConfirm", { name: d.name })))) return;
     status = await rpc("sync_remove", { fingerprint: d.fingerprint }).catch((e) => ((error = String(e)), status));
   }
 

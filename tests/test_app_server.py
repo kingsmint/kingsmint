@@ -347,6 +347,24 @@ def test_cash_save(ledger, tmp_path):
     assert '"Stánok na trhu" #trip #aa\n' in (root / "cash.beancount").read_text()
     assert methods["cash_remove"](hash=old["Pekáreň"])["error"]
 
+    # by its id, which a change keeps: also one changed since the page (or a phone) asked for it
+    assert not methods["entry_save"](id=cid, note="dve")["error"]
+    text = (root / "cash.beancount").read_text()
+    bank = next(r["id"] for r in rows if r.get("id") and not r["id"].startswith("cash-"))
+    for bad in (dict(id="cash-ffffffff"), dict(id=bank), dict()):  # gone, a bank's, none named
+        assert methods["cash_remove"](**bad)["error"], bad
+    assert (root / "cash.beancount").read_text() == text
+    assert methods["cash_remove"](id=cid)["saved"]
+    assert cid not in (root / "cash.beancount").read_text() and methods["cash_remove"](id=cid)["error"]  # once
+    # copied by hand with its id: the hash tells the copy from the original
+    copy = f'\n{day} * "Kópia"\n  id: "{cid}"\n  Expenses:Gifts  7.00 EUR\n  Expenses:Cash  -7.00 EUR\n'
+    (root / "cash.beancount").write_text(text + copy)
+    methods = server.make_app(root / "main.beancount", ui).state.methods
+    h = next(r["hash"] for r in methods["transactions"](start=d["period"], end=d["period"])["rows"] if r["payee"] == "Kópia")
+    assert methods["entry"](id=cid, hash=h)["title"] == "Kópia" and methods["cash_remove"](id=cid)["error"]
+    assert methods["cash_remove"](id=cid, hash=h)["saved"] and (root / "cash.beancount").read_text() == text
+    methods = server.make_app(root / "main.beancount", ui).state.methods
+
     # what changed, for the version: a mark alone is none, a removed note is named
     entries, _, _ = loader.load_file(str(root / "main.beancount"))
     stanok = next(e for e in entries if getattr(e, "narration", "") == "Stánok na trhu")

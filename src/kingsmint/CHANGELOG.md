@@ -5,6 +5,15 @@ Changes a user notices, newest first. A release takes its notes from the section
 upgrade` shows these to the agent, which applies them with the owner. Ships in the package: the newest version
 here is the installed version.
 
+## Unreleased
+
+- The Kingsmint app removes a cash payment also right after a change of its category, text or note, before the change is
+  saved; it said that the payment is not one it changes. Undo gives the payment back with its changes and its mark.
+- A cash payment without an id (written by an older version): a second quick change and Undo in the message after the
+  first one work; they said that the ledger no longer has the transaction.
+- The Kingsmint app asks before it removes a cash payment or a phone; it removed them without the question.
+- A transaction copied by hand with its id opens, changes and is removed itself, not the one it was copied from.
+
 ## 0.2.8
 
 - The Kingsmint app is built for Windows again, and so its release has the Mac and Windows downloads and the update

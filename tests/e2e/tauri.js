@@ -23,6 +23,9 @@
     return () => listeners[event].splice(listeners[event].indexOf(f), 1);
   };
   const win = new Proxy({}, { get: (_, name) => async (...args) => void e2e.window.push([name, ...args]) });
+  // the app's dialog plugin makes confirm() async: a page that does not await it takes every answer as a yes
+  const ask = window.confirm.bind(window);
+  window.confirm = async (text) => ask(text);
   window.__TAURI__ = {
     core: { invoke },
     event: { listen },

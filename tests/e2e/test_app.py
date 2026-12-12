@@ -3,6 +3,7 @@ import calendar
 import datetime as dt
 import random
 import re
+import threading
 from decimal import Decimal
 from pathlib import Path
 
@@ -11,7 +12,7 @@ from playwright.sync_api import Page, expect
 
 from conftest import load
 from kingsmint import sample
-from harness import CommandError, commands_in_main_rs
+from harness import APP, CommandError, commands_in_main_rs
 
 STATEMENTS = Path(__file__).parents[1] / "statements"
 
@@ -19,6 +20,8 @@ STATEMENTS = Path(__file__).parents[1] / "statements"
 def test_opens_the_sample_ledger(app, page: Page):
     # a new command in main.rs needs its double in harness.py
     assert set(app.commands) == commands_in_main_rs()
+    # confirm() is a command of Tauri's dialog plugin, which refuses it without this
+    assert "dialog:allow-message" in (APP / "src-tauri" / "capabilities" / "default.json").read_text()
     expect(page.locator("#badge-text")).to_have_text("ledger")
     assert ["setTitle", "ledger — Kingsmint"] in page.evaluate("e2e.window")
     # Fava's frame, from the ledger's server, on its own origin
@@ -770,6 +773,171 @@ def test_cash_payment_changed_and_removed(app, page: Page):
     page.locator(".txn button.action", has_text=app.t("cashRemove")).click()
     until(page, lambda: "Corner shop" not in cash.read_text(), what=cash.read_text)
     expect(page.locator(".txlist li.item", has_text="Corner shop")).to_have_count(0)
+
+
+def cash_payments(ledger: Path):
+    """Two cash payments of the app, the second one as an older version wrote it, without an id; and one between them."""
+    day = dt.date.today().replace(day=1)
+    with open(ledger / "cash.beancount", "a") as f:
+        f.write(f'\n{day} * "Corner shop"\n  id: "cash-00000001"\n  Expenses:Food:Groceries  9.90 EUR\n  Expenses:Cash  -9.90 EUR\n'
+                f'\n{day} * "Bakery"\n  id: "cash-00000002"\n  Expenses:Food:Groceries  2.00 EUR\n  Expenses:Cash  -2.00 EUR\n'
+                f'\n{day} * "Old kiosk"\n  Expenses:Food:Groceries  3.00 EUR\n  Expenses:Cash  -3.00 EUR\n')
+
+
+def open_payment(page: Page, app, payee):
+    page.locator("#show-txns").click()
+    page.get_by_role("radio", name=app.t("allTime")).click()
+    page.locator(".txlist li.item", has_text=payee).locator(".trail").click()
+    expect(page.locator(".txn h2").first).to_contain_text(payee)
+
+
+def change(page: Page, what):
+    """A change in the detail that shows, not waiting for its save."""
+    txn = page.locator(".txn")
+    if what == "category":
+        pick_category(page, txn, "Restaurants")
+    elif what == "payee":
+        txn.locator("h2 button.editable").click()
+        txn.locator("input.title").fill("Čerstvé & spol.")
+        txn.locator("input.title").press("Enter")
+    else:
+        txn.locator("button.note").click()
+        txn.locator("input.inline").fill("for two")
+        txn.locator("input.inline").press("Enter")
+
+
+def hold(app, method) -> threading.Event:
+    """The server answers `method` only once the event is set: a slow disk."""
+    go, run = threading.Event(), app.methods[method]
+
+    def held(**kw):
+        assert go.wait(20)
+        return run(**kw)
+    app.methods[method] = held
+    return go
+
+
+def remove_payment(page: Page, app) -> str:
+    """Clicks Remove the payment and confirms; what the question said."""
+    asked = []
+    page.once("dialog", lambda d: (asked.append(d.message), d.accept()))
+    page.locator(".txn button.action", has_text=app.t("cashRemove")).click()
+    until(page, lambda: asked)
+    return asked[0]
+
+
+def block(text: str, payee: str) -> str:
+    """A payment's text in cash.beancount, with the blank line above it."""
+    return next("\n" + b.strip("\n") + "\n" for b in text.split("\n\n") if f'"{payee}"' in b)
+
+
+@pytest.mark.ledger.with_args(cash_payments)
+@pytest.mark.parametrize("payee", ["Corner shop", "Old kiosk"])
+def test_cash_payment_removed_right_after_changes(app, page: Page, payee):
+    cash = app.dir / "cash.beancount"
+    before = cash.read_text()
+    open_payment(page, app, payee)
+    go = hold(app, "entry_save")
+    for what in ("category", "note", "payee"):
+        change(page, what)
+    # before the changes are saved; the question names the payment as it shows now
+    assert "Čerstvé & spol." in remove_payment(page, app)
+    go.set()
+    expect(page.locator("wa-toast-item")).to_contain_text([app.t("cashRemoved")])
+    expect(page.locator(".txlist li.item", has_text="Bakery")).to_have_count(1)
+    assert cash.read_text() == before.replace(block(before, payee), "")  # this one, and the others as they were
+    expect(page.locator(".txlist li.item", has_text=payee)).to_have_count(0)
+    expect(page.locator("wa-toast-item[variant=danger]")).to_have_count(0)
+
+
+@pytest.mark.ledger.with_args(cash_payments)
+def test_cash_payment_comes_back_with_its_changes(app, page: Page):
+    assert not app.methods["versions_init"]().get("error")
+    cash = app.dir / "cash.beancount"
+    open_payment(page, app, "Corner shop")
+    calls = after_save(app)
+    change(page, "note")
+    change(page, "category")
+    page.locator(".txn button.action", has_text=re.compile(f"^\\s*{re.escape(app.t('flag'))}\\s*$")).click()  # no version of its own
+    until(page, lambda: calls.count("saved") == 3, what=lambda: calls)
+    changed = cash.read_text()
+    assert "for two" in changed and "Restaurants" in changed and '! "Corner shop"' in changed
+    remove_payment(page, app)
+    expect(page.locator("wa-toast-item")).to_contain_text([app.t("cashRemoved")])
+    assert "Corner shop" not in cash.read_text()
+    page.locator("wa-toast-item", has_text=app.t("cashRemoved")).locator("wa-button").click()
+    until(page, lambda: cash.read_text() == changed, what=cash.read_text)
+    expect(page.locator(".txlist li.item", has_text="Corner shop")).to_have_count(1)
+
+
+@pytest.mark.ledger.with_args(cash_payments)
+def test_cash_payment_stays_when_its_removal_fails(app, page: Page):
+    before = (app.dir / "cash.beancount").read_text()
+    open_payment(page, app, "Corner shop")
+    run = app.methods["cash_remove"]
+    app.methods["cash_remove"] = lambda **kw: {"error": "the disk is full"}
+    remove_payment(page, app)
+    expect(page.locator("wa-toast-item[variant=danger]")).to_contain_text(["the disk is full"])
+    assert (app.dir / "cash.beancount").read_text() == before
+    # the detail still shows it, and a second try removes it
+    app.methods["cash_remove"] = run
+    remove_payment(page, app)
+    until(page, lambda: "Corner shop" not in (app.dir / "cash.beancount").read_text())
+
+
+def two_coffees(ledger: Path):
+    """Two equal cash payments of an older version, without an id, under another one."""
+    day = dt.date.today().replace(day=1)
+    lines = "  Expenses:Food:Groceries  2.00 EUR\n  Expenses:Cash  -2.00 EUR\n"
+    with open(ledger / "cash.beancount", "a") as f:
+        f.write(f'\n{day} * "Bakery"\n  id: "cash-00000002"\n{lines}' + f'\n{day} * "Coffee"\n{lines}' * 2)
+
+
+@pytest.mark.ledger.with_args(two_coffees)
+def test_no_other_cash_payment_removed(app, page: Page):
+    # the first coffee gets another category and the bakery above goes: the second coffee now stands on the line where
+    # the first one stood, so it has the hash that the first one had
+    cash = app.dir / "cash.beancount"
+    rows = page.locator(".txlist li.item", has_text="Coffee")
+    page.locator("#show-txns").click()
+    page.get_by_role("radio", name=app.t("allTime")).click()
+    rows.last.locator(".trail").click()  # the first in the file
+    expect(page.locator(".txn h2").first).to_contain_text("Coffee")
+    change(page, "category")
+    until(page, lambda: "Restaurants" in cash.read_text())
+    assert cash.read_text().index("Restaurants") < cash.read_text().rindex("Groceries")
+    open_payment(page, app, "Bakery")
+    remove_payment(page, app)
+    expect(rows).to_have_count(2)  # the list shows, then its rows load again, with the new hashes
+    expect(page.locator(".txlist li.item", has_text="Bakery")).to_have_count(0)
+    rows.filter(has_text="Groceries").locator(".trail").click()
+    expect(page.locator(".txn h2").first).to_contain_text("Coffee")
+    expect(page.locator(".txn .cat-row").first).to_contain_text("Groceries")
+    remove_payment(page, app)
+    until(page, lambda: cash.read_text().count("Coffee") == 1, what=cash.read_text)
+    assert "Restaurants" in cash.read_text()  # the changed one stays
+
+
+def test_phone_removed_only_after_a_yes(app, page: Page):
+    phone = {"fingerprint": "ph1", "name": "Phone", "source": "paired", "added_at": 1, "this": False}
+    removed = []
+    app.methods["sync_status"] = lambda: {"available": True, "devices": [] if removed else [phone]}
+    app.methods["sync_remove"] = lambda fingerprint: (removed.append(fingerprint), app.methods["sync_status"]())[1]
+    app.methods["billing_status"] = lambda: {"available": True, "features": ["sync"]}
+    page.reload()  # the settings ask for the phones as the page loads
+    page.locator("#cover").wait_for(state="detached")
+    expect(page.locator(".tile strong").first).to_have_text(re.compile(r"\d\s€$"))  # as the app fixture: the layout is there
+    page.locator("#show-settings").click()
+    button = page.locator("wa-button", has_text=app.t("phoneRemove"))
+    asked = []
+    page.once("dialog", lambda d: (asked.append(d.message), d.dismiss()))
+    button.click()
+    until(page, lambda: asked)
+    page.wait_for_timeout(300)
+    assert not removed
+    page.once("dialog", lambda d: d.accept())
+    button.click()
+    until(page, lambda: removed == ["ph1"])
 
 
 def test_long_list_shows_more(app, page: Page):
