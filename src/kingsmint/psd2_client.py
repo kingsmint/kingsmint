@@ -343,6 +343,8 @@ def hint(statuses) -> str:
     """What the bank's status means for the user."""
     if "429" in statuses:
         return "; the bank's limit of daily access: fetch again tomorrow"
+    if "425" in statuses:
+        return "; the bank's balance of today is not final yet: today's payments are shown, its days come with a fetch tomorrow morning"
     if {"401", "403", "409"} & set(statuses):
         return "; the consent expired or was revoked: connect the bank again"
     return ""

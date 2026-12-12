@@ -79,15 +79,18 @@
 
   const setOwner = (a, who) => (a.account = a.account.replace(/^Assets:[^:]+:/, `Assets:${who}:`));
 
-  // each time it opens: a fresh start; a renewal of a known bank goes there at once
+  // each time it opens: a fresh start; a renewal goes to its bank at once while the server still lists that bank id,
+  // else (the server moved the bank to another provider) to the list, filtered by the bank's name
   $effect(() => {
     if (!banks.connectOpen) return;
     done = null;
     found = [];
     const renew = banks.renew;
-    filter = renew && !renew.bank_id ? renew.bank : "";
-    if (renew?.bank_id) choose({ id: renew.bank_id, name: renew.bank });
-    else load();
+    filter = renew ? renew.bank : "";
+    load().then(() => {
+      const same = renew?.bank_id && list?.find((b) => b.id === renew.bank_id);
+      if (same) choose(same);
+    });
   });
 
   function closed(e) {
