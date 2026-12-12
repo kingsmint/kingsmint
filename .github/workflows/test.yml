@@ -29,7 +29,7 @@ jobs:
           esac
           mkdir -p "$RUNNER_TEMP/jj" && cd "$RUNNER_TEMP/jj"
           curl -fsSL -o "jj-$target" "https://github.com/jj-vcs/jj/releases/download/v$JJ_VERSION/jj-v$JJ_VERSION-$target"
-          case "$target" in *.zip) unzip -q "jj-$target" ;; *) tar -xzf "jj-$target" ;; esac
+          case "$target" in *.zip) 7z x -y "jj-$target" >/dev/null ;; *) tar -xzf "jj-$target" ;; esac
           echo "$RUNNER_TEMP/jj" >> "$GITHUB_PATH"
       # a short temp dir: jj's operation files have 128-letter names, over Windows' 260-character path limit
       - run: uv run --locked pytest -v --basetemp="${{ runner.temp }}/t"
