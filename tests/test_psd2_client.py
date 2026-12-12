@@ -367,3 +367,7 @@ def test_subscribe_activate_portal(server, tmp_path):
     Fake.log.clear()
     assert psd2_client.checkout("kingsmint_year")["session_id"] == "cs_test_1"  # subscribing again: signed in
     assert [p for p, _ in Fake.log][-1] == "/v1/billing/checkout" and Fake.log[0][0] == "/v1/auth/challenge"
+
+
+def test_hint_names_a_balance_not_final():
+    assert "not final" in psd2_client.hint(["425"]) and psd2_client.reason(["425"]) == ""

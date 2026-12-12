@@ -7,6 +7,10 @@ here is the installed version.
 
 ## Unreleased
 
+- The Kingsmint app renews a bank's consent at the provider that serves the bank now: when the server moved the bank to
+  another provider, **Renew** opens the list of banks filtered to its name instead of renewing at the old provider.
+- `kingsmint psd2 fetch` says why an account gave no days: the bank's balance of today is not final yet (status 425);
+  today's payments still come, and the days with a fetch the next morning.
 - App: Transactions shows 500 rows and "Show more" below them, so "All" on a large ledger no longer freezes the
   app; sums, the chart and categories still count every row. Removing a tag's filter goes back to the period chosen
   before the tag, removing a payee's ends "All", and a saved "All" without a filter opens at the period.
