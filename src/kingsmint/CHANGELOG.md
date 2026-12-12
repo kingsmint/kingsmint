@@ -7,6 +7,8 @@ here is the installed version.
 
 ## Unreleased
 
+- The Kingsmint app is built for Windows again, and so its release has the Mac and Windows downloads and the update
+  for the installed apps; 0.2.7 had none, since the Windows build found no `unzip`.
 - Overview: in the year view, a chosen older year says under its charts that the bars count January to the last full
   month of each year (as the year that is not over), while its numbers are the whole year.
 - Phones: Undo and a restored version take back the owner's change also while a phone is paired (they undid only the

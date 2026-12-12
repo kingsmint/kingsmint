@@ -17,7 +17,10 @@ esac
 # fetch <url>: downloads and unpacks the archive into $TMP
 fetch() {
   curl -fsSL -o "$TMP/a.$ARCHIVE" "$1"
-  if [ "$ARCHIVE" = zip ]; then unzip -qo "$TMP/a.zip" -d "$TMP"; else tar -xzf "$TMP/a.tar.gz" -C "$TMP"; fi
+  # the Windows runners have no unzip, but 7-Zip
+  if [ "$ARCHIVE" = tar.gz ]; then tar -xzf "$TMP/a.tar.gz" -C "$TMP"
+  elif command -v unzip >/dev/null; then unzip -qo "$TMP/a.zip" -d "$TMP"
+  else 7z x -y -o"$TMP" "$TMP/a.zip" >/dev/null; fi
 }
 
 fetch "https://github.com/astral-sh/uv/releases/download/$UV_VERSION/uv-$TARGET.$ARCHIVE"
