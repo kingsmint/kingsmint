@@ -1,7 +1,9 @@
 name: test
 
+# a pull request's commits once, as the pull request; a push only on main, where no pull request runs them
 on:
   push:
+    branches: [main]
   pull_request:
 
 jobs:
