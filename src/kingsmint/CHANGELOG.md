@@ -5,7 +5,7 @@ Changes a user notices, newest first. A release takes its notes from the section
 upgrade` shows these to the agent, which applies them with the owner. Ships in the package: the newest version
 here is the installed version.
 
-## Unreleased
+## 0.2.8
 
 - The Kingsmint app is built for Windows again, and so its release has the Mac and Windows downloads and the update
   for the installed apps; 0.2.7 had none, since the Windows build found no `unzip`.
