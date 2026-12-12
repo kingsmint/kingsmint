@@ -19,6 +19,12 @@ here is the installed version.
   replaces another computer's snapshot, and none is made while an import writes the ledger.
 - In the Kingsmint app's form of a new asset, the owners have a choice **Other** beside them, which opens a field
   for the new owner's name. Before, the way to another owner was a button at the foot of the form, easy to miss.
+- The Kingsmint app's Fix button above the panels, shown when the ledger has problems, gives the agent its task
+  again; since 0.2.5 a click did nothing.
+- In the Kingsmint app's Inbox, Import right after Add statements works; a click on another action within 3 s
+  did nothing.
+- The Kingsmint app sends two tasks clicked one right after the other (Import, then Close the month) to the agent as
+  two messages; it got them as one.
 
 ## 0.2.7
 

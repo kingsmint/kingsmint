@@ -7,7 +7,9 @@ their own directory (`ROOT = Path.cwd()`).
 
 - This repository is public. Personal data (IBANs, names, amounts, real statements) never goes into
   code, tests, examples, or commit messages; tests use synthetic values.
-- `uv run --group dev pytest` must pass. A parser change is verified by importing real statements in a
+- `uv run --group dev pytest` must pass. A change of the app's page (`app/ui/`) or server (`app/server/`) also passes
+  `uv run --group e2e pytest tests/e2e -n 4`: the page in a browser with the real server (`tests/e2e/harness.py`); a
+  new command in `main.rs` needs its double there. A parser change is verified by importing real statements in a
   ledger that uses this checkout, where every statement must reconcile, and the output must be unchanged
   for the statements that worked before.
 - `main` may hold unreleased changes, under `## Unreleased` in the CHANGELOG. Users install the plugin from the

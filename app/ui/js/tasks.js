@@ -25,8 +25,12 @@ export const lastMonth = (l) =>
   );
 export const ask = (act) => tell(...ACTIONS[act]());
 // Sends a whole message to an agent tab (or `command` to a shell when no agent is installed). The app writes the
-// message, so a click is one complete message; before it, a version to return to.
-export async function tell(task, command, before) {
+// message, so a click is one complete message; before it, a version to return to. One task at a time, each after the
+// Enter of the one before: two clicked at once (Import, then Close) both waited for the new tab and reached the agent
+// as one message.
+let last = Promise.resolve();
+export const tell = (task, command, before) => (last = last.catch(() => {}).then(() => write(task, command, before)));
+async function write(task, command, before) {
   await rpc("versions_save", { message: before }).catch(() => {}); // a point to return to
   // the agent tab in view, else one of the profile for this ledger, else a new one of it
   const profile = defaultProfile();
@@ -39,6 +43,7 @@ export async function tell(task, command, before) {
   if (!tab.session || (!tab.agent && !command)) return;
   if (asksTrust(tab)) return agentNote(); // the user answers it first; then the button again
   await send(tab, tab.agent ? task : command);
-  setTimeout(() => send(tab, "\r"), 150);
+  await new Promise((r) => setTimeout(r, 150));
+  await send(tab, "\r");
   tab.term.focus();
 }

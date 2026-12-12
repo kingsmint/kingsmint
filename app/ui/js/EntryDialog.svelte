@@ -7,7 +7,8 @@
   let { done, children, width = "44rem", dismiss = true } = $props();
 </script>
 
-<wa-dialog open without-header light-dismiss={dismiss} style="--width: min({width}, 95vw)"
+<!-- light-dismiss as an attribute, which counts by being there: "false" would turn it on -->
+<wa-dialog open without-header light-dismiss={dismiss || null} style="--width: min({width}, 95vw)"
   onwa-after-hide={(e) => e.target === e.currentTarget && done(null)}>
   {@render children()}
 </wa-dialog>

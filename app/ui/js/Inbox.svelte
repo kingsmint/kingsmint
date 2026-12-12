@@ -32,7 +32,8 @@
 
   let inbox = $state(null); // { statements, coverage, imported, month }
   let error = $state("");
-  let busy = $state(""); // the action of the last click, for 3 s: one task per click
+  // each action for 3 s after its click: one task per click, other actions still work
+  const busy = $state({ add: false, import: false, close: false });
   let help = $state(false);
   let showClosed = $state(false);
   const agent = $derived((inbox, app.installed.length ? active?.agent || app.installed[0] : ""));
@@ -103,12 +104,12 @@
   }
 
   async function act(name) {
-    if (busy) return;
-    busy = name;
+    if (busy[name]) return;
+    busy[name] = true;
     try {
       await INBOX_ACTIONS[name]();
     } finally {
-      setTimeout(() => (busy = ""), 3000);
+      setTimeout(() => (busy[name] = false), 3000);
     }
   }
 
@@ -135,7 +136,7 @@
       <wa-icon name="upload" class="big"></wa-icon>
       <strong>{t("welcomeDrop")}</strong>
       <span class="muted">{t("welcomeDropNote")}</span>
-      <wa-button variant="brand" disabled={busy === "add"} onclick={() => act("add")}>{t("chooseFiles")}</wa-button>
+      <wa-button variant="brand" disabled={busy.add} onclick={() => act("add")}>{t("chooseFiles")}</wa-button>
     </div>
     <div class="wa-stack wa-gap-2xs">
       <button class="link" onclick={() => (help = !help)}>{help ? "▾" : "▸"} {t("whereStatement")}</button>
@@ -163,7 +164,7 @@
             <wa-icon slot="start" name="landmark"></wa-icon>{t("bankConnect")}
           </wa-button>
         {/if}
-        <wa-button variant="brand" disabled={busy === "add"} onclick={() => act("add")}>
+        <wa-button variant="brand" disabled={busy.add} onclick={() => act("add")}>
           <wa-icon slot="start" name="plus"></wa-icon>{t("addStatements")}
         </wa-button>
       </div>
@@ -197,7 +198,7 @@
           <div class="item">
             <span class="dot warn"></span>
             <span class="what">{t(inbox.imported ? "statementsForAgent" : "statementsWaiting", { n: other.length })}</span>
-            <wa-button size="small" appearance="filled" disabled={busy === "import"} onclick={() => act("import")}>
+            <wa-button size="small" appearance="filled" disabled={busy.import} onclick={() => act("import")}>
               <wa-icon slot="start" class="agent-icon" name="sparkles"></wa-icon>
               {agent ? t(inbox.imported ? "importWith" : "setupWith", { agent }) : t("import")}
             </wa-button>
@@ -277,7 +278,7 @@
           <div class="item">
             <span class="dot info"></span>
             <span class="what">{t("closeRow", { month: inbox.month })}</span>
-            <wa-button size="small" appearance="filled" disabled={busy === "close"} onclick={() => act("close")}>
+            <wa-button size="small" appearance="filled" disabled={busy.close} onclick={() => act("close")}>
               <wa-icon slot="start" class="agent-icon" name="sparkles"></wa-icon>{t("closeMonth", { month: inbox.month })}
             </wa-button>
           </div>
