@@ -18,6 +18,11 @@ RECEIPTS = "Expenses/Cash/"  # in documents/: the receipts of cash payments (ser
 KEEP = '~(root-file:"pyproject.toml" | root-file:"uv.lock" | root-file:".kingsmint-version" | root-file:".python-version")'
 # kingsmint rates writes it again each day: its own versions, which undo and restore pass over
 PRICES = "prices.beancount"
+# The phones' sync state (kingsmint/sync_client.py): which phone edits this computer applied, and its last upload. Not
+# part of the accounting: undo and restore leave it as it is, so an undo never takes back an applied edit's mark (the
+# phone would apply the edit again) and a version with only these files changed is no change of the owner.
+NOT_SYNC = ('~root-file:".kingsmint/psd2/sync-applied" & ~root-file:".kingsmint/psd2/sync-pushed"'
+            ' & ~root-file:".kingsmint/psd2/sync-started" & ~root-file:".kingsmint/psd2/sync-refused"')
 
 
 class VersionError(Exception):
@@ -26,8 +31,11 @@ class VersionError(Exception):
 
 def jj(ledger: Path, *args: str) -> str:
     # not the server's stdin: on Windows, starting a child with it waits while the RPC thread reads it (rpc.py)
-    out = subprocess.run([JJ, *args, "--color", "never"], cwd=ledger, capture_output=True, text=True,
-                         stdin=subprocess.DEVNULL)
+    try:
+        out = subprocess.run([JJ, *args, "--color", "never"], cwd=ledger, capture_output=True, text=True,
+                             stdin=subprocess.DEVNULL)
+    except OSError as e:  # jj does not start: a failed version, after the change was written
+        raise VersionError(f"jj does not start: {e}") from None
     if out.returncode:
         raise VersionError(out.stderr.strip())
     return out.stdout
@@ -84,7 +92,7 @@ def save_change(ledger: Path, subject: str, parts: list[str], paths: list[str], 
     last = jj(ledger, "log", "--no-graph", "-r", "@-", "-T",
               'committer.timestamp().utc().format("%s") ++ "\x1f" ++ description').strip()
     when, _, message = last.partition("\x1f")
-    changed = {p.replace("\\", "/") for p in jj(ledger, "diff", "-r", "@", "--name-only").splitlines()}
+    changed = {p.replace("\\", "/") for p in jj(ledger, "diff", "-r", "@", "--name-only", NOT_SYNC).splitlines()}
     if message.startswith(head) and "\n" not in message and when.isdigit() and changed <= set(paths) \
             and time.time() - int(when) < within:
         old = message[len(head):].split(", ")
@@ -105,8 +113,8 @@ class Version:
 
 
 def dirty(ledger: Path) -> bool:
-    """Files changed since the last version."""
-    return jj(ledger, "log", "--no-graph", "-r", "@", "-T", "empty").strip() == "false"
+    """Files changed since the last version, other than the sync's state."""
+    return bool(jj(ledger, "diff", "-r", "@", "--name-only", NOT_SYNC).strip())
 
 
 def history(ledger: Path, limit: int = 30) -> list[Version]:
@@ -138,10 +146,10 @@ def restore(ledger: Path, id: str | None = None) -> Restored:
     if not enabled(ledger):  # else jj finds a repository above the ledger and restores that one
         raise VersionError("This ledger has no versions")
     if dirty(ledger):
-        jj(ledger, "commit", "-m", "Changes since the last version")
+        jj(ledger, "commit", "-m", "Changes since the last version", NOT_SYNC)
     # undo goes to the version before the newest one that changed files other than the prices: marks such as "Before
     # importing statements" change nothing
-    target = jj(ledger, "log", "--no-graph", "-r", id or f'latest(::@- & files(~root-file:"{PRICES}"))-', "-T",
+    target = jj(ledger, "log", "--no-graph", "-r", id or f'latest(::@- & files(~root-file:"{PRICES}" & {NOT_SYNC}))-', "-T",
                 "commit_id").strip()
     if not target.strip("0"):
         raise VersionError("Nothing to undo: there is only one version")
@@ -154,7 +162,7 @@ def restore(ledger: Path, id: str | None = None) -> Restored:
     statements = [(f.name, f.read_bytes()) for f in sorted(documents.rglob("*")) if f.is_file()
                   and f.relative_to(ledger).as_posix() not in kept
                   and not f.relative_to(documents).as_posix().startswith(RECEIPTS)] if documents.exists() else []
-    jj(ledger, "restore", "--from", target, f'{KEEP} & ~root-file:"{PRICES}"')  # the prices stay today's
+    jj(ledger, "restore", "--from", target, f'{KEEP} & ~root-file:"{PRICES}" & {NOT_SYNC}')  # the prices stay today's
     inbox = ledger / "inbox"
     inbox.mkdir(exist_ok=True)
     back = []

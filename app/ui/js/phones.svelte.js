@@ -5,16 +5,16 @@ import { rpc } from "./util.js";
 
 const EVERY = 60_000;
 
-export const phones = $state({ last: null }); // the last sync_apply that wrote something: { applied, errors }
+export const phones = $state({ last: null }); // the last sync_apply that brought news: { applied, errors }
 
 export async function syncPhones() {
   if (!app.current) return;
   try {
     const r = await rpc("sync_apply");
-    if (r.applied || r.errors?.length) {
-      phones.last = r;
-      document.dispatchEvent(new Event("km-ledger")); // the views show the phones' changes
-    }
+    // an op that waits, or one for another computer, comes every minute: news only once, so it hides no refusal
+    const news = (r.errors ?? []).filter((e) => !e.waiting && !e.foreign);
+    if (r.applied || news.length) phones.last = { applied: r.applied, errors: news };
+    if (r.applied) document.dispatchEvent(new Event("km-ledger")); // the views show the phones' changes
   } catch (e) {
     console.warn("sync_apply", e); // offline, or the ledger's kingsmint has no sync: the next minute tries again
   }
