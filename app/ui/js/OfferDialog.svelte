@@ -13,6 +13,7 @@
   let plan = $state("kingsmint");
   let code = $state("");
   let withCode = $state(false);
+  let off = $state(false); // the server sells no subscriptions (no Stripe key): it has no /v1/billing
   let error = $state("");
   let busy = $state(false);
 
@@ -22,8 +23,8 @@
   $effect(() => {
     if (!banks.offer || owned || unknown || plans) return;
     rpc("billing_plans")
-      .then((p) => (plans = p))
-      .catch((e) => (error = String(e)));
+      .then((p) => ((plans = p), (off = false), (error = "")))
+      .catch((e) => (/HTTP 404/.test(e) ? (off = true) : (error = String(e))));
   });
 
   // the setup script's lookup keys: a founding member's price ends in _founding_<interval>
@@ -68,6 +69,9 @@
       <p class="error">{banks.account.error}</p>
     {:else if banks.paying}
       <p>{t("billingWaiting")}</p>
+    {:else if off}
+      <p>{t("billingLead")}</p>
+      <p class="note">{t("billingOff")}</p>
     {:else}
       <p>{t("billingLead")}</p>
       {#if plans?.length}

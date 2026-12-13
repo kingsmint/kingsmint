@@ -4,7 +4,7 @@
 <script>
   import { t } from "./i18n.js";
   import { app } from "./app.svelte.js";
-  import { has } from "./banks.svelte.js";
+  import { banks, has } from "./banks.svelte.js";
   import { phones as sync } from "./phones.svelte.js";
   import { rpc } from "./util.js";
 
@@ -67,17 +67,25 @@
   <div class="inbox-page wa-stack wa-gap-s">
     <h2>{t("phones")}</h2>
     <p class="muted">{t("phonesNote")}</p>
-    {#each phones() as d (d.fingerprint)}
-      <div class="row wa-split">
-        <span><wa-icon name="smartphone"></wa-icon> {d.name ?? d.fingerprint.slice(0, 8)}</span>
-        <span class="muted">{d.source === "paired" ? t("phoneAdded", { date: day(d.added_at) }) : t("phoneAllowlist")}</span>
-        {#if d.source === "paired"}
-          <wa-button size="small" appearance="plain" onclick={() => remove(d)}>{t("phoneRemove")}</wa-button>
-        {/if}
-      </div>
+    {#if phones().length}
+      <table class="rows">
+        <tbody>
+          {#each phones() as d (d.fingerprint)}
+            <tr>
+              <td><wa-icon name="smartphone"></wa-icon> {d.name ?? d.fingerprint.slice(0, 8)}</td>
+              <td class="muted">{d.source === "paired" ? t("phoneAdded", { date: day(d.added_at) }) : t("phoneAllowlist")}</td>
+              <td>
+                {#if d.source === "paired"}
+                  <wa-button size="small" appearance="plain" onclick={() => remove(d)}>{t("phoneRemove")}</wa-button>
+                {/if}
+              </td>
+            </tr>
+          {/each}
+        </tbody>
+      </table>
     {:else}
       <p class="muted">{t("noPhones")}</p>
-    {/each}
+    {/if}
     {#if sync.last}
       <p class="muted">
         {t("phoneChanges", { n: sync.last.applied })}{#each sync.last.errors as e, i (e.id ?? i)}<br /><span class="error">{e.error}</span>{/each}
@@ -106,6 +114,11 @@
     <wa-button slot="footer" variant="brand" data-dialog="close">{t("close")}</wa-button>
   </wa-dialog>
   {/if}
+{:else if banks.account?.available && !has("sync")}
+  <div class="inbox-page wa-stack wa-gap-s">
+    <h2>{t("phones")}</h2>
+    <p class="muted">{t("phonesNeedPlan")}</p>
+  </div>
 {/if}
 
 <style>

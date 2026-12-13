@@ -93,17 +93,25 @@
 
   <div class="inbox-page wa-stack wa-gap-s">
     <h2>{t("accounts")}</h2>
-    {#each data.accounts as a (a.account + a.number)}
-      {@const n = a.number.replaceAll(" ", "")}
-      <div class="row wa-split">
-        <span title={a.account}>{accountLabel(a.account)}</span>
-        <span class="mono" title={n}>{short(n)}</span>
-        <span>{a.currency}</span>
-        <span class="muted">{a.note}</span>
-      </div>
+    {#if data.accounts.length}
+      <table class="rows">
+        <tbody>
+          {#each data.accounts as a (a.account + a.number)}
+            {@const n = a.number.replaceAll(" ", "")}
+            <tr>
+              <td title={a.account}>
+                {accountLabel(a.account)}
+                {#if a.note}<div class="muted">{a.note}</div>{/if}
+              </td>
+              <td class="mono" title={n}>{short(n)}</td>
+              <td>{a.currency}</td>
+            </tr>
+          {/each}
+        </tbody>
+      </table>
     {:else}
       <p class="muted">{t("noAccounts")}</p>
-    {/each}
+    {/if}
 
     <form class="wa-flank:end wa-gap-s" onsubmit={askAgent}>
       <wa-input name="text" placeholder={t("accountsAsk")} autocomplete="off"></wa-input>
