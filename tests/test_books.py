@@ -1,4 +1,5 @@
 """The owner's old bookkeeping (documents/Books/*.beancount) beside the statements. Synthetic data."""
+import datetime as dt
 import json
 import shutil
 import sys
@@ -10,6 +11,7 @@ from beancount import loader
 from beancount.core import data
 
 from kingsmint import cli, importer, merge
+from kingsmint.banks.common import Statement, Txn
 
 sys.path.insert(0, str(Path(__file__).parent.parent / "app" / "server"))
 
@@ -410,3 +412,109 @@ def test_same_amount_and_category_but_other_texts(root, capsys):
     txns = load(root)[0]
     assert [(one(txns, x).postings[1].account, one(txns, x).meta.get("note")) for x in ("CAFE ONE", "CAFE TWO")] == [("Expenses:Food", None)] * 2
     assert "2 of these gave only the category" in out
+
+
+def pdfs(root, monkeypatch, **statements):
+    """PDFs in inbox/ by name: (first day, last day, opening, [(day, amount, payee, fee)]) of January 2020."""
+    def parsed(first, last, opening, rows):
+        txns = [Txn(dt.date(2020, 1, d), Decimal(a), p, fee=Decimal(f)) for d, a, p, f in rows]
+        closing = Decimal(opening) + sum(t.amount + t.fee for t in txns)
+        return Statement(IBAN, Decimal(opening), closing, dt.date(2020, 1, first), dt.date(2020, 1, last), txns)
+    monkeypatch.setattr(importer, "pdf_text", lambda p: p.read_text(encoding="utf-8"))
+    monkeypatch.setattr(importer, "PARSERS", [(k, lambda _, v=v: parsed(*v)) for k, v in statements.items()])
+    for name in statements:
+        (root / "inbox" / f"{name}.pdf").write_text(name, encoding="utf-8")
+
+
+HALVES = {"first": (1, 15, "100", [(5, "-25.00", "TOYS", "0")]), "second": (16, 31, "75", [(20, "-10.00", "SHOP", "0")])}
+TOY = '2020-01-05 * "Toy shop"\n  Assets:Me:Bank:Current  -25.00 EUR\n  Expenses:Gifts\n'
+
+
+def test_two_statements_of_one_month(root, capsys, monkeypatch):
+    """The second waits in the inbox, as without an old bookkeeping; a CSV of the PDFs' year too."""
+    books(root, TOY)
+    pdfs(root, monkeypatch, **HALVES)
+    out = run(root, capsys, JANUARY)
+    assert "skip second.pdf" in out and (root / "inbox/second.pdf").exists() and (root / "inbox" / f"{IBAN}.csv").exists()
+    assert one(load(root)[0], "TOYS").postings[1].account == "Expenses:Gifts"
+    # both in documents/ already: said, and no difference entry makes the balance fit
+    (root / "inbox/second.pdf").rename(root / "documents/Assets/Me/Bank/Current" / f"2020-01-16_2020-01-31.{IBAN}.pdf")
+    out = run(root, capsys)
+    assert "FAIL 2020-01-16" in out and one(load(root)[0], "TOYS") and "is booked to" not in out
+    with pytest.raises(SystemExit) as failed:
+        cli.check()
+    assert failed.value.code == 1
+
+
+def test_uncategorized_beside_a_transfer(root, capsys):
+    books(root, """2020-01-05 * "Withdrawal with a fee"
+  Assets:Me:Cash  24.00 EUR
+  Assets:Me:Bank:Current  -25.00 EUR
+  Expenses:Uncategorized  1.00 EUR
+2020-01-10 * "The bank first"
+  Assets:Me:Bank:Current  -50.00 EUR
+  Assets:Me:Cash  48.00 EUR
+  Expenses:Uncategorized  2.00 EUR
+""")
+    run(root, capsys, JANUARY)
+    txns, errors = load(root)
+    assert errors == [] and total(txns, "Assets:Transit") == {} and total(txns, CASH) == {"EUR": Decimal(72)}
+    atm = one(txns, "ATM 7")
+    assert atm.flag == "!" and total([atm, one(txns, "TOYS"), *[e for e in txns if e.narration == "Withdrawal with a fee"]],
+                                     "Expenses:Uncategorized") == {"EUR": Decimal(3)}
+
+
+def test_one_opening_of_several_accounts(root, capsys):
+    books(root, '2020-01-03 * "Opening"\n  Assets:Me:Bank:Current  855.00 EUR\n  Assets:Me:Cash  50.00 EUR\n'
+                "  Equity:Opening-Balances  -905.00 EUR\n")
+    out = run(root, capsys, JANUARY)
+    txns, errors = load(root)
+    assert errors == [] and total(txns, "Assets:Transit") == {} and total(txns, CASH) == {"EUR": Decimal(50)}
+    assert "are not in its statements" not in out
+
+
+def test_rules_decide_what_the_old_bookkeeping_left_open(root, capsys):
+    """Both previews say what the reimport then does."""
+    import edit
+    books(root, '2020-01-05 ! "Toy shop"\n  Assets:Me:Bank:Current  -25.00 EUR\n  Expenses:Uncategorized\n')
+    run(root, capsys, JANUARY)
+    entries = loader.load_file(str(root / "main.beancount"))[0]
+    rows = edit.rule_preview(root, one(load(root)[0], "TOYS"), entries, "Expenses:Gifts")["rows"]
+    assert [r["edited"] for r in rows] == [False]
+    with (root / "rules.beancount").open("a", encoding="utf-8") as f:
+        f.write('\n2000-01-01 custom "rule" "TOYS" Expenses:Gifts\n')
+    importer.preview()
+    assert "1 transactions would change" in capsys.readouterr().out
+    run(root, capsys)
+    assert one(load(root)[0], "TOYS").postings[1].account == "Expenses:Gifts"
+
+
+def test_metadata_of_each_type(root, capsys):
+    books(root, OLD.replace('2019-12-28 * "Market"\n', '2019-12-28 * "Market"\n  memo:\n  stall: "5 \\"B\\""\n  receipt: TRUE\n'
+                                                       "  weight: 1.5\n  paid: 2019-12-29\n"))
+    run(root, capsys, JANUARY)
+    txns, errors = load(root)
+    e = next(e for e in txns if e.meta.get("stall"))
+    assert errors == [] and total(txns, CASH) == {"EUR": Decimal(100)} and "memo" not in e.meta
+    assert (e.meta["stall"], e.meta["receipt"], e.meta["weight"], e.meta["paid"]) == ("5 'B'", True, Decimal("1.5"), dt.date(2019, 12, 29))
+
+
+def test_edit_of_one_of_two_equal_payments_is_not_guessed(root, capsys):
+    books(root, "".join(f'2019-12-05 * "{x}"\n  Assets:Me:Bank:Current  -40.00 EUR\n  Expenses:Food\n' for x in ("Alpha", "Beta")))
+    run(root, capsys, JANUARY)
+    change(root, "Books/2019.beancount", '2019-12-05 * "Beta"', ('"Beta"\n', '"Beta"\n  note: "of Beta"\n'))
+    out = run(root, capsys, csv("1000.00", [("20191205", "-40.00", "BETA SHOP"), ("20191205", "-40.00", "ALPHA SHOP")]))
+    assert not [e for e in load(root)[0] if e.meta.get("note")]
+    assert "WARN 1 edited entries" in out and "of Beta" in (root / merge.ORPHANS).read_text(encoding="utf-8")
+
+
+def test_old_category_replaces_a_rule_with_splits(root, capsys, monkeypatch):
+    with (root / "rules.beancount").open("a", encoding="utf-8") as f:
+        f.write('\n2000-01-01 custom "rule" "TOYS" Expenses:Food Expenses:Cash 0.5\n')
+    books(root, TOY)
+    pdfs(root, monkeypatch, month=(1, 31, "100", [(5, "-24.00", "TOYS", "-1.00")]))
+    run(root, capsys)
+    with merge.writing(root):
+        importer.main([])
+    toys = one(load(root)[0], "TOYS")
+    assert [(p.account, p.units.number) for p in toys.postings[1:]] == [("Expenses:Bank:Fees", 1), ("Expenses:Gifts", 24)]

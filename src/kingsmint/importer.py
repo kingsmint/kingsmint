@@ -68,6 +68,8 @@ BOOKS = []  # the transactions of the owner's old bookkeeping (documents/Books/)
 BOOKED = {}  # the id of a statement's transaction -> the Book that is the same payment
 VAGUE = set()  # ids in BOOKED where several payments of one category fit: the category is sure, the text is not
 LATER = False  # this import only archives the statements; a reimport writes them with the old bookkeeping
+PLANNED = set()  # the files in ledger/ of this import's statements, also when the reimport after it writes them
+SHORT = set()  # accounts with a statement that this import could not write: their balance must not be made to fit
 PENDING = []  # [(file, [(Statement, account, own, rules, source)])] of this import: written when all are read
 CANDIDATES = 10  # `kingsmint expected` shows this many candidates of an entry
 
@@ -125,10 +127,11 @@ def import_account_csv(path, rows, accounts, own, rules, force):
         balance = closing
         if items and items[-1][1] is not None and items[-1][1] != closing:
             return print(f"FAIL {path.name}: {year} sums to {closing}, the bank's balance is {items[-1][1]}")
-        if any(folder.glob(f"{year}-[0-9][0-9].beancount")):
+        if any(folder.glob(f"{year}-[0-9][0-9].beancount")) or any(
+                f.parent == folder and re.fullmatch(rf"{year}-\d\d", f.stem) for f in PLANNED):
             continue  # this year comes from PDF statements
         out = folder / f"csv-{year}.beancount"
-        if out.exists() and not force:
+        if (out.exists() or out in PLANNED) and not force:
             print(f"skip {path.name} {year}: {out.relative_to(ROOT).as_posix()} exists (use --force)")
             continue
         start = items[0][0].date if year == years[0] else dt.date(year, 1, 1)
@@ -372,7 +375,8 @@ def write_books():
             filled = before is None or any(before < b.entry.date < start and not covered(b, account)
                                            for b in BOOKS if any(p.account == account for p in b.own))
             old = sum((u.number for d, u in rows.get(account, []) if d < start and u.currency == bank.currency), Decimal(0))
-            if filled and old != bank.number:  # a gap that the old bookkeeping does not fill misses a statement
+            # a gap that the old bookkeeping does not fill misses a statement
+            if filled and old != bank.number and account not in SHORT:
                 day, diff = start - dt.timedelta(days=1), bank.number - old
                 tid = "km-" + hashlib.sha256(f"books|difference|{account_key(entries, account)}|{start}".encode()).hexdigest()[:12]
                 years.setdefault(day.year, []).append((day, (
@@ -658,6 +662,7 @@ def numbered(st):
 
 def put(out, args):
     """Writes the statements `args` (render's arguments) to `out`; with an old bookkeeping, when all are read."""
+    PLANNED.add(out)
     if LATER:
         return
     if BOOKS:
@@ -679,12 +684,16 @@ def render(st, account, own, rules, source):
             other, splits = e.category, []
         mine, tags, text = None, e.tags if e else [], e.note if e else ""
         if b := BOOKED.get(tid):  # the owner's category, text and tags from the old bookkeeping
-            keep_edit(b, tid, account)
+            if tid not in VAGUE:  # else it could be another payment: report_orphans keeps the edit
+                keep_edit(b, tid, account)
             if not e:
                 tags, text = sorted(b.entry.tags), "" if tid in VAGUE else books.note(b, f"{t.payee} {t.narration}")
-                if why != "own account" and not any(p.account.endswith("Uncategorized") for p in b.rest):
+                side = [p.account for p in books.side(b, {account})[1:]]
+                unsure = any(a.endswith("Uncategorized") for a in side)
+                # a link to the other side stays also beside Uncategorized; without one the rules decide
+                if why != "own account" and (not unsure or {"Assets:Transit", "Equity:Conversions"} & set(side)):
                     mine = books.text_lines(books.side(b, {account}))
-                    other = mine[0].split()[0]
+                    other, splits = next((a for a in side if a.endswith("Uncategorized")), side[0]), []
         flag = "!" if other.endswith("Uncategorized") else "*"
         name = rename(t, NAMES)[0]  # one name for a merchant whose bank text changes from store to store
         out.append(f"{t.date} {flag} {q(name or t.payee)} {q(t.narration)}" + "".join(f" #{x}" for x in tags))
@@ -702,8 +711,8 @@ def render(st, account, own, rules, source):
             out.append(f"  mcc: {q(t.mcc)}")
         if text:
             out.append(f"  note: {q(text)}")
-        if b:
-            out.append(f"  books: {q(b.id)}")  # the same payment in the old bookkeeping: no rule moves it
+        if mine:
+            out.append(f"  books: {q(b.id)}")  # its category is the old bookkeeping's: no rule moves it
         out.append(f"  {account}  {t.amount + t.fee:.2f} {st.currency}")
         if mine and (len(mine) > 1 or not t.fee):  # several: they have the fee where the owner put it
             out += [*mine, ""]
@@ -873,8 +882,12 @@ def import_pdf(pdf, accounts, own, rules, force):
         return print(f"FAIL {pdf.name}: no account with iban {st.iban!r} in accounts.beancount")
 
     out = ROOT / "ledger" / account.replace(":", "-") / f"{st.end:%Y-%m}.beancount"
-    if out.exists() and not force:
+    if (out.exists() or out in PLANNED) and not force:
         return print(f"skip {pdf.name}: {out.relative_to(ROOT).as_posix()} exists (use --force)")
+    if BOOKS and out in PLANNED:  # without the old bookkeeping the balances tell; with it a difference would hide it
+        SHORT.add(account)
+        return print(f"FAIL {pdf.name}: another statement of {account} ends in {st.end:%Y-%m} too, and the ledger has one file "
+                     "per month; keep the statement that covers the whole month")
     doc = archive(pdf, account, st.iban, st.start, st.end)
     if not doc:
         return
@@ -954,6 +967,8 @@ def main(args, clear=False):
     global LATER  # new statements take over days of the old bookkeeping (or its source is gone)
     LATER = not clear and (bool(BOOKS) or (ROOT / "ledger" / books.FOLDER).is_dir())
     PENDING.clear()
+    PLANNED.clear()
+    SHORT.clear()
     BOOKED.clear()
     USED.clear()
     WRITTEN.clear()

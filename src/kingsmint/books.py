@@ -16,6 +16,8 @@ from beancount import loader
 from beancount.core import convert, data, interpolate
 from beancount.parser import printer
 
+from kingsmint.roles import roles
+
 FOLDER = "Books"  # in documents/ and in ledger/
 SIDE = "-side"  # after the id, in ledger/Books/: the part of a transaction whose other accounts have statements
 
@@ -44,7 +46,7 @@ def load(root, entries):
     ibans = {e.account for e in opens if isinstance(e, data.Open) and "iban" in e.meta}
     brokers = {a for e in opens if isinstance(e, data.Open) and "ibkr" in e.meta
                for a in (e.account, e.account.rsplit(":", 1)[0] + ":Securities")}
-    found, wrong, seen, periods = [], [], {}, {}
+    found, wrong, seen, periods, opening = [], [], {}, {}, roles(entries)["opening"]
     for f in sources(root):
         name, text = f"documents/{FOLDER}/{f.name}", f.read_text(encoding="utf-8-sig")
         end = text.count("\n") + 1
@@ -60,13 +62,17 @@ def load(root, entries):
             if not isinstance(e, data.Transaction):
                 continue
             own = joined([p for p in e.postings if is_own(p.account)])
-            first = (own or e.postings)[0].units if e.postings else None
-            if first is None:
+            if not e.postings:
                 continue
+            rest = [p for p in e.postings if not is_own(p.account)]
+            pieces = [(own, rest)]
+            if len(own) > 1 and {p.account for p in rest} == {opening}:  # no transfer: each account has its own opening
+                pieces = [([p], [data.Posting(opening, -convert.get_weight(p), None, None, None, None)]) for p in own]
             # the text is in it: in a newer version of the file, another payment of this day and amount is another one
-            n = seen[key] = seen.get(key := (e.date, str(first), e.payee, e.narration), -1) + 1
-            tid = "km-" + hashlib.sha256(f"books|{key}|{n}".encode()).hexdigest()[:12]
-            found.append(Book(tid, e, own, [p for p in e.postings if not is_own(p.account)]))
+            for mine, others in pieces:
+                n = seen[key] = seen.get(key := (e.date, str((mine or others)[0].units), e.payee, e.narration), -1) + 1
+                tid = "km-" + hashlib.sha256(f"books|{key}|{n}".encode()).hexdigest()[:12]
+                found.append(Book(tid, e, mine, others))
             for p in own:
                 a, b = periods.get((p.account, name), (e.date, e.date))
                 periods[p.account, name] = min(a, e.date), max(b, e.date)
@@ -139,7 +145,7 @@ def render(b, accounts):
                      *(f"#{t}" for t in sorted(e.tags)), *(f"^{x}" for x in sorted(e.links))]),
            f'  id: "{b.id if whole else b.id + SIDE}"', f'  books: "{b.id}"']
     for k, v in e.meta.items():
-        if k not in ("filename", "lineno", "id", "books") and not k.startswith("__"):
+        if v is not None and k not in ("filename", "lineno", "id", "books") and not k.startswith("__"):
             out.append(f"  {k}: {q(v) if isinstance(v, str) else str(v).upper() if isinstance(v, bool) else v}")
     return "\n".join([*out, line(postings[0]), *text_lines(postings)]) + "\n"
 
