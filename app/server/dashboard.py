@@ -134,6 +134,7 @@ class Ledger:
         self.txns = [e for e in entries if isinstance(e, Transaction)]
         self.rate = rate
         self.cash = roles(entries)["cash"]  # spent when withdrawn: cash.beancount moves it to the categories
+        self.property = {a for a, m in meanings(entries).items() if m["kind"] == "property"}
 
     def value(self, number, currency, day):
         if currency == self.currency:
@@ -333,24 +334,29 @@ def named(e, generic: frozenset[str]) -> dict:
     return {"title": (string.capwords(t) if t.isupper() else t) or e.narration, "kind": e.payee}  # "Mcdonald's", not str.title()'s "Mcdonald'S"
 
 
-def transactions(entries, options, rate, start: str, end: str, account: str | None = None) -> dict:
+def transactions(entries, options, rate, start: str, end: str, account: str | None = None, tag: str | None = None) -> dict:
     """The postings from month `start` to month `end` (YYYY-MM) under `account` (else all income and expenses), money
     in positive: income and expenses with the sign turned, assets and liabilities as booked, with the account's
     `balance` after each. Each with its entry's `others` accounts, `hash` (Fava's, for its statement and context
     pages), and whether it names a statement (`document`); `revalued` when it is a new value of an asset (a `pad`); a cash payment's category `cash`: its amount, which counts 0
     (it was spent when withdrawn). Each row's `title` and `kind` (named). `merchants`: their titles, `recurring` when the payee's payments are confirmed as
-    recurring (`marks`). An asset's or liability's `opening`: its balance before `start`, for a period without its rows."""
+    recurring (`marks`). An asset's or liability's `opening`: its balance before `start`, for a period without its rows.
+    `tag`: the list is filtered by it: a transaction with the tag has the rows the tag's total counts (`paid`), also those
+    of a property, and a cash payment its amount; the others stay as without it."""
     led = Ledger(entries, options, rate)
     generic = generic_payees(entries)
     lo, hi = (key(dt.date.fromisoformat(m + "-01")) for m in (start, end))
-    booked = bool(account) and account.split(":")[0] in ("Assets", "Liabilities")
+    booked = (bool(account) and account.split(":")[0] in ("Assets", "Liabilities")
+              and not (tag and account in led.property))  # in a tag a property is what was paid into it, not its balance
     rows, balance, opening = [], Decimal(0), Decimal(0)  # opening: an asset's or liability's balance before `start`
     for e in led.txns:
         m = key(e.date)
         if m > hi or (m < lo and not booked):
             continue
-        shown = [p for p in e.postings if (p.account == account or p.account.startswith(account + ":") if account
-                                            else p.account.split(":")[0] in ("Income", "Expenses"))]
+        tagged = not booked and tag in (e.tags or ())
+        shown = [p for p in (paid(led, e) if tagged else e.postings)
+                 if (p.account == account or p.account.startswith(account + ":") if account
+                     else tagged or p.account.split(":")[0] in ("Income", "Expenses"))]
         # a cash payment (cash.beancount) moves an amount from Expenses:Cash to its category: it was spent when
         # withdrawn, so its category's row shows the amount as `cash` and counts 0, and Expenses:Cash has no row
         cash = (not booked and len(shown) > 1 and any(p.account == led.cash for p in shown)
@@ -645,18 +651,14 @@ def find(entries, hash: str | None, id: str | None):
 
 def entry(e, entries, options, rate, statement: bool) -> dict:
     """One transaction: its postings (units, and their value in the operating currency at its date), its metadata, its
-    `amount` (money in positive: of its income and expenses, or what moved between own accounts), whether Fava finds
+    `amount` (money in positive: what it `paid`, or what moved between own accounts), whether Fava finds
     its `statement`; `payee`: the payee, else the narration; its `title` and `kind` (named); and the transactions of
     its title in the 12 months up to it, the newest first (`history`)."""
     led = Ledger(entries, options, rate)
 
     def amount(t):
-        values = [(p.account.split(":")[0], led.value(p.units.number, p.units.currency, t.date)) for p in t.postings]
-        flows = [-v for root, v in values if root in ("Income", "Expenses") and v is not None]
-        if flows and not sum(flows) and any(p.account == led.cash for p in t.postings):
-            # a cash payment: what its categories got from Expenses:Cash
-            return money(sum(-v for p, (_, v) in zip(t.postings, values) if p.account != led.cash and v is not None))
-        return money(sum(flows) if flows else sum(v for _, v in values if v and v > 0))
+        value = lambda p: led.value(p.units.number, p.units.currency, t.date) or Decimal(0)
+        return money(-sum(map(value, paid(led, t))) or sum(v for v in map(value, t.postings) if v > 0))
 
     generic = generic_payees(entries)
     name = named(e, generic)
@@ -676,17 +678,22 @@ def entry(e, entries, options, rate, statement: bool) -> dict:
     }
 
 
-def spent(led: Ledger, e) -> Decimal:
-    """What a transaction spent in the operating currency: expenses less income. A cash payment (cash.beancount) moves
-    money from `Expenses:Cash` to its category: the category counts, not the cash it came from, which was spent when
-    withdrawn and is in the tag only if the withdrawal is. The app's tag filter counts the same (its rows' `cash`)."""
-    return sum((led.value(p.units.number, p.units.currency, e.date) or Decimal(0) for p in e.postings
-                if p.account.split(":")[0] in ("Income", "Expenses")
-                and not (p.account == led.cash and p.units.number < 0)), Decimal(0))
+def paid(led: Ledger, e) -> list:
+    """The postings of a transaction that say what its tag paid for: expenses and income, and a property (kind()), so a
+    building project costs the same whether its payments are booked as expenses or into the house. Not an investment, a
+    loan or money between accounts: that only moved; nor a property's opening balance or new value (against Equity). A
+    cash payment (cash.beancount) moves money from `Expenses:Cash` to its category, a refund in cash back: the category
+    counts, not the cash, which was spent when withdrawn and is in the tag only if the withdrawal is. The list of tags, a
+    tag's transactions and its budget all count these."""
+    roots = {p.account.split(":")[0] for p in e.postings}
+    counted = [p for p in e.postings if p.account.split(":")[0] in ("Income", "Expenses")
+               or p.account in led.property and "Equity" not in roots]
+    in_cash = len(counted) == len(e.postings)  # no bank account: only Expenses:Cash gives or takes the money
+    return [p for p in counted if p.account != led.cash or p.units.number > 0 and not in_cash]
 
 
 def tags(entries, options, rate) -> dict:
-    """Each tag of the transactions: what they spent (expenses less income, in the operating currency), how many, the
+    """Each tag of the transactions: what was paid (`paid`, less income, in the operating currency), how many, the
     first and the last date; the largest first (by size: a refund makes a total negative). A tag's transactions are the transactions view's tag filter."""
     led = Ledger(entries, options, rate)
     found = defaultdict(list)
@@ -694,6 +701,7 @@ def tags(entries, options, rate) -> dict:
         for t in e.tags or ():
             found[t].append(e)
     return {"currency": led.currency, "tags": sorted(
-        ({"tag": t, "total": money(sum((spent(led, e) for e in es), Decimal(0))), "count": len(es),
+        ({"tag": t, "total": money(sum((led.value(p.units.number, p.units.currency, e.date) or Decimal(0)
+                                         for e in es for p in paid(led, e)), Decimal(0))), "count": len(es),
           "first": min(e.date for e in es).isoformat(), "last": max(e.date for e in es).isoformat()}
          for t, es in found.items()), key=lambda x: (-abs(x["total"]), x["tag"]))}

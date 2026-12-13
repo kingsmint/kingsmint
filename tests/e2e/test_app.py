@@ -275,6 +275,37 @@ def test_tag_groups_transactions(app, page: Page):
     expect(page.locator(".txlist li.item")).to_have_count(1)
 
 
+@pytest.mark.ledger(lambda d: (d / "accounts.beancount").open("a").write(
+    "\n2000-01-01 open Assets:Me:Property:Cottage EUR\n"))
+def test_tag_total_stays_when_a_payment_goes_into_property(app, page: Page):
+    page.locator("#show-txns").click()
+    page.locator(".txlist li.item", has=page.locator("button.pick", has_text="Food › Groceries")).first.locator(".trail").click()
+    page.get_by_label(app.t("addTag")).fill("fence")
+    page.locator(".txn .tags wa-button", has_text=app.t("add")).click()
+    page.locator(".txn .tags button.name", has_text="#fence").click()
+    paid = page.locator(".headline strong").first
+    expect(page.locator(".txlist li.item")).to_have_count(1)
+    amount = paid.inner_text()
+    cents = amounts(page.locator(".txlist li.item .amount").inner_text())
+    # the same payment, now into the cottage: it stays in the tag with its amount
+    page.locator(".txlist li.item .trail").click()
+    page.locator(".txn .cat-row").first.click()
+    page.locator(".picker input").fill("Cottage")
+    page.locator(".picker input").press("Enter")
+    until(page, lambda: booked(app.dir, "Assets:Me:Property:Cottage") == 1)
+    page.locator("#dashboard nav").get_by_role("button", name=app.t("transactions"), exact=True).click()
+    expect(page.locator(".txlist li.item button.pick", has_text="Cottage")).to_be_visible()
+    expect(paid).to_have_text(amount)
+    # the tag's payments into the cottage only: what was paid, not the cottage's balance
+    page.locator("label.chip", has_text=app.t("account")).locator("select").select_option("Assets:Me:Property:Cottage")
+    expect(paid).to_have_text(amounts(amount)[0])
+    expect(page.locator(".txlist li.item .run")).to_contain_text(app.t("running"))
+    page.locator("#show-dashboard").click()
+    page.locator("#dashboard button.more", has_text=app.t("tags")).click()
+    row = page.locator("#dashboard tr", has_text="#fence")
+    assert amounts(row.locator("td").nth(1).inner_text()) == cents
+
+
 def test_recurring_payment_confirmed_and_hidden(app, page: Page):
     rules = app.dir / "rules.beancount"
     page.locator("#dashboard button", has_text=app.t("recurringWaiting").format(n="")).click()
