@@ -351,6 +351,11 @@ def settled(page: Page):
     }""")
 
 
+def shows_month(page: Page, month):
+    """Waits for the month of what was saved: a form opened before its numbers come is emptied when they do."""
+    expect(page.locator("#dashboard select").first).to_have_value(month)
+
+
 def add_asset(page: Page, app, kind, name, value, ticker=None, units=None):
     """+ Asset or debt in the net worth, on 2020-01-01: before the sample, so that month holds only these. value: of all
     the units, with a ticker."""
@@ -367,6 +372,7 @@ def add_asset(page: Page, app, kind, name, value, ticker=None, units=None):
     form.locator("label.value input").fill(value)
     form.locator("wa-button", has_text=app.t("save")).click()
     expect(form).to_have_count(0)
+    shows_month(page, "2020-01")
 
 
 def worth_row(page: Page, app, name):
@@ -388,6 +394,7 @@ def new_value(page: Page, app, name, action, value, mode=None):
     form.locator("label.value input").fill(value)
     form.locator("wa-button", has_text=app.t("save")).click()
     expect(form).to_have_count(0)
+    shows_month(page, f"{dt.date.today():%Y-%m}")
     page.locator("#show-dashboard").click()
 
 
@@ -425,6 +432,17 @@ def test_new_balance_of_a_debt_and_new_price(app, page: Page):
     assert re.search(r"price TEST\.DE +60\.00 EUR", prop)
     # the units stay; the net worth counts them at the last price
     expect(worth_row(page, app, "World fund").locator(".num")).to_have_text(money(600))
+
+
+def test_worth_row_stays_its_account_as_numbers_come(app, page: Page):
+    # a click on a row while another period's accounts come must not open the account that takes its place
+    add_asset(page, app, "liabilities", "Loan from parents", "5000")
+    row = worth_row(page, app, "Loan from parents").element_handle()
+    rows = page.locator(".worth-card button.row")
+    expect(rows).to_have_count(1)  # 2020-01: before the sample's accounts
+    page.locator("#dashboard select").first.select_option(index=0)
+    expect(rows).not_to_have_count(1)
+    assert "Loan From Parents" in row.text_content()
 
 
 def test_inbox_takes_any_file(app, page: Page, tmp_path):

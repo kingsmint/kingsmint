@@ -4,6 +4,7 @@
 four at once and the tests wait on the CPU past their timeouts."""
 import fcntl
 import json
+import os
 import re
 import shutil
 import subprocess
@@ -24,7 +25,9 @@ STRINGS, AGENT_STRINGS = (json.loads((APP / "ui" / "i18n.json").read_text())[k] 
 def dist(tmp_path_factory):
     """The app's page, built from app/ui as the app bundles it: once, by the first of the workers (pytest -n) that
     takes the lock, as they share app/dist; the others wait for it."""
-    shared = tmp_path_factory.getbasetemp().parent  # the workers' common folder; a run without -n has its own
+    shared = tmp_path_factory.getbasetemp()
+    if "PYTEST_XDIST_WORKER" in os.environ:
+        shared = shared.parent  # the run's folder, the workers' common one; without -n it is all runs' folder
     with open(shared / "dist.lock", "w") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)  # shortcut: POSIX only, as the kingsmint symlink below
         if not (shared / "dist.done").exists():
