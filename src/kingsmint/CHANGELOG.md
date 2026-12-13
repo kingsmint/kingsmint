@@ -19,6 +19,8 @@ here is the installed version.
   about the missing months.
 - A new export of a year that the ledger already has adds its new payments, also in the Kingsmint app. Before, it stayed
   in the inbox.
+- The Kingsmint app's privacy text says when the kingsmint server is used (a subscription, a phone, a connected
+  bank) and what it keeps; it said that Kingsmint has no server.
 
 ## 0.2.9
 
