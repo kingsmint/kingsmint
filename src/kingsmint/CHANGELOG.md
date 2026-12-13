@@ -13,6 +13,11 @@ here is the installed version.
   first one work; they said that the ledger no longer has the transaction.
 - The Kingsmint app asks before it removes a cash payment or a phone; it removed them without the question.
 - Net worth: a click on an account while new numbers load opens that account, not the one that takes its place.
+- The Kingsmint app's settings show the accounts of the statements and the phones in columns that line up, an account's
+  note under its name. In the recurring payments, the periods and the small charts line up too, and a
+  narrow panel leaves out the charts, which covered the names.
+- The Kingsmint app's settings say that adding a phone needs a subscription; before, the phones were missing without
+  a word. Subscribe says when the subscription is not on sale yet; it showed an HTTP 404.
 - A transaction copied by hand with its id opens, changes and is removed itself, not the one it was copied from.
 
 ## 0.2.8

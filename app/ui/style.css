@@ -675,6 +675,19 @@ body.resizing iframe {
   padding-block: var(--wa-space-2xs);
   font-size: var(--wa-font-size-s);
 }
+/* a list with several columns: a table, so its columns line up */
+.inbox-page .rows {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--wa-font-size-s);
+}
+.inbox-page .rows td {
+  padding: var(--wa-space-2xs) var(--wa-space-m) var(--wa-space-2xs) 0;
+  border-bottom: var(--wa-border-width-s) solid var(--wa-color-surface-border);
+}
+.inbox-page .rows .mono {
+  white-space: nowrap;
+}
 .inbox-page .row > .file {
   flex: 1 1 20rem; /* the note wraps under the name; the tag stays on the right */
 }
@@ -1352,7 +1365,7 @@ select.lang {
   background: var(--wa-color-surface-lowered);
 }
 .dashboard .bars.rec button {
-  grid-template-columns: 1fr auto 6em;
+  grid-template-columns: 1fr 6em 6em;
 }
 .dashboard tr.muted td {
   color: var(--wa-color-text-quiet);
@@ -1373,7 +1386,19 @@ select.lang {
   height: 16px;
 }
 .dashboard .rec-list .trail {
-  min-width: 8em;
+  min-width: 10em; /* fits "~10 288 € a month": a wider one would move the row's chart */
+}
+/* a narrow panel: the name needs the chart's room */
+@container (max-width: 620px) {
+  .dashboard .rec-list .rec-spark {
+    display: none;
+  }
+  .dashboard .rec-list .trail {
+    min-width: 0;
+  }
+  .dashboard .rec-list .item {
+    gap: 0.75em;
+  }
 }
 .dashboard .rec-list .item.faded {
   color: var(--wa-color-text-quiet);
