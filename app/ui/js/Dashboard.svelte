@@ -872,7 +872,7 @@
     if (listView.name !== "txns" || !range) return;
     const n = ++asked;
     const { prevStart, start, end } = range;
-    const args = { start: prevStart ?? start, end, ...(listView.account && { account: listView.account }) };
+    const args = { start: prevStart ?? start, end, ...(listView.account && { account: listView.account }), ...(listView.tag && { tag: listView.tag }) };
     // other rows: none until they come; the same rows again (after a change): the old ones until then, no flash
     if (JSON.stringify(args) !== rowsOf) (rows = null), (chosen = []), (limit = ROWS);
     rowsOf = JSON.stringify(args);
@@ -889,11 +889,11 @@
       )
       .catch(() => {});
   });
+  // the list of an asset or a liability with its balances, which the server gives with an `opening`
+  const balances = $derived(!!listView.account && listInfo.opening != null);
   // spending as a positive number when the filter is an Expenses account, as the overview shows it
-  const sign = $derived(listView.account?.startsWith("Expenses") ? -1 : 1);
-  // a row's amount as it counts: a cash payment counts 0 (spent when withdrawn), but in a tag its amount, as the
-  // tag's total (dashboard.spent): what the tag cost
-  const amt = (r) => (listView.tag && r.cash != null ? r.cash : r.amount);
+  // (a property in a tag's list too: what the tag paid into it)
+  const sign = $derived(listView.account && (listView.account.startsWith("Expenses") || (booked(listView.account) && !balances)) ? -1 : 1);
   // the owner's mark (flag !): a transaction to come back to, for any reason; Uncategorized also has !, as the import
   // flags it, but shows as its category, not as a mark
   const marked = (flag, accounts) => flag === "!" && !accounts.some((a) => a.endsWith("Uncategorized"));
@@ -920,8 +920,8 @@
     return rows
       .filter((r) => r.date >= range.start && matches(r) && inDays(r))
       .map((r) => {
-        const a = amt(r) * sign;
-        return { ...r, amount: a, cash: listView.tag ? undefined : r.cash && r.cash * sign, run: (run += a) };
+        const a = r.amount * sign;
+        return { ...r, amount: a, cash: r.cash && r.cash * sign, run: (run += a) };
       })
       .reverse();
   });
@@ -938,7 +938,7 @@
       ? sum(
           rows
             .filter((r) => r.date < range.start && r.date.slice(0, 7) <= range.prevEnd && matches(r))
-            .map((r) => amt(r) * sign),
+            .map((r) => r.amount * sign),
         )
       : null,
   );
@@ -955,10 +955,12 @@
     const at = (date) => (months ? months.indexOf(date.slice(0, months[0].length)) + 1 : year ? +date.slice(5, 7) : +date.slice(8, 10)) - 1;
     const cur = Array(n).fill(0);
     const prev = Array(n).fill(0);
-    const balance = listView.account && booked(listView.account);
+    const balance = balances;
     // without an account filter, the spending only: a salary among the bars and in both running totals hid the rest
-    const spending = !listView.account && rows.some((r) => matches(r) && r.account.startsWith("Expenses"));
-    const val = (r) => (!spending ? amt(r) * sign : r.account.startsWith("Expenses") ? -amt(r) : 0);
+    // (an expense, or a tag's payment into a property)
+    const spends = (r) => !r.account.startsWith("Income");
+    const spending = !listView.account && rows.some((r) => matches(r) && spends(r));
+    const val = (r) => (!spending ? r.amount * sign : spends(r) ? -r.amount : 0);
     let start = null; // the balance before the period
     for (const r of rows) {
       if (r.date < range.start) start = r.balance ?? start;
@@ -1005,12 +1007,12 @@
   // first, with the share of the ones of the same sign: of the spending, or of the income. Not for an asset or a
   // liability: its rows are its own account.
   const categories = $derived.by(() => {
-    if (!shown || (listView.account && booked(listView.account))) return [];
+    if (!shown || balances) return [];
     const by = {};
     for (const r of shown) by[r.account] = (by[r.account] ?? 0) + r.amount;
     const list = Object.entries(by).map(([account, amount]) => ({ account, amount }));
-    // Expenses, then Income, each with the share of its own total
-    return ["Expenses", "Income"]
+    // Expenses, a tag's properties, then Income, each with the share of its own total
+    return ["Expenses", "Assets", "Income"]
       .map((root) => {
         const items = list.filter((c) => c.account.split(":")[0] === root).sort((x, y) => Math.abs(y.amount) - Math.abs(x.amount));
         const all = sum(items.map((c) => c.amount));
@@ -1328,7 +1330,7 @@
     // shows at once; the rows loaded after the change replace it. The row by its id: a change gives it another hash
     const put = (a) => {
       const row = rows?.find((x) => (r.id ? x.id === r.id : x.hash === r.hash));
-      if (row && booked(listView.account ?? "")) row.others = [a];
+      if (row && balances) row.others = [a];
       else if (row) row.account = a;
     };
     put(account);
@@ -1388,7 +1390,7 @@
     fmt({ style: "currency", currency: d.currency, minimumFractionDigits: 2, signDisplay: "exceptZero" }).format(v);
   // the account a row shows: the category of a bank account's transaction, else its account under the filter's
   const accountOf = (r) =>
-    booked(listView.account ?? "") ? (r.others.find((o) => !booked(o)) ?? r.others[0] ?? "") : r.account;
+    balances ? (r.others.find((o) => !booked(o)) ?? r.others[0] ?? "") : r.account;
   const filterAccounts = $derived(
     [
       ...new Set(
@@ -2107,7 +2109,7 @@
     {:else}
       <table class="tag-list">
         <thead>
-          <tr><th>{t("tag")}</th><th class="num">{t("spent")}</th><th class="num">{t("transactions")}</th><th>{t("tagDates")}</th></tr>
+          <tr><th>{t("tag")}</th><th class="num">{t("tagPaid")}</th><th class="num">{t("transactions")}</th><th>{t("tagDates")}</th></tr>
         </thead>
         <tbody>
           {#each tagged.tags as x (x.tag)}
@@ -2550,17 +2552,17 @@
     {#if shown}
       <div class="headline">
         <!-- an asset or a liability: its balance at the period's end, then what the filtered transactions moved -->
-        {#if listView.account && booked(listView.account)}
+        {#if balances}
           <strong>{eur(rows.at(-1)?.balance ?? listInfo.opening)}</strong>
         {:else}
           <strong>{listView.account ? eur(total) : delta(total)}</strong>
         {/if}
         {@render compare([
-          listView.account && booked(listView.account) && [t(listView.all ? "allTime" : L.during), delta(total)],
+          balances && [t(listView.all ? "allTime" : L.during), delta(total)],
           [t("transactions"), shown.length],
-          before != null && [t(L.last), listView.account && !booked(listView.account) ? eur(before) : delta(before)],
+          before != null && [t(L.last), listView.account && !balances ? eur(before) : delta(before)],
         ])}
-        {#if before != null}{@render chg(total, before, listView.account ? riseOf(listView.account) : "good", total)}{/if}
+        {#if before != null}{@render chg(total, before, sign === -1 ? "bad" : "good", total)}{/if}
         {#if sign === 1}
           <span class="muted"
             >{t("in")} {eur(sum(shown.filter((r) => r.amount > 0).map((r) => r.amount)))} · {t("out")}
@@ -2581,7 +2583,7 @@
               bySign={sign === 1}
               lines={tchart.columns.slice(2)}
               dashed={tchart.columns.slice(3)}
-              lineScale={!!listView.account && booked(listView.account)}
+              lineScale={balances}
               unit={money}
               range={listView.days &&
                 [tchart.keys.findIndex((k) => k[1] >= listView.days[0]), tchart.keys.findLastIndex((k) => k[0] <= listView.days[1])]}
@@ -2598,7 +2600,7 @@
               {#each categories as g (g.root)}
                 <table>
                   {#if categories.length > 1}
-                    <thead><tr class="group"><td colspan="3">{rootLabel(g.root)}</td></tr></thead>
+                    <thead><tr class="group"><td colspan="3">{g.root === "Assets" ? t("kind_property") : rootLabel(g.root)}</td></tr></thead>
                   {/if}
                   <tbody>
                     {#each allCategories ? g.items : g.items.slice(0, 8) as c (c.account)}
@@ -2732,10 +2734,10 @@
         <table class="txns">
           <thead>
             <tr>
-              <th>{t("date")}</th><th>{t("payee")}</th><th>{booked(listView.account ?? "") ? t("category") : t("account")}</th>
+              <th>{t("date")}</th><th>{t("payee")}</th><th>{balances ? t("category") : t("account")}</th>
               <th class="num">{t("amount")}</th>
-              <th class="num" title={listView.account && booked(listView.account) ? "" : t("runningTitle")}
-                >{listView.account && booked(listView.account) ? t("balance") : t("running")}</th
+              <th class="num" title={balances ? "" : t("runningTitle")}
+                >{balances ? t("balance") : t("running")}</th
               >
               <th></th><th></th>
             </tr>

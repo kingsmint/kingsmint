@@ -18,6 +18,11 @@ here is the installed version.
   narrow panel leaves out the charts, which covered the names.
 - The Kingsmint app's settings say that adding a phone needs a subscription; before, the phones were missing without
   a word. Subscribe says when the subscription is not on sale yet; it showed an HTTP 404.
+- Tags: a payment into a property (a fence, a renovation) counts in its tag: in the list of tags, whose column is now
+  **Paid**, in the tag's transactions, which did not show it when it was paid from a bank, and in the tag's budget.
+  The total stays when a payment's category changes to the property. An income with the tag lowers its budget's spending
+  too, as it lowers the tag's total. The expenses in the overview are as before.
+- A payment into a property shows as money out in its detail and in the payee's history; it showed as money in.
 - A transaction copied by hand with its id opens, changes and is removed itself, not the one it was copied from.
 
 ## 0.2.8

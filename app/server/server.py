@@ -162,9 +162,9 @@ def make_app(ledger: Path, ui: Path):
         return dashboard.overview(l.all_entries, l.errors, l.options, rate, period, unit, span=span) | {
             "budgets": b, "editable": edit is not None}
 
-    def transactions(start: str, end: str, account: str | None = None) -> dict:
+    def transactions(start: str, end: str, account: str | None = None, tag: str | None = None) -> dict:
         l, rate = loaded()
-        r = dashboard.transactions(l.all_entries, l.options, rate, start, end, account)
+        r = dashboard.transactions(l.all_entries, l.options, rate, start, end, account, tag)
         offer = dashboard.suggestions(l.all_entries)
         return r | {
             # the categories a row's picker offers first: by its title, and the most used lately
@@ -203,7 +203,7 @@ def make_app(ledger: Path, ui: Path):
             "accounts": open_accounts(l.all_entries)}
 
     def tags() -> dict:
-        """Each tag with what its transactions spent (dashboard.tags)."""
+        """Each tag with what its transactions paid (dashboard.tags)."""
         l, rate = loaded()
         return dashboard.tags(l.all_entries, l.options, rate)
 

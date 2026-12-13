@@ -7,7 +7,8 @@ shows of them, and the app's changes of the file.
 
 An account's limit comes from Fava's own computation (fava.core.budgets), so the app and Fava agree: an entry holds
 from its date until a newer one for the account, `0` ends it, a period it covers in part is prorated by days. A tag's
-spending: the expenses of the transactions with the tag, any account, from the start date to the end date.
+spending: what the transactions with the tag paid, as the list of tags counts it (dashboard.paid), from the start date
+to the end date.
 """
 
 import datetime as dt
@@ -22,7 +23,7 @@ from fava.beans.funcs import hash_entry
 from fava.core.budgets import calculate_budget, parse_budgets
 from fava.util.date import END_OF_YEAR
 
-from dashboard import Ledger, money
+from dashboard import Ledger, money, paid
 from edit import EditError, tag_slug
 from ledger_settings import write
 
@@ -138,8 +139,8 @@ def tag_entries(entries) -> tuple[dict, list[str]]:
 
 
 def tag_budgets(entries, led: Ledger, today: dt.date) -> tuple[list[dict], list[str]]:
-    """Each tag's budget: the expenses of the transactions with the tag from its start to its end date, and those
-    payments, the newest first."""
+    """Each tag's budget: what the transactions with the tag paid (dashboard.paid) from its start to its end date, and
+    those payments, the newest first."""
     found, errors = tag_entries(entries)
     out = []
     for tag, (start, amount, end, name) in found.items():
@@ -147,9 +148,7 @@ def tag_budgets(entries, led: Ledger, today: dt.date) -> tuple[list[dict], list[
         for e in led.txns:
             if tag not in (e.tags or ()) or e.date < start or (end and e.date > end):
                 continue
-            ps = [p for p in e.postings if p.account.startswith("Expenses:")]
-            if any(p.account != led.cash for p in ps):  # a cash payment named in cash.beancount: out of Expenses:Cash
-                ps = [p for p in ps if p.account != led.cash]
+            ps = paid(led, e)
             if not ps:
                 continue
             values = [led.value(p.units.number, p.units.currency, e.date) or Decimal(0) for p in ps]
