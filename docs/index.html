@@ -4,7 +4,14 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Kingsmint</title>
-<meta name="description" content="Personal accounting from your bank statements. Every statement reconciles, an AI agent categorizes, and your data stays on your computer.">
+<meta name="description" content="Add your bank statements and see where your money goes. Personal and business.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Kingsmint: see where your money goes">
+<meta property="og:description" content="Add your bank statements and see where your money goes. Personal and business.">
+<meta property="og:image" content="https://kingsmint.org/img/og.jpg">
+<meta property="og:url" content="https://kingsmint.org/">
+<meta property="og:locale" content="en_US">
+<meta name="twitter:card" content="summary_large_image">
 <link rel="alternate" hreflang="sk" href="https://kingsmint.org/sk/">
 <link rel="alternate" hreflang="en" href="https://kingsmint.org/">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
@@ -48,6 +55,7 @@
   table { width: 100%; border-collapse: collapse; font-size: 15px; }
   th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
   th { color: var(--muted); font-weight: 600; }
+  .num { text-align: right; white-space: nowrap; }
   ul { padding-left: 20px; }
   code { font: 14px ui-monospace, SFMono-Regular, Menlo, monospace; background: var(--card); border: 1px solid var(--line); border-radius: 5px; padding: 1px 5px; }
   figure { margin: 32px 0; }
@@ -65,84 +73,113 @@
   <header>
     <img src="icon.svg" alt="">
     <h1>Kingsmint</h1>
-    <p class="tagline">Personal accounting from your bank statements. Every statement is checked,
-      an AI agent sorts the transactions, and your data stays on your computer.</p>
+    <p class="tagline">Add your bank statements and see where your money goes. Personal and business.</p>
     <div class="buttons">
       <a class="button" id="download-mac" href="https://github.com/kingsmint/kingsmint/releases/latest">Download for macOS</a>
       <a class="button" id="download-win" href="https://github.com/kingsmint/kingsmint/releases/latest" hidden>Download for Windows</a>
-      <a class="button secondary" href="https://github.com/kingsmint/kingsmint">Source on GitHub</a>
+      <a class="button secondary" href="https://github.com/kingsmint/kingsmint">Source code</a>
     </div>
-    <p class="note" id="windows-note" hidden>Windows on ARM: <a id="download-arm" href="#">ARM installer</a>.
-      The Windows installer is not signed yet: when Windows says “Windows protected your PC”, choose More info, then Run anyway.</p>
-    <p class="note">macOS (Apple silicon and Intel) and Windows. Free and open source (MIT).</p>
+    <p class="note">Free and open source.</p>
+    <p class="note" id="windows-note" hidden>Windows shows a warning because the installer is not signed yet. Click More info, then Run anyway. Windows on ARM? Get <a id="download-arm" href="#">this version</a>.</p>
   </header>
 
-  <figure class="hero-shot"><img src="img/overview-agent.webp" width="1800" height="1123" alt="The Kingsmint overview of a month, and the agent explaining why July cost more"></figure>
+  <figure class="hero-shot"><img src="img/overview-agent.webp" width="1800" height="1123" alt="A month in Kingsmint, and the AI explaining why July cost more"></figure>
 
   <h2>What it does</h2>
   <div class="features">
     <div class="feature">
-      <h3>Every statement reconciles</h3>
-      <p>Kingsmint checks each statement: opening balance + transactions = closing balance. No transaction goes missing.</p>
+      <h3>AI sorts your payments</h3>
+      <p>When it is not sure, it asks you. Next time it knows.</p>
     </div>
     <div class="feature">
-      <h3>An agent sorts your money</h3>
-      <p>Claude Code, Codex or Cursor categorizes the transactions, asks you about the unknown ones and writes rules for next time.</p>
+      <h3>The numbers add up</h3>
+      <p>Every statement is checked against its balances. No payment gets lost.</p>
     </div>
     <div class="feature">
-      <h3>Local first</h3>
-      <p>Statements and the ledger stay in a folder on your computer. Kingsmint has no server and collects nothing.</p>
+      <h3>A transfer is not income</h3>
+      <p>When you move money to savings, you earned and spent nothing. Kingsmint knows that.</p>
     </div>
     <div class="feature">
-      <h3>Plain Beancount</h3>
-      <p>The ledger is plain-text <a href="https://github.com/beancount/beancount">Beancount</a>, with reports in <a href="https://github.com/beancount/fava">Fava</a>. No lock-in.</p>
+      <h3>Your data stays with you</h3>
+      <p>Everything is in a folder on your computer, in the open <a href="https://github.com/beancount/beancount">Beancount</a> format.</p>
     </div>
   </div>
 
+  <h2>What it can answer</h2>
+  <div class="features">
+    <div class="feature">
+      <h3>How much was our holiday?</h3>
+      <p>The flat, fuel, tolls, shops and restaurants together.</p>
+    </div>
+    <div class="feature">
+      <h3>How long can I live without income?</h3>
+      <p>From your savings and what you really spend.</p>
+    </div>
+    <div class="feature">
+      <h3>What does the cottage cost us?</h3>
+      <p>Energy, water and internet, apart from your home.</p>
+    </div>
+    <div class="feature">
+      <h3>How much do they still owe me?</h3>
+      <p>Money lent and paid back, in one place.</p>
+    </div>
+  </div>
+
+  <h2>How much do you really earn?</h2>
+  <p>You earn €3,000, spend €1,800 and move €1,000 to savings. Some apps show an income of €4,000, because they count the transfer as both an expense and income.</p>
+  <table>
+    <tr><th></th><th class="num">Income</th><th class="num">Expenses</th></tr>
+    <tr><td>An app that misses the transfer</td><td class="num">€4,000</td><td class="num">€2,800</td></tr>
+    <tr><td>Kingsmint</td><td class="num">€3,000</td><td class="num">€1,800</td></tr>
+  </table>
+  <p>Kingsmint recognizes the transfer by itself. Just add the statements of both accounts.</p>
+
   <h2>How it works</h2>
   <ol>
-    <li>Download the statements from your bank and drop them into the app's inbox.</li>
-    <li>Kingsmint reads them, checks that each one reconciles, and imports the transactions.</li>
-    <li>The agent categorizes them and asks you only about what the statements cannot show.</li>
-    <li>See your net worth, income and expenses in Fava, or ask the agent: "Why was my profit lower in March?"</li>
+    <li>Download your bank statements and drop them into the app.</li>
+    <li>AI sorts the payments and asks about the ones it does not know.</li>
+    <li>See the overview, or ask: “Why was July so expensive?”</li>
   </ol>
 
-  <figure><img src="img/inbox.webp" width="1800" height="1123" alt="Drop the statements from your bank into the inbox." loading="lazy"><figcaption>Drop the statements from your bank into the inbox.</figcaption></figure>
-  <figure><img src="img/setup-agent.webp" width="1800" height="1123" alt="The agent reads them, proposes your accounts and asks only what the statements cannot tell." loading="lazy"><figcaption>The agent reads them, proposes your accounts and asks only what the statements cannot tell.</figcaption></figure>
-  <figure><img src="img/expenses.webp" width="1800" height="1123" alt="See where the money went, against last month and the 12-month average." loading="lazy"><figcaption>See where the money went, against last month and the 12-month average.</figcaption></figure>
-  <figure><img src="img/runway.webp" width="1800" height="1123" alt="Know how many months your money lasts, and what is essential." loading="lazy"><figcaption>Know how many months your money lasts, and what is essential.</figcaption></figure>
-  <figure><img src="img/fava.webp" width="1800" height="1123" alt="Everything is plain Beancount, with all of Fava's reports." loading="lazy"><figcaption>Everything is plain Beancount, with all of Fava's reports.</figcaption></figure>
+  <figure><img src="img/inbox.webp" width="1800" height="1123" alt="" loading="lazy"><figcaption>Drop your bank statements here.</figcaption></figure>
+  <figure><img src="img/setup-agent.webp" width="1800" height="1123" alt="" loading="lazy"><figcaption>AI suggests your accounts and asks what it does not know.</figcaption></figure>
+  <figure><img src="img/expenses.webp" width="1800" height="1123" alt="" loading="lazy"><figcaption>Where the money went this month.</figcaption></figure>
+  <figure><img src="img/runway.webp" width="1800" height="1123" alt="" loading="lazy"><figcaption>How many months your savings last.</figcaption></figure>
+  <figure><img src="img/fava.webp" width="1800" height="1123" alt="" loading="lazy"><figcaption>Detailed reports in Fava.</figcaption></figure>
 
-  <h2>Supported banks</h2>
+  <h2>Works with your bank</h2>
+  <p>Give the AI one statement from your bank and it learns to read it. Kingsmint then checks the totals.</p>
+  <p>It already knows these statements:</p>
   <table>
     <tr><th>Bank</th><th>Statements</th></tr>
-    <tr><td>VÚB (Slovakia)</td><td>monthly or yearly PDF, account history CSV</td></tr>
-    <tr><td>Tatra banka (Slovakia)</td><td>monthly PDF, account history CSV</td></tr>
-    <tr><td>Fio banka (Slovakia, Czechia)</td><td>monthly PDF</td></tr>
-    <tr><td>Interactive Brokers, also through Lynx</td><td>activity statement CSV</td></tr>
+    <tr><td>VÚB (Slovakia)</td><td>PDF, CSV</td></tr>
+    <tr><td>Tatra banka (Slovakia)</td><td>PDF, CSV</td></tr>
+    <tr><td>Fio banka (Slovakia, Czechia)</td><td>PDF</td></tr>
+    <tr><td>Interactive Brokers, also through Lynx</td><td>CSV</td></tr>
   </table>
-  <p>Another bank? Give the agent one sample statement, and it adds a parser for it.</p>
 
   <h2>What you need</h2>
   <ul>
     <li>A Mac or a Windows PC.</li>
-    <li>An AI subscription: Claude (Pro or Max), ChatGPT (Plus or Pro) or a Cursor account.</li>
-    <li>Its agent: <a href="https://claude.com/claude-code">Claude Code</a> or Codex, which the app installs for you, or Cursor.</li>
+    <li>Your own Claude or ChatGPT subscription, or a Cursor account.</li>
   </ul>
+  <p>You write to the AI in the app as in any chat. You sign in to it with your own account.</p>
+  <p>Kingsmint also works in Claude Code and in the Claude app. See the <a href="https://github.com/kingsmint/kingsmint#readme">README</a>.</p>
+
+  <h2>Price</h2>
+  <p>The desktop app is free. All of it, with no sign-up.</p>
+  <p>A paid phone app with encrypted sync is in preparation.</p>
+  <p class="note">Kingsmint does not replace the accounting your company must keep by law.</p>
 
   <h2>Privacy</h2>
   <ul>
-    <li>Your statements and ledger stay on your computer. Kingsmint has no server and collects nothing.</li>
-    <li>The agent sends what it reads (statements, ledger files, query results) to its provider, under the terms of your account with them.</li>
-    <li>Network access: the app downloads Python packages, and month-end exchange rates from the ECB.</li>
+    <li>Your statements and books are on your computer. We cannot see them.</li>
+    <li>The AI you choose reads the statements, so its provider receives them too.</li>
+    <li>The app uses the internet to install, to update, and for exchange rates (ECB) and share prices (Yahoo Finance).</li>
   </ul>
 
-  <h2>Other ways to use it</h2>
-  <ul>
-    <li>Claude Code plugin: <code>claude plugin marketplace add kingsmint/kingsmint</code></li>
-    <li>Claude app (chat or Cowork): ask about your money from any chat.</li>
-  </ul>
-  <p>See the <a href="https://github.com/kingsmint/kingsmint#readme">README</a> for both.</p>
+  <h2>Contact</h2>
+  <p>Something does not work, or is missing? Write to <a href="mailto:feedback@kingsmint.org">feedback@kingsmint.org</a>.</p>
 </main>
 <footer>
   <a href="https://github.com/kingsmint/kingsmint">GitHub</a> ·

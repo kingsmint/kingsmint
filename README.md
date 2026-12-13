@@ -4,7 +4,8 @@
 
 Personal accounting with [Beancount](https://github.com/beancount/beancount) and
 [Fava](https://github.com/beancount/fava), run by a coding agent: [Claude Code](https://claude.com/claude-code),
-Codex or Cursor. For developers who want one view of their personal money and their one-person company.
+Codex or Cursor. For anyone who wants one view of their personal money and their one-person company: you talk to the agent as in a
+chat, signed in with your own subscription.
 Website: [kingsmint.org](https://kingsmint.org).
 
 - Download bank statements into `inbox/`; `kingsmint import` parses them, checks that each one
@@ -15,9 +16,14 @@ Website: [kingsmint.org](https://kingsmint.org).
   explain changes in net profit, and add parsers for new banks.
 - Your old bookkeeping (Excel, GnuCash) joins the ledger: statements have priority, nothing is booked twice.
 - No fixed chart of accounts: income and expense accounts are created from your own transactions.
+- A transfer between your own accounts is neither income nor an expense: the importer recognizes it by the IBAN once both
+  accounts are imported, and `kingsmint check` reports a missing side.
 - Local first: your statements and ledger stay in a private repository on your computer.
 
-## Supported statements
+## Statements
+
+Any bank: give your agent a sample statement and it writes the parser (`add-bank` skill). A parser is done
+when the statements reconcile. These are included, also as examples:
 
 | Bank | Format |
 |---|---|
@@ -25,8 +31,6 @@ Website: [kingsmint.org](https://kingsmint.org).
 | Tatra banka (Slovakia) | monthly PDF (old and 2025 layouts), account history CSV |
 | Fio banka (Slovakia, Czechia) | monthly PDF |
 | Interactive Brokers, also through Lynx | activity statement CSV |
-
-Other banks: ask Claude to add one from a sample statement (`add-bank` skill).
 
 ## Kingsmint app
 
@@ -126,8 +130,11 @@ rule in file order wins; the date is the first day the rule applies. A rule also
 
 - Your statements and ledger stay on your computer, in a repository that `/kingsmint:setup` creates
   without a remote. Keep it private: its history contains every statement.
-- Kingsmint has no server and collects nothing. Network access: `uv` downloads packages, and
-  `kingsmint rates` downloads exchange rates from the ECB.
+- Without a subscription or a connected bank, none of your statements or ledger goes to the kingsmint server. With a
+  paired phone, the server keeps the ledger only end-to-end encrypted. A connected bank's data passes through the server,
+  which does not store it.
+- Other network access: `uv` downloads packages, the app its updates, and `kingsmint rates` exchange rates from the ECB
+  and, for a commodity with `ticker:`, its prices from Yahoo Finance.
 - Claude Code sends what Claude reads (statements, ledger files, query results) to Anthropic as part
   of the conversation, under the terms of your Claude account.
 - Fava listens on localhost only. To open it from your phone, use a private network (for example
