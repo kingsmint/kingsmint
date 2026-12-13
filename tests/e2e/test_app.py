@@ -960,8 +960,9 @@ def test_phone_removed_only_after_a_yes(app, page: Page):
 
 
 def test_settings_without_a_subscription(app, page: Page):
+    answer = "GET /v1/billing/plans: HTTP 404"  # a server without Stripe
     def plans():
-        raise ValueError("GET /v1/billing/plans: HTTP 404")  # a server without Stripe
+        raise ValueError(answer)
     app.methods["billing_status"] = lambda: {"available": True, "plan": None, "features": []}
     app.methods["billing_plans"] = plans
     rows = app.methods["settings"]
@@ -976,8 +977,16 @@ def test_settings_without_a_subscription(app, page: Page):
     expect(numbers.nth(1)).to_be_visible()
     assert len({round(n.bounding_box()["x"]) for n in numbers.all()}) == 1  # in line, also beside a note
     page.locator("wa-button", has_text=app.t("billingSubscribe")).click()
-    expect(page.locator("wa-dialog[open]")).to_contain_text(app.t("billingOff"))
-    expect(page.locator("wa-dialog[open] .error")).to_have_count(0)
+    dialog = page.locator("wa-dialog[open]")
+    expect(dialog).to_contain_text(app.t("billingOff"))
+    expect(dialog.locator(".error")).to_have_count(0)
+    # opened again without a network: only that error, not what the server said before
+    dialog.locator("wa-button", has_text=app.t("understood")).click()
+    expect(dialog).to_have_count(0)
+    answer = "the server is not reachable"
+    page.locator("wa-button", has_text=app.t("billingSubscribe")).click()
+    expect(dialog.locator(".error")).to_contain_text(answer)
+    expect(dialog).not_to_contain_text(app.t("billingOff"))
 
 
 def test_long_list_shows_more(app, page: Page):

@@ -24,7 +24,7 @@
     if (!banks.offer || owned || unknown || plans) return;
     rpc("billing_plans")
       .then((p) => ((plans = p), (off = false), (error = "")))
-      .catch((e) => (/HTTP 404/.test(e) ? (off = true) : (error = String(e))));
+      .catch((e) => ((off = /HTTP 404/.test(e)), (error = off ? "" : String(e))));
   });
 
   // the setup script's lookup keys: a founding member's price ends in _founding_<interval>
