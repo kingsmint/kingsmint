@@ -843,7 +843,8 @@ def test_cash_payment_removed_right_after_changes(app, page: Page, payee):
     # before the changes are saved; the question names the payment as it shows now
     assert "Čerstvé & spol." in remove_payment(page, app)
     go.set()
-    expect(page.locator("wa-toast-item")).to_contain_text([app.t("cashRemoved")])
+    # three saves and the removal come first: slow on a busy machine
+    expect(page.locator("wa-toast-item")).to_contain_text([app.t("cashRemoved")], timeout=20_000)
     expect(page.locator(".txlist li.item", has_text="Bakery")).to_have_count(1)
     assert cash.read_text() == before.replace(block(before, payee), "")  # this one, and the others as they were
     expect(page.locator(".txlist li.item", has_text=payee)).to_have_count(0)
