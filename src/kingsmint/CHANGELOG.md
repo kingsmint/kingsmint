@@ -12,6 +12,7 @@ here is the installed version.
 - A cash payment without an id (written by an older version): a second quick change and Undo in the message after the
   first one work; they said that the ledger no longer has the transaction.
 - The Kingsmint app asks before it removes a cash payment or a phone; it removed them without the question.
+- Net worth: a click on an account while new numbers load opens that account, not the one that takes its place.
 - A transaction copied by hand with its id opens, changes and is removed itself, not the one it was copied from.
 
 ## 0.2.8

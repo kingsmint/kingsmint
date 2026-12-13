@@ -1472,7 +1472,8 @@
         </div>
       {/if}
       <ul>
-        {#each shown as a}
+        <!-- by account: a click while new numbers come opens the row's own account, not the one that takes its place -->
+        {#each shown as a (a.account)}
           {@const ch = prevOf(a.history) == null ? 0 : a.history.at(-1) - prevOf(a.history)}
           {@const fresh = !!ch && !prevOf(a.history) && a.history.slice(0, -1).every((v) => !v)}
           <li>
@@ -2429,7 +2430,7 @@
     <div class="worth-columns" bind:clientWidth={cardsWidth} style={`grid-template-columns: repeat(${cardCols}, minmax(0, 1fr))`}>
       {#each Array.from({ length: cardCols }, (_, c) => c) as c}
         <div class="wa-stack wa-gap-m">
-          {#each worthCards.filter((_, i) => i % cardCols === c) as g}{@render worthCard(g)}{/each}
+          {#each worthCards.filter((_, i) => i % cardCols === c) as g (g.id)}{@render worthCard(g)}{/each}
         </div>
       {/each}
     </div>
