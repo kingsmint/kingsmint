@@ -1,0 +1,50 @@
+%PDF-1.4
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R >>
+endobj
+2 0 obj
+<< /Type /Pages /Kids [3 0 R] /Count 1 >>
+endobj
+3 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 600 800] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>
+endobj
+4 0 obj
+<< /Length 1929 >>
+stream
+BT /F1 10 Tf 30 780 Td (BANKA VZOR, a.s.) Tj ET
+BT /F1 10 Tf 30 768 Td (UK\200\211KA - vymyslen\203 \204daje, nie je to skuto\207n\205 v\205pis z banky) Tj ET
+BT /F1 10 Tf 30 744 Td (PREH\210AD \201\206TU) Tj ET
+BT /F1 10 Tf 30 732 Td (Klient     Jana Vzorov\202) Tj ET
+BT /F1 10 Tf 30 720 Td (Produkt    \201\207et na cestovanie) Tj ET
+BT /F1 10 Tf 30 708 Td (\201\207et       SK3300000000003333333333   EUR) Tj ET
+BT /F1 10 Tf 30 696 Td (Obdobie    2026-09-01 a\212 2026-11-30) Tj ET
+BT /F1 10 Tf 30 672 Td (D\202tum       Druh     Popis                                   Debet    Kredit  Zostatok) Tj ET
+BT /F1 10 Tf 30 660 Td (            Po\207iato\207n\205 zostatok                                                 350.00) Tj ET
+BT /F1 10 Tf 30 648 Td (2026-09-12  Prevod   Jana Vzorov\202 / Na cestovanie                     200.00    550.00) Tj ET
+BT /F1 10 Tf 30 636 Td (2026-10-12  Prevod   Jana Vzorov\202 / Na cestovanie                     200.00    750.00) Tj ET
+BT /F1 10 Tf 30 624 Td (2026-10-22  Karta    ASFINAG Vignette Wien                   11.50              738.50) Tj ET
+BT /F1 10 Tf 30 612 Td (2026-10-22  Karta    OMV Tankstelle Linz                     64.20              674.30) Tj ET
+BT /F1 10 Tf 30 600 Td (2026-10-23  Karta    SPAR Salzburg                           38.70              635.60) Tj ET
+BT /F1 10 Tf 30 588 Td (2026-10-24  Karta    Gasthof Zur Post Salzburg               57.40              578.20) Tj ET
+BT /F1 10 Tf 30 576 Td (2026-10-24  Karta    Museum Salzburg                         29.00              549.20) Tj ET
+BT /F1 10 Tf 30 564 Td (2026-10-25  Karta    Hotel Alpenblick Salzburg              412.00              137.20) Tj ET
+BT /F1 10 Tf 30 552 Td (2026-11-12  Prevod   Jana Vzorov\202 / Na cestovanie                     200.00    337.20) Tj ET
+BT /F1 10 Tf 30 540 Td (            Kone\207n\205 zostatok                                                    337.20) Tj ET
+endstream
+endobj
+5 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Courier /Encoding << /Type /Encoding /Differences [128 /Aacute /Uacute /aacute /eacute /uacute /yacute /Ccaron /ccaron /Lcaron /Zcaron /zcaron] >> >>
+endobj
+xref
+0 6
+0000000000 65535 f 
+0000000009 00000 n 
+0000000058 00000 n 
+0000000115 00000 n 
+0000000241 00000 n 
+0000002221 00000 n 
+trailer
+<< /Size 6 /Root 1 0 R >>
+startxref
+2428
+%%EOF

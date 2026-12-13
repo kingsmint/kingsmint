@@ -1,0 +1,32 @@
+Statement,Header,Field Name,Field Value
+Statement,Data,Title,Activity Statement
+Statement,Data,Period,"September 1, 2026 - November 30, 2026"
+Account Information,Header,Field Name,Field Value
+Account Information,Data,Name,Jana Vzorová (sample)
+Account Information,Data,Account,U0000001
+Account Information,Data,Customer Type,Individual
+Account Information,Data,Base Currency,EUR
+Account Information,Data,Master Name,Lynx B.V.
+Cash Report,Header,Currency Summary,Currency,Total
+Cash Report,Data,Starting Cash,EUR,1000
+Cash Report,Data,Starting Cash,USD,0
+Cash Report,Data,Ending Cash,EUR,1177.37
+Cash Report,Data,Ending Cash,USD,241
+Deposits & Withdrawals,Header,Currency,Settle Date,Description,Amount
+Deposits & Withdrawals,Data,EUR,2026-09-16,Electronic Fund Transfer,500
+Deposits & Withdrawals,Data,EUR,2026-10-16,Electronic Fund Transfer,500
+Deposits & Withdrawals,Data,EUR,2026-11-17,Electronic Fund Transfer,500
+Deposits & Withdrawals,Data,Total,,,1500
+Trades,Header,DataDiscriminator,Asset Category,Currency,Symbol,Date/Time,Quantity,T. Price,Proceeds,Comm/Fee,Basis
+Trades,Data,Order,Stocks,EUR,VWCE,"2026-09-18, 10:00:00",6,120,-720,-1.25,721.25
+Trades,Data,Order,Stocks,USD,AAPL,"2026-10-21, 16:00:00",2,230,-460,-1,461
+Trades,Header,DataDiscriminator,Asset Category,Currency,Symbol,Date/Time,Quantity,T. Price,Proceeds,Comm in EUR
+Trades,Data,Order,Forex,USD,EUR.USD,"2026-10-20, 10:00:00",-600,1.17,702,-1.8
+Interest,Header,Currency,Date,Description,Amount
+Interest,Data,EUR,2026-11-04,EUR Credit Interest for Oct-2026,0.42
+Interest,Data,Total,,,0.42
+Open Positions,Header,DataDiscriminator,Asset Category,Currency,Symbol,Quantity,Cost Basis,Close Price
+Open Positions,Data,Summary,Stocks,EUR,VWCE,16,1871.25,124
+Open Positions,Data,Summary,Stocks,USD,AAPL,2,461,236
+Mark-to-Market Performance Summary,Header,Asset Category,Symbol,Current Price
+Mark-to-Market Performance Summary,Data,Forex,USD,0.855
