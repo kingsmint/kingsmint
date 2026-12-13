@@ -5,7 +5,7 @@ Changes a user notices, newest first. A release takes its notes from the section
 upgrade` shows these to the agent, which applies them with the owner. Ships in the package: the newest version
 here is the installed version.
 
-## Unreleased
+## 0.2.9
 
 - The Kingsmint app removes a cash payment also right after a change of its category, text or note, before the change is
   saved; it said that the payment is not one it changes. Undo gives the payment back with its changes and its mark.
