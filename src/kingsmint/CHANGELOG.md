@@ -5,6 +5,15 @@ Changes a user notices, newest first. A release takes its notes from the section
 upgrade` shows these to the agent, which applies them with the owner. Ships in the package: the newest version
 here is the installed version.
 
+## Unreleased
+
+- Bookkeeping that you kept before, in Excel, GnuCash or another program, joins the ledger: put the file in the inbox,
+  and the agent proposes which account and category is which. The old years stay beside the statements and nothing is
+  booked twice: on the days of a statement the bank's row stays and takes your category, text and tags. Cash and closed
+  accounts keep their whole history. A statement imported later takes over its days. Where the old balance is not the
+  bank's, the difference is an entry of its own and the import says it. Before, the agent took only categories and
+  rules from such a file.
+
 ## 0.2.9
 
 - The Kingsmint app removes a cash payment also right after a change of its category, text or note, before the change is

@@ -13,6 +13,7 @@ Website: [kingsmint.org](https://kingsmint.org).
 - Categorization rules are Beancount `custom "rule"` directives, so the whole setup stays in Beancount.
 - Claude Code skills import statements, ask you about unknown transactions and write rules,
   explain changes in net profit, and add parsers for new banks.
+- Your old bookkeeping (Excel, GnuCash) joins the ledger: statements have priority, nothing is booked twice.
 - No fixed chart of accounts: income and expense accounts are created from your own transactions.
 - Local first: your statements and ledger stay in a private repository on your computer.
 
