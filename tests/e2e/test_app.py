@@ -120,14 +120,57 @@ def money(v: int, sign: str = "") -> re.Pattern:
     return re.compile(re.escape(sign) + r"\s".join(f"{v:,}".split(",")) + r"\s€")
 
 
-def test_overview_and_transactions_agree(app, page: Page):
+def extra_payments(*payments):
+    """A mark: the ledger with these payments (to, amount, from) in this month and in the last one, and a cottage."""
+    def change(ledger: Path):
+        first = dt.date.today().replace(day=1)
+        with open(ledger / "accounts.beancount", "a") as f:
+            f.write("\n2000-01-01 open Assets:Me:Property:Cottage EUR\n2000-01-01 open Expenses:Refunded EUR\n")
+        with open(ledger / "cash.beancount", "a") as f:
+            for day in (first, first - dt.timedelta(days=1)):
+                f.writelines(f'\n{day} * "Builder {i}"\n  {to}  {amount}.00 EUR\n  {source}\n'
+                             for i, (to, amount, source) in enumerate(payments))
+    return pytest.mark.ledger.with_args(change)
+
+
+COTTAGE = "Assets:Me:Property:Cottage"
+OUTSIDE = "Equity:Opening-Balances"  # not a bank: its statements' balances would not agree
+
+
+@pytest.mark.parametrize("label", [
+    "expenses",
+    # a refund, and cash withdrawn before that went into a property: neither is income
+    pytest.param("expenses", marks=extra_payments(("Expenses:Food:Groceries", -30, OUTSIDE), (COTTAGE, 70, "Expenses:Cash"))),
+    # refunds that outweigh the spending, less what the category paid in cash
+    pytest.param("refunds", marks=extra_payments(("Expenses:Food:Groceries", -50000, OUTSIDE),
+                                                 ("Expenses:Food:Groceries", 100, "Expenses:Cash"))),
+    pytest.param("expenses", marks=extra_payments((COTTAGE, 50000, "Expenses:Cash"))),  # more than the spending
+    # the same with a small refund: no "Spent −49,000"
+    pytest.param("expenses", marks=extra_payments((COTTAGE, 50000, "Expenses:Cash"), ("Expenses:Refunded", -5, OUTSIDE))),
+])
+def test_overview_and_transactions_agree(app, page: Page, label):
     # the sample follows today's date, so its numbers change; the two views of one month must not differ
-    tile = page.locator(".tile", has_text=app.t("cashFlow")).locator(".sub")
-    income, expenses = amounts(tile.inner_text())
+    sub = page.locator(".tile", has_text=app.t("cashFlow")).locator(".sub").inner_text().strip()
+    assert app.t(label) in sub
+    top = page.locator(".tile", has_text=app.t("topCategory")).locator(".sub").inner_text()
+    assert not re.search(r"[-−]\s?\d", top)  # no share of expenses below zero
     page.locator("#show-txns").click()
-    summary = page.locator("span.muted", has_text=re.compile(rf"^{app.t('in')} \d"))
-    expect(summary).to_contain_text(app.t("out"))
-    assert amounts(summary.inner_text()) == [income, expenses]
+    expect(page.locator(".headline .flows")).to_have_text(sub)
+
+
+@extra_payments((COTTAGE, 70, "Expenses:Cash"))
+def test_cash_into_a_property_is_not_money_received(app, page: Page):
+    page.locator("#show-txns").click()
+    row = page.locator(".txlist li.item", has_text="Builder 0")
+    expect(row.locator(".amount")).to_contain_text(app.t("cashProperty"))
+    # in a tag: income, expenses and the property apart, as its categories
+    row.locator(".trail").click()
+    page.get_by_label(app.t("addTag")).fill("fence")
+    page.locator(".txn .tags wa-button", has_text=app.t("add")).click()
+    page.locator(".txn .tags button.name", has_text="#fence").click()
+    expect(page.locator(".headline .flows")).to_have_text(
+        re.compile(rf"{app.t('income')} 0\s€ · {app.t('expenses')} 0\s€ · {app.t('kind_property')} 70\s€"))
+    expect(row.locator(".amount")).not_to_contain_text(app.t("cashProperty"))
 
 
 def test_runway_edit_saves_and_undoes(app, page: Page):

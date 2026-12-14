@@ -471,6 +471,7 @@
     if (!d) return [];
     const has = !!d.period;
     const top = areas[0];
+    const whole = expenses.at(-1) > 0 ? expenses.at(-1) : d.split?.spent; // what the top category is a share of
     const w = worth?.length > 1 ? worth.at(-1) - worth.at(-2) : null;
     return [
       {
@@ -481,7 +482,7 @@
         // refunds that outweigh the spending (a VAT refund): what was spent and what came back, not "Expenses −274 €"
         sub:
           has &&
-          (expenses.at(-1) < 0 && d.split
+          (expenses.at(-1) < 0 && d.split?.refunds && d.split.spent >= 0 // below zero: cash that went into a property
             ? `${t("income")} ${eur(income.at(-1))} · ${t("spent")} ${eur(d.split.spent)} · ${t("refunds")} +${eur(d.split.refunds)}`
             : `${t("income")} ${eur(income.at(-1))} · ${t("expenses")} ${eur(expenses.at(-1))}`),
         compare: [
@@ -497,7 +498,7 @@
         title: t("topCategory"),
         empty: !top && t("noData"),
         value: top && eur(top.series.at(-1)),
-        sub: top && `${name(top.account)} · ${pct(top.series.at(-1) / (expenses.at(-1) > 0 ? expenses.at(-1) : d.split.spent))} ${t("ofExpenses")}`,
+        sub: top && name(top.account) + (whole >= top.series.at(-1) ? ` · ${pct(top.series.at(-1) / whole)} ${t("ofExpenses")}` : ""),
         compare: [
           top && prevOf(top.series) != null && [t(L.last), eur(prevOf(top.series))],
           top && avgOf(top.series) != null && [t(L.avg), eur(avgOf(top.series))],
@@ -1019,6 +1020,25 @@
         return { root, items: items.map((c) => ({ ...c, share: all && c.amount / all > 0 ? c.amount / all : null })) };
       })
       .filter((g) => g.items.length);
+  });
+  // The parts of the headline: the list's groups by category, so a month says the overview's income and expenses (its
+  // cash flow tile, also when the refunds outweigh the spending), not what came in and went out by sign: a refund, or
+  // cash that went into a property, is no income.
+  const flows = $derived.by(() => {
+    if (!shown || listView.account) return [];
+    const items = (root) => categories.find((g) => g.root === root)?.items ?? [];
+    const total = (root) => sum(items(root).map((c) => c.amount));
+    const spent = 0 - total("Expenses");
+    // by category, as the overview's split: a cash payment lowers its category's refund, and cash itself is no refund
+    const by = {};
+    for (const r of shown)
+      if (r.account.startsWith("Expenses") && r.account !== d.roles.cash) by[r.account] = (by[r.account] ?? 0) + (r.cash ?? r.amount);
+    const refunds = spent < 0 ? sum(Object.values(by).filter((v) => v > 0)) : 0;
+    return [
+      `${t("income")} ${eur(total("Income"))}`,
+      ...(refunds && spent + refunds > -0.005 ? [`${t("spent")} ${eur(spent + refunds)}`, `${t("refunds")} +${eur(refunds)}`] : [`${t("expenses")} ${eur(spent)}`]),
+      ...(items("Assets").length ? [`${t("kind_property")} ${eur(0 - total("Assets"))}`] : []), // a tag's
+    ];
   });
   // a category's name under the account filter (or its root): Food:Groceries, not Groceries, which two may share
   const catName = (a) => accountLabel(a, listView.account);
@@ -1555,6 +1575,8 @@
 {#snippet amountOf(r)}
   {#if r.cash != null}
     <span class="muted" title={t("cashRowTitle")}>{t("cashRow")} {cents(r.cash)}</span>
+  {:else if r.cash_property}
+    <span class="muted" title={t("cashPropertyTitle")}>{t("cashProperty")} {cents(r.amount)}</span>
   {:else}
     {sign === 1 && r.amount > 0 && layout === "list" ? "+" : ""}{cents(r.amount)}
   {/if}
@@ -2563,7 +2585,9 @@
           before != null && [t(L.last), listView.account && !balances ? eur(before) : delta(before)],
         ])}
         {#if before != null}{@render chg(total, before, sign === -1 ? "bad" : "good", total)}{/if}
-        {#if sign === 1}
+        {#if flows.length}
+          <span class="muted flows">{flows.join(" · ")}</span>
+        {:else if balances}
           <span class="muted"
             >{t("in")} {eur(sum(shown.filter((r) => r.amount > 0).map((r) => r.amount)))} · {t("out")}
             {eur(sum(shown.filter((r) => r.amount < 0).map((r) => -r.amount)))}</span

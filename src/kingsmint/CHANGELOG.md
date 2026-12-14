@@ -7,6 +7,10 @@ here is the installed version.
 
 ## Unreleased
 
+- Transactions: the line above the list shows the income and the expenses, the same numbers as the overview's cash flow.
+  It showed what came in and went out by the sign, so a refund, or cash withdrawn before and paid into a property, read
+  as money received. In a tag, its payments into a property are a third number.
+- A payment from cash into a property says so in the list ("cash to property"), and why it lowers the expenses.
 - Activating a subscription sends the kingsmint server the kind of computer (Mac, Windows), not its name, which often
   has a person's name in it. The note at the banks in the settings says what the server keeps; it said: nothing.
 - Bookkeeping that you kept before, in Excel, GnuCash or another program, joins the ledger: put the file in the inbox,
