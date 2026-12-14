@@ -7,6 +7,8 @@ here is the installed version.
 
 ## Unreleased
 
+- Activating a subscription sends the kingsmint server the kind of computer (Mac, Windows), not its name, which often
+  has a person's name in it. The note at the banks in the settings says what the server keeps; it said: nothing.
 - Bookkeeping that you kept before, in Excel, GnuCash or another program, joins the ledger: put the file in the inbox,
   and the agent proposes which account and category is which. The old years stay beside the statements and nothing is
   booked twice: on the days of a statement the bank's row stays and takes your category, text and tags. Cash and closed

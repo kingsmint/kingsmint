@@ -604,7 +604,9 @@ def make_app(ledger: Path, ui: Path):
 
     def billing_activate(session_id: str) -> dict:
         billing_server()
-        return psd2_client.activate(session_id, platform.node() or "desktop")
+        # the kind of computer, not its name ("Janas-MacBook-Pro.local"): the server keeps it, and its operator could read it
+        system = platform.system()
+        return psd2_client.activate(session_id, "Mac" if system == "Darwin" else system or "desktop")
 
     def billing_portal() -> dict:
         return {"url": psd2_client.portal()}
