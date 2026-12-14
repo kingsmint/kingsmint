@@ -8,7 +8,7 @@
 <meta property="og:type" content="website">
 <meta property="og:title" content="Kingsmint: see where your money goes">
 <meta property="og:description" content="Add your bank statements and see where your money goes. Personal and business.">
-<meta property="og:image" content="https://kingsmint.org/img/og.jpg">
+<meta property="og:image" content="https://kingsmint.org/img/og-en.jpg">
 <meta property="og:url" content="https://kingsmint.org/">
 <meta property="og:locale" content="en_US">
 <meta name="twitter:card" content="summary_large_image">
@@ -23,43 +23,33 @@
   <header>
     <img src="icon.svg" alt="">
     <h1>Kingsmint</h1>
-    <p class="tagline">Add your bank statements and see where your money goes. Personal and business.</p>
-    <div class="buttons">
-      <a class="button" id="download-mac" href="https://github.com/kingsmint/kingsmint/releases/latest">Download for macOS</a>
-      <a class="button" id="download-win" href="https://github.com/kingsmint/kingsmint/releases/latest" hidden>Download for Windows</a>
-      <a class="button secondary" href="https://github.com/kingsmint/kingsmint">Source code</a>
+    <p class="tagline">Add your bank statements and see where your money goes. Personal and business.<br>AI sorts the payments, Kingsmint checks the totals.</p>
+    <div class="computer">
+      <div class="buttons">
+        <a class="button" id="download-mac" href="https://github.com/kingsmint/kingsmint/releases/latest">Download for macOS</a>
+        <a class="button" id="download-win" href="https://github.com/kingsmint/kingsmint/releases/latest" hidden>Download for Windows</a>
+        <a class="button secondary" href="demo/">Try it with sample statements</a>
+      </div>
+      <p class="note" id="windows-note" hidden>Windows shows a warning because the installer is not signed yet. Click More info, then Run anyway. Windows on ARM? Get <a id="download-arm" href="#">this version</a>.</p>
     </div>
-    <p class="note">Free and open source.</p>
-    <p class="note" id="windows-note" hidden>Windows shows a warning because the installer is not signed yet. Click More info, then Run anyway. Windows on ARM? Get <a id="download-arm" href="#">this version</a>.</p>
+    <div class="phone">
+      <div class="buttons">
+        <a class="button" id="send" href="mailto:?subject=Kingsmint&amp;body=https://kingsmint.org/">Send me the link</a>
+        <a class="button secondary" href="demo/">See the example</a>
+      </div>
+      <p class="note">Kingsmint is an app for your computer. Send yourself the link and open it there.</p>
+    </div>
+    <p class="need">The app is free. You can look at the sample in it right away. For your own statements you need a Claude or ChatGPT subscription.</p>
+    <p class="note">Made by <a href="#who">Tomáš Drenčák</a>. The source code is <a href="https://github.com/kingsmint/kingsmint">public</a>.</p>
   </header>
 
-  <figure class="hero-shot"><img src="img/overview-agent.webp" width="1800" height="1123" alt="A month in Kingsmint, and the AI explaining why July cost more"></figure>
-
-  <h2>What it does</h2>
-  <div class="features">
-    <div class="feature">
-      <h3>AI sorts your payments</h3>
-      <p>When it is not sure, it asks you. Next time it knows.</p>
-    </div>
-    <div class="feature">
-      <h3>The numbers add up</h3>
-      <p>Every statement is checked against its balances. No payment gets lost.</p>
-    </div>
-    <div class="feature">
-      <h3>A transfer is not income</h3>
-      <p>When you move money to savings, you earned and spent nothing. Kingsmint knows that.</p>
-    </div>
-    <div class="feature">
-      <h3>Your data stays with you</h3>
-      <p>Everything is in a folder on your computer, in the open <a href="https://github.com/beancount/beancount">Beancount</a> format.</p>
-    </div>
-  </div>
+  <figure class="hero-shot"><picture><source media="(max-width: 700px)" srcset="img/answer-en.webp" width="840" height="970"><img src="img/overview-en.webp" width="1800" height="1125" alt="A month in Kingsmint, and the AI answering that the trip to Salzburg cost €612.80."></picture><figcaption>Example: the trip to Salzburg cost €612.80.</figcaption></figure>
 
   <h2>What it can answer</h2>
-  <div class="features">
+  <div class="features two">
     <div class="feature">
       <h3>How much was our holiday?</h3>
-      <p>The flat, fuel, tolls, shops and restaurants together.</p>
+      <p>Accommodation, fuel, tolls, shops and restaurants together.</p>
     </div>
     <div class="feature">
       <h3>How long can I live without income?</h3>
@@ -70,8 +60,38 @@
       <p>Energy, water and internet, apart from your home.</p>
     </div>
     <div class="feature">
-      <h3>How much do they still owe me?</h3>
+      <h3>How much does Peter still owe me?</h3>
       <p>Money lent and paid back, in one place.</p>
+    </div>
+  </div>
+
+  <h2>How it works</h2>
+  <ol>
+    <li>Download your bank statements and drop them into the app.</li>
+    <li>AI sorts the payments and asks about the ones it does not know.</li>
+    <li>See the overview, or ask: “Why was July so expensive?”</li>
+  </ol>
+  <p>Want to look around first? Click <b>Try the sample</b> in the app. It opens a ledger with three years of payments. You need no AI and no statements for it. The expenses, trends and runway in the pictures below come from it.</p>
+  <p>Want to see the AI work too? <a href="demo/">Follow all the steps with sample statements</a>.</p>
+
+  <figure><img src="img/inbox-en.webp" width="1348" height="845" alt="A list of nine statements waiting to be imported" loading="lazy"><figcaption>Statements waiting for the AI. It learns to read a bank that Kingsmint does not know.</figcaption></figure>
+  <figure><img src="img/expenses-en.webp" width="1800" height="1239" alt="The expenses of November by category" loading="lazy"><figcaption>Expenses: where the money went this month.</figcaption></figure>
+  <figure><img src="img/trends-en.webp" width="1800" height="960" alt="Expenses by month with the change against the year before" loading="lazy"><figcaption>Trends: each month, and how it changed from the same month a year ago.</figcaption></figure>
+  <figure><img src="img/runway-en.webp" width="1800" height="515" alt="How long the savings last" loading="lazy"><figcaption>Runway: how long your savings last, and how much longer if you spend less.</figcaption></figure>
+
+  <h2>Why you can trust it</h2>
+  <div class="features">
+    <div class="feature">
+      <h3>The totals add up</h3>
+      <p>When a statement shows balances, Kingsmint uses them to check that no payment is missing.</p>
+    </div>
+    <div class="feature">
+      <h3>The AI asks</h3>
+      <p>When it is not sure about a payment, it asks you. Next time it knows.</p>
+    </div>
+    <div class="feature">
+      <h3>You keep your statements</h3>
+      <p>They are in a folder on your computer and never reach me. The AI you choose reads them, so the company that runs it receives them too.</p>
     </div>
   </div>
 
@@ -82,55 +102,42 @@
     <tr><td>An app that misses the transfer</td><td class="num">€4,000</td><td class="num">€2,800</td></tr>
     <tr><td>Kingsmint</td><td class="num">€3,000</td><td class="num">€1,800</td></tr>
   </table>
-  <p>Kingsmint recognizes the transfer by itself. Just add the statements of both accounts.</p>
-
-  <h2>How it works</h2>
-  <ol>
-    <li>Download your bank statements and drop them into the app.</li>
-    <li>AI sorts the payments and asks about the ones it does not know.</li>
-    <li>See the overview, or ask: “Why was July so expensive?”</li>
-  </ol>
-  <p>Not ready to use your own statements? <a href="demo/">Try it with made-up ones</a>.</p>
-
-  <figure><img src="img/inbox.webp" width="1800" height="1123" alt="" loading="lazy"><figcaption>Drop your bank statements here.</figcaption></figure>
-  <figure><img src="img/setup-agent.webp" width="1800" height="1123" alt="" loading="lazy"><figcaption>AI suggests your accounts and asks what it does not know.</figcaption></figure>
-  <figure><img src="img/expenses.webp" width="1800" height="1123" alt="" loading="lazy"><figcaption>Where the money went this month.</figcaption></figure>
-  <figure><img src="img/runway.webp" width="1800" height="1123" alt="" loading="lazy"><figcaption>How many months your savings last.</figcaption></figure>
-  <figure><img src="img/fava.webp" width="1800" height="1123" alt="" loading="lazy"><figcaption>Detailed reports in Fava.</figcaption></figure>
+  <p>Add the statements of both accounts, and Kingsmint recognizes the transfer by the account number. When the number is missing, the AI helps.</p>
 
   <h2>Works with your bank</h2>
-  <p>Give the AI one statement from your bank and it learns to read it. Kingsmint then checks the totals.</p>
   <p>It already knows these statements:</p>
   <table>
     <tr><th>Bank</th><th>Statements</th></tr>
     <tr><td>VÚB (Slovakia)</td><td>PDF, CSV</td></tr>
     <tr><td>Tatra banka (Slovakia)</td><td>PDF, CSV</td></tr>
-    <tr><td>Fio banka (Slovakia, Czechia)</td><td>PDF</td></tr>
+    <tr><td>Fio banka (Slovakia)</td><td>PDF</td></tr>
     <tr><td>Interactive Brokers, also through Lynx</td><td>CSV</td></tr>
   </table>
+  <p>Your bank is not here? Add one of its statements and the AI learns to read it.</p>
 
   <h2>What you need</h2>
   <ul>
     <li>A Mac or a Windows PC.</li>
-    <li>Your own Claude or ChatGPT subscription, or a Cursor account.</li>
+    <li>Your own Claude or ChatGPT subscription, or a Cursor account. You sign in with it in the app. You do not need it to look at the sample.</li>
   </ul>
-  <p>You write to the AI in the app as in any chat. You sign in to it with your own account.</p>
-  <p>Kingsmint also works in Claude Code and in the Claude app. See the <a href="https://github.com/kingsmint/kingsmint#readme">README</a>.</p>
+  <p>You write to the AI as in any chat. Kingsmint also works in Claude Code, on Linux too: see the <a href="https://github.com/kingsmint/kingsmint#readme">README</a>.</p>
 
   <h2>Price</h2>
-  <p>The desktop app is free. All of it, with no sign-up.</p>
-  <p>A paid phone app with encrypted sync is in preparation.</p>
+  <p>The desktop app is free, with no sign-up. You pay only for your AI.</p>
+  <p>I am working on a paid phone app with encrypted sync.</p>
   <p class="note">Kingsmint does not replace the accounting your company must keep by law.</p>
 
   <h2>Privacy</h2>
   <ul>
-    <li>Your statements and books are on your computer. We cannot see them.</li>
-    <li>The AI you choose reads the statements, so its provider receives them too.</li>
+    <li>Your statements and reports are on your computer. They never reach me.</li>
+    <li>The AI you choose reads the statements, so the company that runs it receives them too.</li>
+    <li>Everything is stored in the open <a href="https://github.com/beancount/beancount">Beancount</a> format. You can open it without Kingsmint.</li>
     <li>The app uses the internet to install, to update, and for exchange rates (ECB) and share prices (Yahoo Finance).</li>
   </ul>
 
-  <h2>Contact</h2>
-  <p>Something does not work, or is missing? Write to <a href="mailto:feedback@kingsmint.org">feedback@kingsmint.org</a>.</p>
+  <h2 id="who">Who makes it</h2>
+  <p>I am Tomáš Drenčák. I first made Kingsmint for myself, and I use it. Now I share it with others.</p>
+  <p>Is something broken or missing? Write to me at <a href="mailto:feedback@kingsmint.org">feedback@kingsmint.org</a>.</p>
 </main>
 <footer>
   <a href="https://github.com/kingsmint/kingsmint">GitHub</a> ·
@@ -154,10 +161,16 @@
       if (arm) {
         const link = document.getElementById("download-arm");
         link.href = arm.browser_download_url;
-        document.getElementById("windows-note").hidden = false;
+        document.getElementById("windows-note").hidden = !navigator.userAgent.includes("Windows");
       }
     })
     .catch(() => {});
+  // a phone's share menu, where there is one; the link is an email otherwise
+  document.getElementById("send").onclick = (e) => {
+    if (!navigator.share) return;
+    e.preventDefault();
+    navigator.share({ title: "Kingsmint", url: "https://kingsmint.org/" }).catch(() => {});
+  };
 </script>
 </body>
 </html>

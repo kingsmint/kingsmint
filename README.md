@@ -29,7 +29,7 @@ when the statements reconcile. These are included, also as examples:
 |---|---|
 | VÚB (Slovakia) | monthly or yearly PDF, account history CSV |
 | Tatra banka (Slovakia) | monthly PDF (old and 2025 layouts), account history CSV |
-| Fio banka (Slovakia, Czechia) | monthly PDF |
+| Fio banka (Slovakia) | monthly PDF |
 | Interactive Brokers, also through Lynx | activity statement CSV |
 
 ## Kingsmint app

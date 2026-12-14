@@ -8,7 +8,7 @@
 <meta property="og:type" content="website">
 <meta property="og:title" content="Kingsmint: prehľad o tvojich peniazoch">
 <meta property="og:description" content="Vlož bankové výpisy a uvidíš, kam idú tvoje peniaze. Osobné aj firemné.">
-<meta property="og:image" content="https://kingsmint.org/img/og.jpg">
+<meta property="og:image" content="https://kingsmint.org/img/og-sk.jpg">
 <meta property="og:url" content="https://kingsmint.org/sk/">
 <meta property="og:locale" content="sk_SK">
 <meta name="twitter:card" content="summary_large_image">
@@ -23,40 +23,30 @@
   <header>
     <img src="../icon.svg" alt="">
     <h1>Kingsmint</h1>
-    <p class="tagline">Vlož bankové výpisy a uvidíš, kam idú tvoje peniaze. Osobné aj firemné.</p>
-    <div class="buttons">
-      <a class="button" id="download-mac" href="https://github.com/kingsmint/kingsmint/releases/latest">Stiahnuť pre macOS</a>
-      <a class="button" id="download-win" href="https://github.com/kingsmint/kingsmint/releases/latest" hidden>Stiahnuť pre Windows</a>
-      <a class="button secondary" href="https://github.com/kingsmint/kingsmint">Zdrojový kód</a>
+    <p class="tagline">Vlož bankové výpisy a uvidíš, kam idú tvoje peniaze. Osobné aj firemné.<br>AI platby roztriedi, Kingsmint skontroluje súčty.</p>
+    <div class="computer">
+      <div class="buttons">
+        <a class="button" id="download-mac" href="https://github.com/kingsmint/kingsmint/releases/latest">Stiahnuť pre macOS</a>
+        <a class="button" id="download-win" href="https://github.com/kingsmint/kingsmint/releases/latest" hidden>Stiahnuť pre Windows</a>
+        <a class="button secondary" href="ukazka/">Vyskúšať s ukážkovými výpismi</a>
+      </div>
+      <p class="note" id="windows-note" hidden>Inštalátor pre Windows ešte nie je podpísaný, preto Windows ukáže varovanie. Otvor v ňom ďalšie informácie (More info) a potvrď spustenie (Run anyway). Máš Windows na ARM? Stiahni si <a id="download-arm" href="#">túto verziu</a>.</p>
     </div>
-    <p class="note">Zadarmo a open source.</p>
-    <p class="note" id="windows-note" hidden>Windows pri inštalácii ukáže varovanie, lebo inštalátor ešte nie je podpísaný. Klikni na More info a potom na Run anyway. Máš Windows na ARM? Stiahni si <a id="download-arm" href="#">túto verziu</a>.</p>
+    <div class="phone">
+      <div class="buttons">
+        <a class="button" id="send" href="mailto:?subject=Kingsmint&amp;body=https://kingsmint.org/sk/">Poslať si odkaz</a>
+        <a class="button secondary" href="ukazka/">Pozrieť ukážku</a>
+      </div>
+      <p class="note">Kingsmint je appka pre počítač. Pošli si odkaz a otvor ho tam.</p>
+    </div>
+    <p class="need">Appka je zadarmo. Ukážku si v nej pozrieš hneď. Na vlastné výpisy potrebuješ predplatné Claude alebo ChatGPT.</p>
+    <p class="note">Robí ho <a href="#kto">Tomáš Drenčák</a>. Zdrojový kód je <a href="https://github.com/kingsmint/kingsmint">verejný</a>.</p>
   </header>
 
-  <figure class="hero-shot"><img src="../img/overview-agent.webp" width="1800" height="1123" alt="Prehľad mesiaca v Kingsminte a odpoveď AI na otázku, prečo bol júl drahší"></figure>
-
-  <h2>Čo robí</h2>
-  <div class="features">
-    <div class="feature">
-      <h3>Platby roztriedi AI</h3>
-      <p>Keď si nie je istá, opýta sa ťa. Nabudúce to už vie.</p>
-    </div>
-    <div class="feature">
-      <h3>Čísla sedia</h3>
-      <p>Každý výpis skontroluje podľa zostatkov. Žiadna platba sa nestratí.</p>
-    </div>
-    <div class="feature">
-      <h3>Presun nie je príjem</h3>
-      <p>Keď si odložíš peniaze na sporenie, nič si nezarobil ani neminul. Kingsmint to vie.</p>
-    </div>
-    <div class="feature">
-      <h3>Dáta máš u seba</h3>
-      <p>Všetko je v priečinku na tvojom počítači, v otvorenom formáte <a href="https://github.com/beancount/beancount">Beancount</a>.</p>
-    </div>
-  </div>
+  <figure class="hero-shot"><picture><source media="(max-width: 700px)" srcset="../img/answer-sk.webp" width="840" height="775"><img src="../img/overview-sk.webp" width="1800" height="1125" alt="Prehľad mesiaca v Kingsminte a odpoveď AI: výlet do Salzburgu stál 612,80 €."></picture><figcaption>Príklad: výlet do Salzburgu stál 612,80 €.</figcaption></figure>
 
   <h2>Na čo ti odpovie</h2>
-  <div class="features">
+  <div class="features two">
     <div class="feature">
       <h3>Koľko nás stála dovolenka?</h3>
       <p>Ubytovanie, benzín, mýto, obchody aj reštaurácie spolu.</p>
@@ -70,8 +60,38 @@
       <p>Energie, voda a internet, oddelene od bytu.</p>
     </div>
     <div class="feature">
-      <h3>Koľko mi ešte dlhuje?</h3>
+      <h3>Koľko mi ešte dlhuje Peter?</h3>
       <p>Požičané aj vrátené peniaze na jednom mieste.</p>
+    </div>
+  </div>
+
+  <h2>Ako to funguje</h2>
+  <ol>
+    <li>Stiahni si výpisy z banky a pretiahni ich do appky.</li>
+    <li>AI roztriedi platby a opýta sa na tie, ktoré nepozná.</li>
+    <li>Pozri si prehľad alebo sa opýtaj: „Prečo bol júl taký drahý?“</li>
+  </ol>
+  <p>Chceš si appku najprv pozrieť? Klikni v nej na <b>Vyskúšať ukážku</b>. Otvorí sa pokladnica s platbami za tri roky. Nepotrebuješ na to AI ani svoje výpisy. Výdavky, trendy a rezerva na obrázkoch nižšie sú z nej.</p>
+  <p>Chceš vidieť aj prácu AI? <a href="ukazka/">Prejdi si celý postup s ukážkovými výpismi</a>.</p>
+
+  <figure><img src="../img/inbox-sk.webp" width="1348" height="845" alt="Zoznam deviatich výpisov, ktoré čakajú na import" loading="lazy"><figcaption>Výpisy čakajú na AI. Banku, ktorú Kingsmint nepozná, sa AI naučí čítať.</figcaption></figure>
+  <figure><img src="../img/expenses-sk.webp" width="1800" height="1239" alt="Výdavky za november podľa kategórií" loading="lazy"><figcaption>Výdavky: kam išli peniaze tento mesiac.</figcaption></figure>
+  <figure><img src="../img/trends-sk.webp" width="1800" height="960" alt="Výdavky po mesiacoch so zmenou oproti minulému roku" loading="lazy"><figcaption>Trendy: výdavky v každom mesiaci a zmena oproti rovnakému mesiacu vlani.</figcaption></figure>
+  <figure><img src="../img/runway-sk.webp" width="1800" height="515" alt="Na ako dlho vystačia úspory" loading="lazy"><figcaption>Rezerva: ako dlho ti vystačia úspory a koľko získaš, keď obmedzíš výdavky.</figcaption></figure>
+
+  <h2>Prečo mu môžeš veriť</h2>
+  <div class="features">
+    <div class="feature">
+      <h3>Súčty sedia</h3>
+      <p>Keď sú na výpise zostatky, Kingsmint podľa nich overí, či žiadna platba nechýba.</p>
+    </div>
+    <div class="feature">
+      <h3>AI sa pýta</h3>
+      <p>Keď si platbou nie je istá, opýta sa ťa. Nabudúce to už vie.</p>
+    </div>
+    <div class="feature">
+      <h3>Výpisy máš u seba</h3>
+      <p>Sú v priečinku na tvojom počítači a ku mne sa nedostanú. Číta ich AI, ktorú si vyberieš, takže ich dostane aj firma, ktorá ju prevádzkuje.</p>
     </div>
   </div>
 
@@ -82,55 +102,42 @@
     <tr><td>Appka, ktorá presun nespozná</td><td class="num">4 000 €</td><td class="num">2 800 €</td></tr>
     <tr><td>Kingsmint</td><td class="num">3 000 €</td><td class="num">1 800 €</td></tr>
   </table>
-  <p>Kingsmint presun spozná sám. Stačí pridať výpisy z oboch účtov.</p>
-
-  <h2>Ako to funguje</h2>
-  <ol>
-    <li>Stiahni si výpisy z banky a pretiahni ich do appky.</li>
-    <li>AI roztriedi platby a opýta sa na tie, ktoré nepozná.</li>
-    <li>Pozri si prehľad alebo sa opýtaj: „Prečo bol júl taký drahý?“</li>
-  </ol>
-  <p>Nechceš začať vlastnými výpismi? <a href="ukazka/">Vyskúšaj to na vymyslených</a>.</p>
-
-  <figure><img src="../img/inbox.webp" width="1800" height="1123" alt="" loading="lazy"><figcaption>Sem pretiahneš výpisy z banky.</figcaption></figure>
-  <figure><img src="../img/setup-agent.webp" width="1800" height="1123" alt="" loading="lazy"><figcaption>AI navrhne účty a opýta sa na to, čo nevie.</figcaption></figure>
-  <figure><img src="../img/expenses.webp" width="1800" height="1123" alt="" loading="lazy"><figcaption>Kam išli peniaze tento mesiac.</figcaption></figure>
-  <figure><img src="../img/runway.webp" width="1800" height="1123" alt="" loading="lazy"><figcaption>Na koľko mesiacov ti vystačia úspory.</figcaption></figure>
-  <figure><img src="../img/fava.webp" width="1800" height="1123" alt="" loading="lazy"><figcaption>Podrobné prehľady vo Fave.</figcaption></figure>
+  <p>Pridaj výpisy z oboch účtov a Kingsmint presun spozná podľa čísla účtu. Keď číslo na výpise chýba, pomôže AI.</p>
 
   <h2>Funguje s tvojou bankou</h2>
-  <p>Daj AI jeden výpis zo svojej banky a naučí sa ho čítať. Súčty potom skontroluje Kingsmint.</p>
-  <p>Tieto výpisy už pozná:</p>
+  <p>Tieto výpisy pozná hneď:</p>
   <table>
     <tr><th>Banka</th><th>Výpisy</th></tr>
     <tr><td>VÚB</td><td>PDF, CSV</td></tr>
     <tr><td>Tatra banka</td><td>PDF, CSV</td></tr>
-    <tr><td>Fio banka</td><td>PDF</td></tr>
+    <tr><td>Fio banka (slovenské účty)</td><td>PDF</td></tr>
     <tr><td>Interactive Brokers, aj cez Lynx</td><td>CSV</td></tr>
   </table>
+  <p>Tvoja banka tu nie je? Nevadí. Pridaj jeden jej výpis a AI sa ho naučí čítať.</p>
 
   <h2>Čo potrebuješ</h2>
   <ul>
     <li>Mac alebo počítač s Windows.</li>
-    <li>Vlastné predplatné Claude alebo ChatGPT, prípadne účet Cursor.</li>
+    <li>Vlastné predplatné Claude alebo ChatGPT, prípadne účet Cursor. V appke sa prihlásiš tým istým účtom. Na pozretie ukážky ho nepotrebuješ.</li>
   </ul>
-  <p>S AI si v appke píšeš ako v bežnom chate. Prihlásiš sa do nej svojím účtom.</p>
-  <p>Kingsmint funguje aj v Claude Code a v aplikácii Claude. Návod je v <a href="https://github.com/kingsmint/kingsmint#readme">README</a> (po anglicky).</p>
+  <p>S AI si píšeš ako v bežnom chate.</p>
 
   <h2>Cena</h2>
-  <p>Appka pre počítač je zadarmo. Celá a bez registrácie.</p>
-  <p>Pripravujeme platenú appku do telefónu so šifrovanou synchronizáciou.</p>
+  <p>Appka pre počítač je zadarmo a bez registrácie. Platíš iba svoju AI.</p>
+  <p>Pripravujem platenú appku do telefónu so šifrovanou synchronizáciou.</p>
   <p class="note">Kingsmint nenahrádza účtovníctvo, ktoré firma musí viesť zo zákona.</p>
 
   <h2>Súkromie</h2>
   <ul>
-    <li>Výpisy aj účtovníctvo máš vo svojom počítači. My ich nevidíme.</li>
-    <li>Výpisy číta AI, ktorú si vyberieš, takže ich dostane aj jej poskytovateľ.</li>
+    <li>Výpisy aj prehľady máš vo svojom počítači. Ku mne sa nedostanú.</li>
+    <li>Výpisy číta AI, ktorú si vyberieš, takže ich dostane aj firma, ktorá ju prevádzkuje.</li>
+    <li>Všetko je uložené v otvorenom formáte <a href="https://github.com/beancount/beancount">Beancount</a>. Otvoríš to aj bez Kingsmintu.</li>
     <li>Internet appka potrebuje na inštaláciu, aktualizácie, kurzy mien (ECB) a ceny akcií (Yahoo Finance).</li>
   </ul>
 
-  <h2>Napíš mi</h2>
-  <p>Niečo nefunguje alebo ti niečo chýba? Napíš na <a href="mailto:feedback@kingsmint.org">feedback@kingsmint.org</a>.</p>
+  <h2 id="kto">Kto za tým je</h2>
+  <p>Volám sa Tomáš Drenčák. Kingsmint som si najprv spravil pre seba a sám ho používam. Teraz ho dávam aj ostatným.</p>
+  <p>Niečo nefunguje alebo ti niečo chýba? Napíš mi na <a href="mailto:feedback@kingsmint.org">feedback@kingsmint.org</a>.</p>
 </main>
 <footer>
   <a href="https://github.com/kingsmint/kingsmint">GitHub</a> ·
@@ -154,10 +161,16 @@
       if (arm) {
         const link = document.getElementById("download-arm");
         link.href = arm.browser_download_url;
-        document.getElementById("windows-note").hidden = false;
+        document.getElementById("windows-note").hidden = !navigator.userAgent.includes("Windows");
       }
     })
     .catch(() => {});
+  // a phone's share menu, where there is one; the link is an email otherwise
+  document.getElementById("send").onclick = (e) => {
+    if (!navigator.share) return;
+    e.preventDefault();
+    navigator.share({ title: "Kingsmint", url: "https://kingsmint.org/sk/" }).catch(() => {});
+  };
 </script>
 </body>
 </html>

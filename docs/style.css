@@ -20,7 +20,7 @@ header { text-align: center; padding: 72px 0 40px; }
 .lang a, .lang span { padding: 4px 8px; border-radius: 6px; text-decoration: none; color: var(--muted); }
 .lang span { color: var(--fg); font-weight: 600; border: 1px solid var(--line); }
 header img { width: 112px; height: 112px; }
-h1 { font-size: 44px; margin: 12px 0 4px; letter-spacing: -0.02em; }
+h1 { font-size: 44px; line-height: 1.15; margin: 12px 0 4px; letter-spacing: -0.02em; }
 .tagline { font-size: 21px; color: var(--muted); margin: 0 auto 28px; max-width: 34em; }
 .buttons { display: flex; gap: 12px; justify-content: center; flex-wrap: wrap; }
 .button {
@@ -29,8 +29,13 @@ h1 { font-size: 44px; margin: 12px 0 4px; letter-spacing: -0.02em; }
 }
 .button.secondary { background: transparent; color: var(--fg); border: 1px solid var(--line); }
 .note { color: var(--muted); font-size: 14px; margin-top: 12px; }
+.need { margin: 20px 0 0; font-weight: 600; }
+/* the app is for a computer: a phone gets the link to send there */
+.phone { display: none; }
+@media (hover: none) and (pointer: coarse) { .computer { display: none; } .phone { display: block; } }
 h2 { font-size: 24px; margin: 56px 0 16px; }
 .features { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 16px; }
+.features.two { grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); }
 .feature { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 18px; }
 .feature h3 { margin: 0 0 6px; font-size: 17px; }
 .feature p { margin: 0; color: var(--muted); font-size: 15px; }
@@ -41,7 +46,7 @@ th { color: var(--muted); font-weight: 600; }
 ul { padding-left: 20px; }
 code { font: 14px ui-monospace, SFMono-Regular, Menlo, monospace; background: var(--card); border: 1px solid var(--line); border-radius: 5px; padding: 1px 5px; }
 figure { margin: 32px 0; }
-figure img { display: block; width: 100%; height: auto; filter: drop-shadow(0 8px 24px rgba(0, 0, 0, 0.18)); }
+figure img { display: block; width: 100%; height: auto; border-radius: 12px; filter: drop-shadow(0 8px 24px rgba(0, 0, 0, 0.18)); }
 figcaption { color: var(--muted); font-size: 15px; text-align: center; margin-top: 12px; }
 /* the first screenshot is wider than the text, up to the window's width */
 .hero-shot { width: min(1100px, calc(100vw - 32px)); position: relative; left: 50%; transform: translateX(-50%); margin-top: 8px; }
