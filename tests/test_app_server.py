@@ -57,6 +57,17 @@ def app(tmp_path, main='option "title" "Test"\n'):
     return Client(server.make_app(tmp_path / "main.beancount", tmp_path / "ui"))
 
 
+@pytest.mark.parametrize("system, name", [("Darwin", "Mac"), ("Windows", "Windows"), ("", "desktop")])
+def test_activation_does_not_send_the_computers_name(tmp_path, monkeypatch, system, name):
+    sent = []
+    monkeypatch.setattr(server.psd2_client, "set_server", lambda url: None)
+    monkeypatch.setattr(server.psd2_client, "activate", lambda session_id, name: sent.append((session_id, name)))
+    monkeypatch.setattr(server.platform, "node", lambda: "Janas-MacBook-Pro.local")
+    monkeypatch.setattr(server.platform, "system", lambda: system)
+    app(tmp_path).application.state.methods["billing_activate"](session_id="cs_test_1")
+    assert sent == [("cs_test_1", name)]
+
+
 def test_dns_rebinding_refused(tmp_path):
     # a page of evil.example whose name points to 127.0.0.1 reaches the server under that name
     c = app(tmp_path)
