@@ -42,8 +42,10 @@ or else in the language the user writes in.
      year and its months, two exports): each day comes from one of them, and edits stay.
    - `FAIL … one of those cannot be read`: an archived statement with the same days fails to parse, and nothing was
      changed. Run `uv run kingsmint scan documents` to find it, fix its parser (`add-bank`), import again.
-   - `skip … exists, and its statement is not in documents/`: `ledger/` has those days from a file that is gone.
-     Ask the user for that file; only when the new statement has all its days, rerun with `--force`.
+   - `skip … that file's statement is not in documents/`: `ledger/` has those days from a statement that is gone.
+     Ask the user for that statement and import both; `--force` replaces the old file, when the line offers it.
+   - `FAIL … is not in documents/, and an import beside an old bookkeeping`: the same, and nothing was imported. Never
+     use `--force` here before the user agrees: the payments of the named files leave the ledger.
    - `skip … unknown bank`: no parser matches. Read the file first: a bank statement goes to the `add-bank` skill;
      anything else (a receipt, a contract, an invoice) is under "Files that are not statements" below.
    - `FAIL … sum`: the parser misread a row. Fix the parser with the `add-bank` skill.
