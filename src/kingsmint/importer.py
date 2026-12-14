@@ -17,13 +17,18 @@ without the days that a PDF or CSV statement in documents/<account>/ covers (the
 Files already in documents/ get the same name (used by `kingsmint import --force documents`).
 A payment in expected.beancount (`custom "expected"`) gives its category, note and tags to the transaction it is
 matched to: `matched:` under the entry, which the import writes when the match is unambiguous.
+The owner's old bookkeeping in documents/Books/*.beancount (books.py) gives its category, text and tags to the payments
+that a statement shows, and the rest of its transactions to ledger/Books/<year>.beancount.
 """
 
+import contextlib
 import csv
 import datetime as dt
 import filecmp
 import functools
 import hashlib
+import io
+import itertools
 import json
 import re
 import shutil
@@ -36,12 +41,13 @@ from pathlib import Path
 from beancount import loader
 from beancount.core import data, interpolate
 
-from kingsmint import merge
+from kingsmint import books, merge
 from kingsmint.banks import CSV_PARSERS, PARSERS
 from kingsmint.banks.common import Statement, Txn
 from kingsmint.banks.intl.ibkr import parse_csv as parse_ibkr, sections as ibkr_sections
 from kingsmint.banks.intl.psd2 import FORMAT as PSD2, parse_json as parse_psd2
 from kingsmint.pdf import pdf_text
+from kingsmint.roles import roles
 
 ROOT = Path.cwd()
 KEPT, OTHER = {}, {}  # merge.collect() of the ledger before this import
@@ -58,6 +64,13 @@ NEAR = {}  # expected entry -> ids of the transactions in its window that this i
 SAME = set()  # expected entries that had a candidate of their amount and stayed unmatched: the owner decides
 LATEST = {}  # (account, currency) -> the last booking day this import rendered: an entry's window is over before it
 WINDOW, STALE = 7, 14  # days: a booking comes 0..WINDOW days after the payment; an entry older than STALE is stale
+BOOKS = []  # the transactions of the owner's old bookkeeping (documents/Books/), by date
+BOOKED = {}  # the id of a statement's transaction -> the Book that is the same payment
+VAGUE = set()  # ids in BOOKED where several payments of one category fit: the category is sure, the text is not
+LATER = False  # this import only archives the statements; a reimport writes them with the old bookkeeping
+PLANNED = set()  # the files in ledger/ of this import's statements, also when the reimport after it writes them
+SHORT = set()  # accounts with a statement that this import could not write: their balance must not be made to fit
+PENDING = []  # [(file, [(Statement, account, own, rules, source)])] of this import: written when all are read
 CANDIDATES = 10  # `kingsmint expected` shows this many candidates of an entry
 
 
@@ -114,10 +127,11 @@ def import_account_csv(path, rows, accounts, own, rules, force):
         balance = closing
         if items and items[-1][1] is not None and items[-1][1] != closing:
             return print(f"FAIL {path.name}: {year} sums to {closing}, the bank's balance is {items[-1][1]}")
-        if any(folder.glob(f"{year}-[0-9][0-9].beancount")):
+        if any(folder.glob(f"{year}-[0-9][0-9].beancount")) or any(
+                f.parent == folder and re.fullmatch(rf"{year}-\d\d", f.stem) for f in PLANNED):
             continue  # this year comes from PDF statements
         out = folder / f"csv-{year}.beancount"
-        if out.exists() and not force:
+        if (out.exists() or out in PLANNED) and not force:
             print(f"skip {path.name} {year}: {out.relative_to(ROOT).as_posix()} exists (use --force)")
             continue
         start = items[0][0].date if year == years[0] else dt.date(year, 1, 1)
@@ -127,7 +141,7 @@ def import_account_csv(path, rows, accounts, own, rules, force):
         doc = doc or archive(path, account, iban[1], parsed[0][0].date, parsed[-1][0].date)
         if not doc:
             return
-        write(out, render(st, account, own, rules, doc.name))
+        put(out, [(st, account, own, rules, doc.name)])
         print(f"ok   {path.name} {year} -> {out.relative_to(ROOT).as_posix()} ({len(items)} txns)")
 
 
@@ -216,13 +230,22 @@ def expect(account, currency, txns):
     near = lambda e, t: 0 <= (t.date - e.date).days <= WINDOW
     if txns:
         LATEST[(account, currency)] = max(LATEST.get((account, currency), dt.date.min), *(t.date for t, _ in txns))
-    groups = []  # ([payments], {ids}): the payments that share a candidate
     for e in waiting:
         if ids := {tid for t, tid in free if near(e, t) and (t.amount + t.fee) * e.amount > 0}:  # a payment, not income
             NEAR.setdefault(e, set()).update(ids)
+        if any(near(e, t) and t.amount + t.fee == e.amount for t, _ in free):
+            SAME.add(e)  # dropped below when it is matched
+    for e, tid in pairs(waiting, free, near):
+        e.matched = MATCHES[(e.filename, e.lineno)] = tid
+        print(f"ok   expected {e}: {tid}")
+
+
+def pairs(waiting, free, near):
+    """[(payment, id)]: the payments of `waiting` matched to the transactions `free`, as `expect` says."""
+    groups, out = [], []  # ([payments], {ids}): the payments that share a candidate
+    for e in waiting:
         if not (ids := {tid for t, tid in free if near(e, t) and t.amount + t.fee == e.amount}):
             continue
-        SAME.add(e)  # dropped below when it is matched
         joined = [g for g in groups if g[1] & ids]
         groups = [g for g in groups if not g[1] & ids]
         groups.append(([*(x for g in joined for x in g[0]), e], ids.union(*(g[1] for g in joined))))
@@ -230,17 +253,161 @@ def expect(account, currency, txns):
         pool = [(t, tid) for t, tid in free if tid in ids]
         if len(es) == 1 and len(pool) > 1 and es[0].text:
             pool = [(t, tid) for t, tid in pool if es[0].text.lower() in f"{t.payee} {t.narration}".lower()]
-        pairs = []
         if len(es) == 1 and len(pool) == 1:
-            pairs = [(es[0], pool[0][1])]
+            out.append((es[0], pool[0][1]))
         elif len(es) > 1 and len(pool) <= len(es) and len({(e.category, e.note, tuple(e.tags)) for e in es}) == 1:
             for e in sorted(es, key=lambda e: (e.date, e.filename, e.lineno)):
                 if c := next((c for c in pool if near(e, c[0])), None):
                     pool.remove(c)
-                    pairs.append((e, c[1]))
-        for e, tid in pairs:
-            e.matched = MATCHES[(e.filename, e.lineno)] = tid
-            print(f"ok   expected {e}: {tid}")
+                    out.append((e, c[1]))
+    return out
+
+
+def match_books():
+    """Fills BOOKED: the statements' transactions that the old bookkeeping has too, the same amount on the account. Over
+    all statements at once, the same day first, then up to 7 days before the bank booked it or 3 days after: else a
+    payment near the end of a statement takes what belongs to one in the next."""
+    BOOKED.clear()
+    VAGUE.clear()
+    rows, old = {}, {}  # by account, currency and amount
+    for _, args in PENDING:
+        for st, account, *_ in args:
+            for t, tid in numbered(st):
+                rows.setdefault((account, st.currency, t.amount + t.fee), []).append((t, tid))
+    for i, b in enumerate(BOOKS):
+        for p in b.own:
+            if p.units.number and (key := (p.account, p.units.currency, p.units.number)) in rows:
+                means = tuple(books.text_lines(books.side(b, {p.account})))
+                e = Expected(b.entry.date, p.account, p.units.number, p.units.currency, means,
+                             b.entry.payee or b.entry.narration or "", tags=sorted(b.entry.tags), lineno=i)
+                old.setdefault(key, {})[e] = b
+    for key, of in old.items():
+        doubt = []  # the days of those matched by category only: what is left beside them is no surer
+        for days, sure in itertools.product((0, 1, 3, WINDOW), (True, False)):  # the nearest first
+            near = lambda e, t: -min(days, 3) <= (t.date - e.date).days <= days
+            free = [x for x in rows[key] if x[1] not in BOOKED]
+            waiting = [e for e in of if key[0] not in of[e].taken]
+            for e in waiting:
+                e.note = books.note(of[e], "") if sure else ""
+            for e, tid in pairs(waiting, free, near):
+                BOOKED[tid] = of[e]
+                of[e].taken.add(key[0])
+                if not sure or any(abs((e.date - d).days) <= WINDOW for d in doubt):
+                    VAGUE.add(tid)
+                    doubt.append(e.date)
+
+
+def load_books():
+    """Reads documents/Books/ before anything is written; the errors."""
+    BOOKS.clear()
+    if not books.sources(ROOT):
+        return []
+    BOOKS[:], wrong = books.load(ROOT, loader.load_file(str(LEDGER))[0])
+    # a newer version of the old file corrected the text of a payment, which is in its id: the edit of it stays
+    ids = {b.id for b in BOOKS}
+    for tid, (f, base, _, _) in list(KEPT.items()):
+        if f.parent.name == books.FOLDER and base and tid.removesuffix(books.SIDE) not in ids and merge.edited(KEPT[tid]):
+            row = merge.parts(base)[2][0][1].split()
+            same = [b for b in BOOKS if base.startswith(str(b.entry.date)) and any(books.line(p).split() == row for p in b.own)
+                    and not {b.id, b.id + books.SIDE} & KEPT.keys()]
+            if len(same) == 1:
+                KEPT[same[0].id + (books.SIDE if tid.endswith(books.SIDE) else "")] = KEPT.pop(tid)
+    return wrong
+
+
+def keep_edit(b, new, account=None):
+    """What the owner changed in `b` in ledger/Books/ goes to the transaction that has its place now, `new`: the
+    statement's row of `account`, or a side of `b`. Changed postings go only with the whole payment: a side of it has
+    others (report_orphans keeps the edit)."""
+    for old in (b.id, b.id + books.SIDE):
+        if old == new or old not in KEPT or not merge.edited(KEPT[old]) or new in KEPT and merge.edited(KEPT[new]):
+            continue
+        _, base, _, mine = KEPT[old]
+        if not base or account and merge.parts(base)[2][0][1].split()[0] != account:
+            continue
+        if len(b.own) == 1 or merge.parts(base)[2][1:] == merge.parts(mine)[2][1:]:
+            KEPT[new] = KEPT.pop(old)
+
+
+def write_books():
+    """ledger/Books/<year>.beancount: the old bookkeeping without what the statements show, and where an account's
+    statements begin, the difference between the two balances as an entry of its own."""
+    from kingsmint.cli import coverage
+
+    if not BOOKS:
+        return
+    # its check of the files it knows does not see a file this import added
+    (LEDGER.parent / loader.get_cache_filename(loader.PICKLE_CACHE_FILENAME, LEDGER.name)).unlink(missing_ok=True)
+    folder, generated = ROOT / "ledger" / books.FOLDER, (ROOT / "ledger").resolve()
+    entries = [e for e in loader.load_file(str(LEDGER))[0] if Path(e.meta.get("filename", "")).parent.name != books.FOLDER]
+    spans, opening_account = coverage(entries, quiet=False), roles(entries)["opening"]
+    covered = lambda b, a: a in b.taken or any(x <= b.entry.date <= y for x, y in spans.get(a, ()))
+    years, rows, lost = {}, {}, {}  # year -> texts; account -> [(date, amount)]; account -> payments no statement has
+    for b in BOOKS:
+        left = {p.account for p in b.own if not covered(b, p.account)}
+        if left and len(left) < len({p.account for p in b.own}):
+            keep_edit(b, b.id + books.SIDE)
+        if left or not b.own:
+            years.setdefault(b.entry.date.year, []).append((b.entry.date, books.render(b, left)))
+        for p in b.own:
+            if p.account in left:
+                rows.setdefault(p.account, []).append((b.entry.date, p.units))
+            elif p.account not in b.taken and p.units.number and not (
+                    len(b.own) == 1 and all(x.account.startswith("Equity:") for x in b.rest)):  # an opening balance
+                lost.setdefault(p.account, []).append(f"{b.entry.date}  {p.units}  {b.entry.payee or ''} | {b.entry.narration or ''}")
+    own = {p.account for b in BOOKS for p in b.own}
+    by_hand = {}
+    for e in entries:
+        if isinstance(e, data.Transaction) and e.flag != "P":
+            for p in e.postings:
+                if p.account in own:
+                    rows.setdefault(p.account, []).append((e.date, p.units))
+                    f = Path(e.meta["filename"]).resolve()
+                    if not f.is_relative_to(generated):
+                        by_hand.setdefault((p.account, f.name), []).append(e.date)
+    for (account, name), dates in sorted(by_hand.items()):
+        print(f"WARN {account} is in the old bookkeeping and has {len(dates)} transactions in {name} ({min(dates)} .. "
+              f"{max(dates)}): check that nothing is booked twice")
+    for account in sorted(own & spans.keys()):
+        before = None  # the end of the statements before this span
+        for start, end in spans[account]:
+            bank = next(e.amount for e in entries if isinstance(e, data.Balance) and e.account == account and e.date == start)
+            filled = before is None or any(before < b.entry.date < start and not covered(b, account)
+                                           for b in BOOKS if any(p.account == account for p in b.own))
+            old = sum((u.number for d, u in rows.get(account, []) if d < start and u.currency == bank.currency), Decimal(0))
+            # a gap that the old bookkeeping does not fill misses a statement
+            if filled and old != bank.number and account not in SHORT:
+                day, diff = start - dt.timedelta(days=1), bank.number - old
+                tid = "km-" + hashlib.sha256(f"books|difference|{account_key(entries, account)}|{start}".encode()).hexdigest()[:12]
+                years.setdefault(day.year, []).append((day, (
+                    f'{day} * "Difference between the old bookkeeping and the statement"\n  id: "{tid}"\n  books: "difference"\n'
+                    f"  {account}  {diff:f} {bank.currency}\n  {opening_account}\n")))
+                rows.setdefault(account, []).append((day, data.Amount(diff, bank.currency)))
+                print(f"WARN {account} on {start}: the statement begins with {bank}, the old bookkeeping has {old} "
+                      f"{bank.currency}; the difference {diff} {bank.currency} is booked to {opening_account}")
+            before = end
+    for account, payments in sorted(lost.items()):
+        print(f"WARN {account}: {len(payments)} payments of the old bookkeeping are not in its statements of those days, and "
+              "stay out of the ledger:")
+        print("".join(f"    {x}\n" for x in payments[:CANDIDATES]) + (f"    and {len(payments) - CANDIDATES} more\n"
+                                                                       if len(payments) > CANDIDATES else ""), end="")
+    for out in folder.glob("*.beancount"):
+        if not out.stem.isdigit() or int(out.stem) not in years:  # statements now have the whole year
+            WRITTEN.add(out)
+            out.unlink()
+            (ROOT / merge.BASE / out.relative_to(ROOT)).unlink(missing_ok=True)
+    folder.mkdir(parents=True, exist_ok=True)
+    for year, texts in sorted(years.items()):
+        head = (f"; generated by kingsmint from documents/{books.FOLDER}/ -- `kingsmint reimport` keeps edits to transactions, "
+                "not to other lines\n\n")
+        write(folder / f"{year}.beancount", head + "\n".join(text for _, text in sorted(texts, key=lambda x: x[0])))
+    print(f"ok   the old bookkeeping: {len(BOOKS)} transactions, {sum(1 for b in BOOKS if b.taken)} of them also in statements"
+          + (f"; {len(VAGUE)} of these gave only the category: their text fits several payments of one amount" if VAGUE else ""))
+
+
+def account_key(entries, account):
+    """What stays the same when the account is renamed."""
+    return next((e.meta.get("iban", account) for e in entries if isinstance(e, data.Open) and e.account == account), account)
 
 
 def record_matches():
@@ -346,7 +513,7 @@ def preview():
     expected = {e.matched: e for e in EXPECTED if e.matched}
     changes, edits, names, changed = {}, [], {}, set()
     for e in loader.load_file(str(LEDGER))[0]:
-        bank = e.postings[0] if isinstance(e, data.Transaction) and e.postings else None
+        bank = e.postings[0] if isinstance(e, data.Transaction) and e.postings and "books" not in e.meta else None
         if bank and e.meta.get("id") in pinned and bank.account in iban_of:
             t = Txn(e.date, bank.units.number, named.get(e.meta.get("id"), bank_payee(e)), e.narration or "", e.meta.get("iban", ""),
                     vs=e.meta.get("vs", ""), ref=e.meta.get("ref", ""), mcc=e.meta.get("mcc", ""))
@@ -461,6 +628,14 @@ def clear_generated():
             d.rmdir()
 
 
+def without_source():
+    """[(file in ledger/, statement)]: the generated files that a reimport cannot write, because their statement is not in
+    documents/ any more."""
+    docs = {f.name for f in (ROOT / "documents").rglob("*")}
+    return [(f, name) for f in sorted((ROOT / "ledger").glob("*/*.beancount")) if f.parent.name != books.FOLDER
+            for name in re.findall(r"(?m)^; generated by kingsmint from (.+?)(?: -- .*)?$", f.read_text(encoding="utf-8")) if name not in docs]
+
+
 def write(out, text):
     """Write a generated file: the plain text to .kingsmint/base/, to ledger/ with the user's edits kept."""
     base = ROOT / merge.BASE / out.relative_to(ROOT)
@@ -484,22 +659,52 @@ def q(s):
     return '"' + s.replace("\\", "").replace('"', "'") + '"'
 
 
-def render(st, account, own, rules, source):
-    out = [f"; generated by kingsmint from {source} -- `kingsmint reimport` keeps edits to transactions, not to other lines", "",
-           f"{st.start} balance {account} {st.opening:.2f} {st.currency}", ""]
+def numbered(st):
+    """[(Txn, id)] of a statement, by date."""
     seen, txns = {}, []
     for t in sorted(st.txns, key=lambda t: t.date):
         n = seen[key] = seen.get(key := (t.date, t.amount + t.fee), -1) + 1
-        txns.append((t, txn_id(st.iban, t, n), match(t, {k: v for k, v in own.items() if k != st.iban}, rules, st.currency)))
+        txns.append((t, txn_id(st.iban, t, n)))
+    return txns
+
+
+def put(out, args):
+    """Writes the statements `args` (render's arguments) to `out`; with an old bookkeeping, when all are read."""
+    PLANNED.add(out)
+    if LATER:
+        return
+    if BOOKS:
+        out.write_text("; generated by kingsmint\n", encoding="utf-8")  # there for the checks of which years a file has
+        PENDING.append((out, args))
+    else:
+        write(out, "\n".join(render(*x) for x in args))
+
+
+def render(st, account, own, rules, source):
+    out = [f"; generated by kingsmint from {source} -- `kingsmint reimport` keeps edits to transactions, not to other lines", "",
+           f"{st.start} balance {account} {st.opening:.2f} {st.currency}", ""]
+    txns = [(t, tid, match(t, {k: v for k, v in own.items() if k != st.iban}, rules, st.currency)) for t, tid in numbered(st)]
     expect(account, st.currency, [(t, tid) for t, tid, (*_, why) in txns if why != "own account"])
     expected = {e.matched: e for e in EXPECTED if e.matched}
     for t, tid, (other, splits, why) in txns:
         # the owner's category, note and tags from the payment they recorded; never on a transfer between own accounts
         if (e := expected.get(tid) if why != "own account" else None):
             other, splits = e.category, []
+        mine, tags, text = None, e.tags if e else [], e.note if e else ""
+        if b := BOOKED.get(tid):  # the owner's category, text and tags from the old bookkeeping
+            if tid not in VAGUE:  # else it could be another payment: report_orphans keeps the edit
+                keep_edit(b, tid, account)
+            if not e:
+                tags, text = sorted(b.entry.tags), "" if tid in VAGUE else books.note(b, f"{t.payee} {t.narration}")
+                side = [p.account for p in books.side(b, {account})[1:]]
+                unsure = any(a.endswith("Uncategorized") for a in side)
+                # a link to the other side stays also beside Uncategorized; without one the rules decide
+                if why != "own account" and (not unsure or {"Assets:Transit", "Equity:Conversions"} & set(side)):
+                    mine = books.text_lines(books.side(b, {account}))
+                    other, splits = next((a for a in side if a.endswith("Uncategorized")), side[0]), []
         flag = "!" if other.endswith("Uncategorized") else "*"
         name = rename(t, NAMES)[0]  # one name for a merchant whose bank text changes from store to store
-        out.append(f"{t.date} {flag} {q(name or t.payee)} {q(t.narration)}" + "".join(f" #{x}" for x in (e.tags if e else [])))
+        out.append(f"{t.date} {flag} {q(name or t.payee)} {q(t.narration)}" + "".join(f" #{x}" for x in tags))
         out.append(f"  id: {q(tid)}")  # `kingsmint reimport` keeps edits by it
         out.append(f"  document: {q(source)}")  # Fava opens the statement from the transaction
         if name is not None and name != t.payee:
@@ -512,9 +717,14 @@ def render(st, account, own, rules, source):
             out.append(f"  ref: {q(t.ref)}")
         if t.mcc:
             out.append(f"  mcc: {q(t.mcc)}")
-        if e and e.note:
-            out.append(f"  note: {q(e.note)}")
+        if text:
+            out.append(f"  note: {q(text)}")
+        if mine:
+            out.append(f"  books: {q(b.id)}")  # its category is the old bookkeeping's: no rule moves it
         out.append(f"  {account}  {t.amount + t.fee:.2f} {st.currency}")
+        if mine and (len(mine) > 1 or not t.fee):  # several: they have the fee where the owner put it
+            out += [*mine, ""]
+            continue
         if t.fee:
             out.append(f"  Expenses:Bank:Fees  {-t.fee:.2f} {st.currency}")
         for split_account, share in splits:
@@ -592,7 +802,7 @@ def write_psd2(account, own, rules):
     for f in sorted(docs.glob("*.json")):
         st = psd2_fees(parse_psd2(json.loads(f.read_text(encoding="utf-8"))))
         if not any(a <= st.start <= b for a, b in spans):
-            months.setdefault(f"{st.start:%Y-%m}", []).append(render(st, account, own, rules, f.name))
+            months.setdefault(f"{st.start:%Y-%m}", []).append((st, account, own, rules, f.name))
     for out in folder.glob("psd2-*.beancount"):
         if out.stem.removeprefix("psd2-") not in months:  # statements now cover the whole month
             WRITTEN.add(out)
@@ -601,7 +811,7 @@ def write_psd2(account, own, rules):
     for month, days in sorted(months.items()):
         folder.mkdir(parents=True, exist_ok=True)
         out = folder / f"psd2-{month}.beancount"
-        write(out, "\n".join(days))
+        put(out, days)
         print(f"ok   {out.relative_to(ROOT).as_posix()} ({len(days)} days from PSD2)")
 
 
@@ -680,13 +890,17 @@ def import_pdf(pdf, accounts, own, rules, force):
         return print(f"FAIL {pdf.name}: no account with iban {st.iban!r} in accounts.beancount")
 
     out = ROOT / "ledger" / account.replace(":", "-") / f"{st.end:%Y-%m}.beancount"
-    if out.exists() and not force:
+    if (out.exists() or out in PLANNED) and not force:
         return print(f"skip {pdf.name}: {out.relative_to(ROOT).as_posix()} exists (use --force)")
+    if BOOKS and out in PLANNED:  # without the old bookkeeping the balances tell; with it a difference would hide it
+        SHORT.add(account)
+        return print(f"FAIL {pdf.name}: another statement of {account} ends in {st.end:%Y-%m} too, and the ledger has one file "
+                     "per month; keep the statement that covers the whole month")
     doc = archive(pdf, account, st.iban, st.start, st.end)
     if not doc:
         return
     out.parent.mkdir(parents=True, exist_ok=True)
-    write(out, render(st, account, own, rules, doc.name))
+    put(out, [(st, account, own, rules, doc.name)])
     print(f"ok   {pdf.name} -> {out.relative_to(ROOT).as_posix()} ({len(st.txns)} txns)")
 
 
@@ -748,7 +962,7 @@ def main(args, clear=False):
     for f in filter(document, found):  # said: a statement named so by hand would be missing from the ledger
         print(f"skip {f.name}: a document (<date>.<name> in documents/), not a statement")
     files = sorted((f for f in found if not document(f)), key=lambda f: (order[f.suffix.lower()], f.name))
-    if not files:
+    if not files and not (clear and (books.sources(ROOT) or (ROOT / "ledger" / books.FOLDER).is_dir())):
         return print(f"nothing to import in {', '.join(map(str, paths))}")
     accounts, own, rules, ibkr = load()  # before `clear`: without the generated files, the ledger shows false errors
     global KEPT, OTHER
@@ -756,6 +970,19 @@ def main(args, clear=False):
         KEPT, OTHER = merge.collect(ROOT)
     except ValueError as e:
         return print(f"FAIL {e}")  # before anything is deleted
+    if wrong := load_books():
+        return print("\n".join(f"FAIL {x}" for x in wrong) + "\nnothing was imported")
+    global LATER  # new statements take over days of the old bookkeeping (or its source is gone)
+    LATER = not clear and (bool(BOOKS) or (ROOT / "ledger" / books.FOLDER).is_dir())
+    if LATER and not force and (gone := without_source()):  # the reimport below would delete what it cannot write again
+        for f, name in gone:
+            print(f"FAIL {f.relative_to(ROOT).as_posix()}: its statement {name} is not in documents/, and an import beside an old "
+                  "bookkeeping writes all files again; put it back there under that name, or use --force to lose these payments")
+        return print("nothing was imported")
+    PENDING.clear()
+    PLANNED.clear()
+    SHORT.clear()
+    BOOKED.clear()
     USED.clear()
     WRITTEN.clear()
     TOUCHED.clear()
@@ -780,12 +1007,26 @@ def main(args, clear=False):
                 import_account_csv(f, read_csv(f), accounts, own, rules, force)
         except Exception as e:
             print(f"FAIL {f.name}: {type(e).__name__}: {e}")
+    if LATER:
+        if TOUCHED:
+            with contextlib.redirect_stdout(io.StringIO()) as said:
+                main(["--force", str(ROOT / "documents")], clear=True)
+            # the files are named above already; what the old bookkeeping and the edits need is new
+            print("\n".join(x for x in said.getvalue().splitlines()
+                            if not x.startswith(("ok   ", "skip ")) or x.startswith(("ok   the old", "ok   expected"))))
+        return
     for account in sorted(TOUCHED):
         try:
             write_psd2(account, own, rules)
         except Exception as e:
             print(f"FAIL PSD2 files of {account}: {type(e).__name__}: {e}")
+    if PENDING:
+        match_books()
+    for out, args in PENDING:
+        try:
+            write(out, "\n".join(render(*x) for x in args))
+        except Exception as e:
+            print(f"FAIL {out.relative_to(ROOT).as_posix()}: {type(e).__name__}: {e}")
     record_matches()
+    write_books()
     merge.report_orphans(ROOT, KEPT, OTHER, USED, WRITTEN)
-
-

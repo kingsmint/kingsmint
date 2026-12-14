@@ -73,10 +73,10 @@ def rest_of(e, fee: bool) -> Decimal:
 
 def editable(e, entries) -> str | None:
     """Why the app does not change `e`, or None. It changes transactions of the statements: an `id`, and the statement
-    row first, on an account with an IBAN. Others (cash.beancount, property.beancount, IBKR) are written by hand in
+    row first, on an account with an IBAN, and of the old bookkeeping (`books`), written in that shape. Others (cash.beancount, property.beancount, IBKR) are written by hand in
     their own order, where the first posting is not the statement row: Fava changes them."""
     banks = {o.account for o in entries if isinstance(o, Open) and "iban" in o.meta}
-    if "id" not in e.meta or not e.postings or e.postings[0].account not in banks:
+    if "id" not in e.meta or not e.postings or e.postings[0].account not in banks and "books" not in e.meta:
         return "Not a transaction of a bank statement: change it in Fava"
     return None
 
@@ -294,7 +294,7 @@ def rule_preview(root: Path, e, entries, account: str) -> dict:
         now = [p.account for p in x.postings[1:] if p not in fixed(x, shape)]
         rows.append({"date": x.date.isoformat(), "payee": x.payee or x.narration, "amount": float(t.amount),
                      "currency": x.postings[0].units.currency, "accounts": now, "hash": hash_entry(x),
-                     "id": x.meta["id"], "edited": x.meta["id"] in edited or x.meta["id"] in matched})
+                     "id": x.meta["id"], "edited": x.meta["id"] in edited or x.meta["id"] in matched or "books" in x.meta})
     rows.sort(key=lambda r: r["date"], reverse=True)
     return {"counterparty": label, "regex": regex, "rows": rows,
             # not the transaction itself: the change that offers the rule moves it, also while still being saved

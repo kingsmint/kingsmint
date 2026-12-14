@@ -41,7 +41,7 @@ from beancount import loader
 from beancount.core import data, inventory
 from beancount.parser import printer
 
-from kingsmint import importer, merge, migrations, psd2_client, rates, roles, sample, sync_client
+from kingsmint import books, importer, merge, migrations, psd2_client, rates, roles, sample, sync_client
 from kingsmint.banks import CSV_PARSERS, PARSERS
 from kingsmint.pdf import pdf_text
 
@@ -62,11 +62,12 @@ LEDGER = ["main.beancount", "accounts.beancount", "rules.beancount", "inbox", "d
 PLACEHOLDERS = ["TITLE", "CURRENCY", "LOCALE", "LANGUAGE_CODE"]  # in template/main.beancount, filled by /kingsmint:setup
 
 
-def coverage(entries):
+def coverage(entries, quiet=True):
     """{account: [(first, last), ...]}: the days each imported statement covers, from the importer's balances. Two
     spans whose balances join (the first one's closing balance is the next one's opening balance) are one: nothing
     moved on the days between them. A bank's day files have no file for a day without bookings, so such days
-    would show as gaps."""
+    would show as gaps. `quiet=False`: only such days join, up to a month; else the owner's old bookkeeping may have
+    years of payments between two statements with the same balance."""
     spans = {}
     for e in entries:
         if isinstance(e, data.Balance) and Path(e.meta["filename"]).parent.parent.name == "ledger":
@@ -79,12 +80,13 @@ def coverage(entries):
             first = dt.date(int(Path(name).stem), 1, 1)
         # the closing balance is dated the day after the statement; an IBKR report has one balance date
         span = [first, last - dt.timedelta(days=1) if last > first else last, opening, closing]
-        prev = out.get(account, [])
-        if prev and first > prev[-1][1] and opening == prev[-1][3]:
-            prev[-1][1], prev[-1][3] = max(prev[-1][1], span[1]), closing
+        prev, day_file = out.get(account, []), Path(name).name.startswith("psd2-")
+        if prev and first > prev[-1][1] and opening == prev[-1][3] and (
+                quiet or (day_file or prev[-1][4]) and (first - prev[-1][1]).days <= 31):
+            prev[-1][1], prev[-1][3], prev[-1][4] = max(prev[-1][1], span[1]), closing, day_file
             continue
-        out.setdefault(account, []).append(span)
-    return {account: [(a, b) for a, b, _, _ in spans] for account, spans in out.items()}
+        out.setdefault(account, []).append([*span, day_file])
+    return {account: [(a, b) for a, b, *_ in spans] for account, spans in out.items()}
 
 
 def gaps(spans):
@@ -173,7 +175,7 @@ def runway():
 
 
 def reimport():
-    if not any(f.is_file() for f in Path("documents").rglob("*") if f.name != ".keep"):
+    if not any(f.is_file() for f in Path("documents").rglob("*") if f.name != ".keep") and not Path("ledger", books.FOLDER).is_dir():
         sys.exit("nothing in documents/ to reimport from; run in the ledger directory")
     with merge.writing(Path.cwd()):
         importer.main(["--force", "documents"], clear=True)
@@ -388,7 +390,7 @@ def rename(old, new, root=None):
     token = re.compile(r"(?<![A-Za-z0-9:\-])" + re.escape(old) + r"(?=[:\s,;)\]\"']|$)", re.M)
     changed = 0
     files = [f for pattern in ("*.beancount", "reports/*.toml") for f in root.rglob(pattern)
-             if not SKIP & set(f.relative_to(root).parts[:-1])]
+             if not SKIP & set(f.relative_to(root).parts[:-1])] + books.sources(root)
     for f in files:
         text = f.read_text(encoding="utf-8")
         new_text = token.sub(new, text)

@@ -59,7 +59,8 @@ or else in the language the user writes in.
    Then run `uv run kingsmint reimport` once, and `uv run kingsmint expected` again to show what is left.
 4. Run `uv run kingsmint check`. A failing `balance` usually means a missing statement month; find the gap.
    On the account's first statement it means the account had money before the oldest statement: add
-   `<open date> pad <account> Equity:Opening-Balances` under its `open`.
+   `<open date> pad <account> Equity:Opening-Balances` under its `open` (not for an account that
+   `documents/Books/` has: `kingsmint reimport` books that difference).
    `FAIL Assets:Transit`: a transfer between own accounts has one side only, because the other
    account's statement for that period is missing. Find which one with step 5. When an account has
    no more statements to import (closed, or history ends), add `statements_until` to its `open`.
@@ -91,9 +92,8 @@ the statements show, so such a file never becomes a second transaction for a pay
   `documents/<the asset or loan account, with / for :>/<date signed>.<name>.<ext>`, named by `document:` on the entry
   in `property.beancount`.
 - A bank's export (an Excel file or similar): convert it to CSV as the `add-bank` skill expects and import it.
-- The owner's own bookkeeping: propose categories and rules from it with the `categorize` skill, write none of its
-  transactions into `ledger/` (they would not reconcile and would double the statements), and leave the file in
-  `inbox/` until the user says what to do with it.
+- The owner's own bookkeeping (a spreadsheet, a GnuCash book, an export of another program): its old years can join the
+  ledger without doubling the statements. Follow `old-bookkeeping.md` beside this file.
 - Anything else (an insurance policy, a warranty): tell the user what it is and leave it in `inbox/` until they say.
 
 `<name>` is short, ASCII, without spaces (`lidl`, `purchase-contract`). A file named `<YYYY-MM-DD>.<name>` in
