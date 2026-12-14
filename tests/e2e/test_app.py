@@ -486,6 +486,12 @@ def test_inbox_takes_any_file(app, page: Page, tmp_path):
     expect(inbox_files(page).filter(has_text=sheet.name)).to_contain_text(app.t("forAgentNote"))
     # a bank to learn, or another document: the agent's to-do, a warning, not an error
     expect(inbox_files(page).filter(has_text=csv.name)).to_contain_text(app.t("newBankNote"))
+    # the button that removes a file is in its row, also beside a long note: not cut off at the card's edge, not below
+    card = page.locator(".inbox-page .todo").bounding_box()
+    for name in (sheet.name, csv.name):
+        row = page.locator(".inbox-page .todo .sub", has_text=name)
+        text, x = row.locator("span").first.bounding_box(), row.get_by_label(app.t("removeFile")).bounding_box()
+        assert x["x"] + x["width"] <= card["x"] + card["width"] and x["y"] < text["y"] + text["height"], (name, x, text, card)
     expect(page.locator(".inbox-page .todo .item", has_text=app.t("importWith").format(agent="claude"))
            .locator(".dot")).to_have_class(re.compile(r"\bwarn\b"))
     page.locator("wa-button", has_text=app.t("importWith").format(agent="claude")).click()

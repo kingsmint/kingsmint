@@ -382,7 +382,16 @@
     min-width: 12rem;
   }
   .sub {
+    box-sizing: border-box; /* wa-split is as wide as the card: the padding pushed the button out of it */
+    flex-wrap: nowrap;
     padding: 0 var(--wa-space-m) var(--wa-space-2xs) calc(var(--wa-space-m) + 1.25rem);
+  }
+  .sub > span:first-child {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+  .sub > wa-button {
+    flex: none;
   }
   .amount {
     flex: none;

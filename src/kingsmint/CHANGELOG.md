@@ -23,6 +23,8 @@ here is the installed version.
   in the inbox.
 - The Kingsmint app's privacy text says when the kingsmint server is used (a subscription, a phone, a connected
   bank) and what it keeps; it said that Kingsmint has no server.
+- The button that removes a file from the inbox shows in the Kingsmint app; it was cut off at the edge of the list, or
+  under a long note.
 
 ## 0.2.9
 
