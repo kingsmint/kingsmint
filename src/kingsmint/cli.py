@@ -138,11 +138,16 @@ def check():
     if not total.is_empty():
         fails.append(f"Assets:Transit is {', '.join(str(p.units) for p in total)} since {since}: a transfer between own "
                      "accounts has one side only; import the other account's statement for that day")
-    pairs = {}  # (file, file) -> dates of the movements both have
+    pairs, docs = {}, {f.name for f in Path("documents").rglob("*")}  # (file, file) -> dates of the movements both have
+    gone = {}  # (file, file) -> their statements that are not in documents/: a reimport would lose the days of those
     for es in duplicates(entries).values():
-        pairs.setdefault(tuple(sorted({rel(e.meta["filename"]) for e in es})), []).append(es[0].date)
-    fails += [f"{' and '.join(files)} have the same {len(dates)} movements ({min(dates)} .. {max(dates)}): the statements "
-              "overlap; keep one of them in documents/ and run `uv run kingsmint reimport`" for files, dates in pairs.items()]
+        files = tuple(sorted({rel(e.meta["filename"]) for e in es}))
+        pairs.setdefault(files, []).append(es[0].date)
+        gone.setdefault(files, set()).update({e.meta["document"] for e in es if "document" in e.meta} - docs)
+    fails += [f"{' and '.join(files)} have the same {len(dates)} movements ({min(dates)} .. {max(dates)}): the statements overlap; "
+              + (f"{', '.join(sorted(gone[files]))} is not in documents/: import that statement again, and do not run `kingsmint "
+                 "reimport` before, which would lose its days" if gone[files] else
+                 "run `uv run kingsmint reimport`, which takes each day from one of them") for files, dates in pairs.items()]
     orphans = Path(merge.ORPHANS)
     if n := len(re.findall(r"(?m)^\d{4}-\d\d-\d\d ", orphans.read_text(encoding="utf-8") if orphans.exists() else "")):
         fails.append(f"{orphans.as_posix()}: {n} entries edited by hand that `reimport` no longer writes to ledger/; "

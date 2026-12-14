@@ -13,6 +13,12 @@ here is the installed version.
   accounts keep their whole history. A statement imported later takes over its days. Where the old balance is not the
   bank's, the difference is an entry of its own and the import says it. Before, the agent took only categories and
   rules from such a file.
+- Statements of one account may overlap: a yearly and monthly ones, two exports, halves of a month. Each payment is in
+  the ledger once, in whatever order the statements come, and your changes stay. Before, a year imported before its
+  months booked payments twice, and an export of a year with one monthly statement was left out whole, without a word
+  about the missing months.
+- A new export of a year that the ledger already has adds its new payments, also in the Kingsmint app. Before, it stayed
+  in the inbox.
 
 ## 0.2.9
 

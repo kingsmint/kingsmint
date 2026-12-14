@@ -718,8 +718,6 @@ def test_cash_account_of_another_name(app, page: Page):
     assert re.search(r"Expenses:Hotovost +-3\.40 EUR", cash) and "Expenses:Cash" not in cash
 
 
-@pytest.mark.xfail(strict=True, reason="a CSV export of a year already imported is skipped (importer.py: csv-<year>"
-                   ".beancount exists, use --force): the inbox shows 0 new transactions and keeps the statement")
 def test_known_statement_imported_by_the_app(app, page: Page, tmp_path):
     # this month's statement of the sample's current account: its running balance goes on from the sample's last one
     today = dt.date.today()

@@ -9,7 +9,7 @@ Write every message to the user, also short progress notes, in the language that
 or else in the language the user writes in.
 
 A parser turns one statement into a `Statement` (`src/kingsmint/banks/common.py` in the kingsmint repository): IBAN, opening and closing balance,
-period, and `Txn` rows. The reconciliation check in `import_pdf` (opening + transactions = closing)
+period, and `Txn` rows. The reconciliation check in `read_pdf` (opening + transactions = closing)
 is the proof that a parser is right, so a parser is done only when every statement of that bank
 reconciles.
 
