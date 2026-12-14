@@ -142,7 +142,7 @@ def check():
     for es in duplicates(entries).values():
         pairs.setdefault(tuple(sorted({rel(e.meta["filename"]) for e in es})), []).append(es[0].date)
     fails += [f"{' and '.join(files)} have the same {len(dates)} movements ({min(dates)} .. {max(dates)}): the statements "
-              "overlap; keep one of them in documents/ and run `uv run kingsmint reimport`" for files, dates in pairs.items()]
+              "overlap; run `uv run kingsmint reimport`, which takes each day from one of them" for files, dates in pairs.items()]
     orphans = Path(merge.ORPHANS)
     if n := len(re.findall(r"(?m)^\d{4}-\d\d-\d\d ", orphans.read_text(encoding="utf-8") if orphans.exists() else "")):
         fails.append(f"{orphans.as_posix()}: {n} entries edited by hand that `reimport` no longer writes to ledger/; "

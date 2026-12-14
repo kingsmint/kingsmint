@@ -10,7 +10,9 @@ IBKR year-to-date activity statement CSVs always replace ledger/<broker account>
 account is the one whose `ibkr` metadata is the IBKR account number, securities are its sibling `:Securities`.
 Account history CSVs (VUB "export pohybov na účte", Tatra download; the file name must start with the
 account IBAN) are split by year into ledger/<account>/csv-<year>.beancount, including years without
-movements; years that already have PDF statements are skipped.
+movements.
+Statements of one account may overlap (share_days): each day comes from one of them, a PDF before a CSV, and the others
+fill the days it lacks. Of two parts that end in one month (a CSV: year), the earlier one's file has the whole date.
 PSD2 day files (JSON, docs/psd2.schema.json) go to documents/<account>/<day>_<day>.<IBAN>.json, a newer file of
 the same day replaces the older one; ledger/<account>/psd2-<YYYY-MM>.beancount is written again from all of them,
 without the days that a PDF or CSV statement in documents/<account>/ covers (the statement has priority).
@@ -34,7 +36,7 @@ import re
 import shutil
 import sys
 import unicodedata
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from decimal import Decimal
 from pathlib import Path
 
@@ -68,9 +70,8 @@ BOOKS = []  # the transactions of the owner's old bookkeeping (documents/Books/)
 BOOKED = {}  # the id of a statement's transaction -> the Book that is the same payment
 VAGUE = set()  # ids in BOOKED where several payments of one category fit: the category is sure, the text is not
 LATER = False  # this import only archives the statements; a reimport writes them with the old bookkeeping
-PLANNED = set()  # the files in ledger/ of this import's statements, also when the reimport after it writes them
-SHORT = set()  # accounts with a statement that this import could not write: their balance must not be made to fit
 PENDING = []  # [(file, [(Statement, account, own, rules, source)])] of this import: written when all are read
+DAY = dt.timedelta(days=1)
 CANDIDATES = 10  # `kingsmint expected` shows this many candidates of an entry
 
 
@@ -106,7 +107,18 @@ def read_csv(path):
     return list(csv.DictReader(lines, delimiter=";" if lines[0].count(";") > lines[0].count(",") else ","))
 
 
-def import_account_csv(path, rows, accounts, own, rules, force):
+@dataclass
+class Source:
+    """A statement read from a PDF or an account history CSV."""
+    path: Path
+    account: str
+    st: Statement
+    csv: bool = False
+    balanced: bool = True  # False: the CSV has no balance column, so its opening balance is a guess (0)
+
+
+def read_account_csv(path, accounts):
+    rows = read_csv(path)
     iban = re.match(r"(?:\d{4}-\d\d-\d\d[._])*([A-Z]{2}\d{2}[A-Z0-9]{11,30})", path.name)
     account = accounts.get(iban[1]) if iban else None
     if not account:
@@ -116,33 +128,14 @@ def import_account_csv(path, rows, accounts, own, rules, force):
         return print(f"skip {path.name}: unknown bank")
     parsed = parse(rows)
     first = parsed[0]
-    balance = first[1] - first[0].amount if first[1] is not None else Decimal(0)  # no balance column: opened at 0
-    folder = ROOT / "ledger" / account.replace(":", "-")
-    # every year of the export, also those without movements: the export shows the balance did not change
-    years = list(range(min(t.date.year for t, _ in parsed), max(t.date.year for t, _ in parsed) + 1))
-    doc = None
-    for year in years:
-        items = [x for x in parsed if x[0].date.year == year]
-        opening, closing = balance, balance + sum(t.amount for t, _ in items)
-        balance = closing
-        if items and items[-1][1] is not None and items[-1][1] != closing:
-            return print(f"FAIL {path.name}: {year} sums to {closing}, the bank's balance is {items[-1][1]}")
-        if any(folder.glob(f"{year}-[0-9][0-9].beancount")) or any(
-                f.parent == folder and re.fullmatch(rf"{year}-\d\d", f.stem) for f in PLANNED):
-            continue  # this year comes from PDF statements
-        out = folder / f"csv-{year}.beancount"
-        if (out.exists() or out in PLANNED) and not force:
-            print(f"skip {path.name} {year}: {out.relative_to(ROOT).as_posix()} exists (use --force)")
-            continue
-        start = items[0][0].date if year == years[0] else dt.date(year, 1, 1)
-        end = items[-1][0].date if year == years[-1] else dt.date(year, 12, 31)
-        st = Statement(iban[1], opening, closing, start, end, [t for t, _ in items])
-        folder.mkdir(parents=True, exist_ok=True)
-        doc = doc or archive(path, account, iban[1], parsed[0][0].date, parsed[-1][0].date)
-        if not doc:
-            return
-        put(out, [(st, account, own, rules, doc.name)])
-        print(f"ok   {path.name} {year} -> {out.relative_to(ROOT).as_posix()} ({len(items)} txns)")
+    opening = balance = first[1] - first[0].amount if first[1] is not None else Decimal(0)  # no balance column: opened at 0
+    for year, items in itertools.groupby(parsed, key=lambda x: x[0].date.year):
+        items = list(items)
+        balance += sum(t.amount for t, _ in items)
+        if items[-1][1] is not None and items[-1][1] != balance:
+            return print(f"FAIL {path.name}: {year} sums to {balance}, the bank's balance is {items[-1][1]}")
+    txns = [t for t, _ in parsed]
+    return Source(path, account, Statement(iban[1], opening, balance, txns[0].date, txns[-1].date, txns), True, first[1] is not None)
 
 
 # ---------------------------------------------------------------- import
@@ -376,7 +369,7 @@ def write_books():
                                            for b in BOOKS if any(p.account == account for p in b.own))
             old = sum((u.number for d, u in rows.get(account, []) if d < start and u.currency == bank.currency), Decimal(0))
             # a gap that the old bookkeeping does not fill misses a statement
-            if filled and old != bank.number and account not in SHORT:
+            if filled and old != bank.number:
                 day, diff = start - dt.timedelta(days=1), bank.number - old
                 tid = "km-" + hashlib.sha256(f"books|difference|{account_key(entries, account)}|{start}".encode()).hexdigest()[:12]
                 years.setdefault(day.year, []).append((day, (
@@ -670,11 +663,10 @@ def numbered(st):
 
 def put(out, args):
     """Writes the statements `args` (render's arguments) to `out`; with an old bookkeeping, when all are read."""
-    PLANNED.add(out)
     if LATER:
         return
+    out.parent.mkdir(parents=True, exist_ok=True)
     if BOOKS:
-        out.write_text("; generated by kingsmint\n", encoding="utf-8")  # there for the checks of which years a file has
         PENDING.append((out, args))
     else:
         write(out, "\n".join(render(*x) for x in args))
@@ -757,6 +749,12 @@ def archive(src, account, key, start, end):
     return doc
 
 
+def archived(docs):
+    """{file: (first, last) day} of the PDF and CSV statements in the folder `docs`, from their names."""
+    return {f: (dt.date.fromisoformat(m[1]), dt.date.fromisoformat(m[2])) for f in sorted(docs.glob("*"))
+            if f.suffix.lower() in (".pdf", ".csv") and (m := re.match(r"(\d{4}-\d\d-\d\d)_(\d{4}-\d\d-\d\d)\.", f.name))}
+
+
 def with_document(text, account, name):
     """Add `document: name` to each transaction that posts to `account`, where Fava finds the statement."""
     return "\n\n".join(re.sub(r"^\d{4}-\d\d-\d\d \* .*$", lambda m: f"{m[0]}\n  document: {q(name)}", b, count=1, flags=re.M)
@@ -789,15 +787,11 @@ def write_psd2(account, own, rules):
     statements: a statement imported later takes over the transactions, with the same ids and the edits kept."""
     docs = ROOT / "documents" / account.replace(":", "/")
     folder = ROOT / "ledger" / account.replace(":", "-")
-    spans = []
-    for f in docs.glob("*"):
-        if f.suffix.lower() in (".pdf", ".csv") and (m := re.match(r"(\d{4}-\d\d-\d\d)_(\d{4}-\d\d-\d\d)\.", f.name)):
-            a, b = dt.date.fromisoformat(m[1]), dt.date.fromisoformat(m[2])
-            if f.suffix.lower() == ".pdf":
-                spans.append((a, b))
-            else:  # an account history covers only the years it wrote: the others come from PDFs, or from PSD2
-                spans += [(max(a, dt.date(y, 1, 1)), min(b, dt.date(y, 12, 31))) for y in range(a.year, b.year + 1)
-                          if (folder / f"csv-{y}.beancount").exists()]
+    # the days as written, not the names in documents/: a kingsmint before share_days left out parts of a statement
+    spans = [(st.start, st.end) for out, args in PENDING if out.parent == folder for st, *_ in args]
+    for f in folder.glob("*.beancount"):
+        if not f.name.startswith("psd2-") and (days := re.findall(r"(?m)^(\d{4}-\d\d-\d\d) balance ", f.read_text(encoding="utf-8"))):
+            spans.append((dt.date.fromisoformat(days[0]), dt.date.fromisoformat(days[-1]) - DAY))
     months = {}
     for f in sorted(docs.glob("*.json")):
         st = psd2_fees(parse_psd2(json.loads(f.read_text(encoding="utf-8"))))
@@ -809,7 +803,6 @@ def write_psd2(account, own, rules):
             out.unlink()
             (ROOT / merge.BASE / out.relative_to(ROOT)).unlink(missing_ok=True)
     for month, days in sorted(months.items()):
-        folder.mkdir(parents=True, exist_ok=True)
         out = folder / f"psd2-{month}.beancount"
         put(out, days)
         print(f"ok   {out.relative_to(ROOT).as_posix()} ({len(days)} days from PSD2)")
@@ -821,8 +814,7 @@ def check_psd2():
     load()
     for docs in sorted(p for p in (ROOT / "documents").rglob("*") if p.is_dir() and any(p.glob("*.json"))):
         account = docs.relative_to(ROOT / "documents").as_posix().replace("/", ":")
-        spans = [(dt.date.fromisoformat(m[1]), dt.date.fromisoformat(m[2])) for f in docs.glob("*")
-                 if f.suffix.lower() in (".pdf", ".csv") and (m := re.match(r"(\d{4}-\d\d-\d\d)_(\d{4}-\d\d-\d\d)\.", f.name))]
+        spans = archived(docs).values()
         text = "\n".join(f.read_text(encoding="utf-8") for f in (ROOT / "ledger" / account.replace(":", "-")).glob("*.beancount")
                          if not f.name.startswith("psd2-"))
         ids = {}  # the statements' ids by day
@@ -874,7 +866,7 @@ def import_ibkr(path, ibkr):
     print(f"ok   {path.name} -> {out.relative_to(ROOT).as_posix()}")
 
 
-def import_pdf(pdf, accounts, own, rules, force):
+def read_pdf(pdf, accounts):
     text = pdf_text(pdf)
     parse = next((p for marker, p in PARSERS if marker in text), None)
     if not parse:
@@ -888,20 +880,106 @@ def import_pdf(pdf, accounts, own, rules, force):
     account = accounts.get(st.iban)
     if not account:
         return print(f"FAIL {pdf.name}: no account with iban {st.iban!r} in accounts.beancount")
+    return Source(pdf, account, st)
 
-    out = ROOT / "ledger" / account.replace(":", "-") / f"{st.end:%Y-%m}.beancount"
-    if (out.exists() or out in PLANNED) and not force:
-        return print(f"skip {pdf.name}: {out.relative_to(ROOT).as_posix()} exists (use --force)")
-    if BOOKS and out in PLANNED:  # without the old bookkeeping the balances tell; with it a difference would hide it
-        SHORT.add(account)
-        return print(f"FAIL {pdf.name}: another statement of {account} ends in {st.end:%Y-%m} too, and the ledger has one file "
-                     "per month; keep the statement that covers the whole month")
-    doc = archive(pdf, account, st.iban, st.start, st.end)
-    if not doc:
+
+def read_statement(f, accounts):
+    """The Source, or None after a line that says why."""
+    try:
+        return (read_pdf if f.suffix.lower() == ".pdf" else read_account_csv)(f, accounts)
+    except Exception as e:  # one file that cannot be read must not stop a reimport, which has already deleted ledger/
+        print(f"FAIL {f.name}: {type(e).__name__}: {e}")
+
+
+def part(st, start, end):
+    """The days `start`..`end` of a statement."""
+    total = lambda txns: sum((t.amount + t.fee for t in txns), Decimal(0))
+    txns = [t for t in st.txns if start <= t.date <= end]
+    opening = st.opening + total(t for t in st.txns if t.date < start)
+    return replace(st, start=start, end=end, opening=opening, closing=opening + total(txns), txns=txns)
+
+
+def share_days(sources):
+    """{name of the file in ledger/: (Source, Statement)}: each day from one statement only, and the others fill the
+    days it lacks. A PDF comes before a CSV and the longest PDF first: few seams, at which two statements could date a
+    payment differently (the balances then fail). Of CSVs the one that ends last: the last day of an export may lack
+    payments that came after it."""
+    sources, sure = list(sources), [s.st for s in sources if s.balanced]
+    for i, s in sorted(enumerate(sources), key=lambda x: x[1].st.start):
+        if not s.balanced:  # a CSV without balances takes the balance of a statement that has one of its days
+            if other := next((x for x in sure if x.start <= s.st.end and s.st.start <= x.end), None):
+                day = max(other.start, s.st.start)
+                diff = part(other, day, day).opening - part(s.st, day, day).opening
+                sources[i] = s = replace(s, st=replace(s.st, opening=s.st.opening + diff, closing=s.st.closing + diff))
+            sure.append(s.st)
+    taken, parts = [], []
+    for s in sorted(sources, key=lambda s: (s.csv, -s.st.end.toordinal() if s.csv else s.st.start - s.st.end)):
+        days = [(s.st.start, s.st.end)]
+        for x, y in taken:
+            days = [d for a, b in days for d in ((a, min(b, x - DAY)), (max(a, y + DAY), b)) if d[0] <= d[1]]
+        if s.csv:  # a file per year
+            days = [(max(a, dt.date(y, 1, 1)), min(b, dt.date(y, 12, 31))) for a, b in days for y in range(a.year, b.year + 1)]
+        taken.append((s.st.start, s.st.end))
+        parts += [(s, part(s.st, a, b)) for a, b in days]
+    out = {}
+    for s, st in sorted(parts, key=lambda x: x[1].end, reverse=True):
+        kind, name = ("csv-", f"{st.end:%Y}") if s.csv else ("", f"{st.end:%Y-%m}")
+        out[f"{kind}{name}" if f"{kind}{name}" not in out else f"{kind}{st.end}"] = (s, st)
+    return dict(reversed(out.items()))
+
+
+def import_statements(account, new, accounts, own, rules, force, clear):
+    """Archives the statements `new` of one account and writes their days to ledger/. When one shares days or a file
+    with a statement imported before, all files of the account are written again from documents/, with the edits kept."""
+    folder, docs = ROOT / "ledger" / account.replace(":", "-"), ROOT / "documents" / account.replace(":", "/")
+    mine = {s.path.resolve() for s in new}
+    old = {} if clear else {f: days for f, days in archived(docs).items() if f.resolve() not in mine}
+    files, names = {}, {f.name for f in (*old, *(s.path for s in new))}
+    for f in folder.glob("*.beancount"):
+        if not f.name.startswith("psd2-"):
+            m = re.match(r"; generated by kingsmint from (.+?) -- ", f.read_text(encoding="utf-8"))
+            files[f] = bool(m and m[1] in names)  # False: its statement is not in documents/, so it cannot be written again
+    if not force:
+        for s in list(new):
+            a, b = f"{s.st.start:%Y-%m}", f"{s.st.end:%Y-%m}"
+            if f := next((f for f, known in files.items() if not known and (x := f.stem.removeprefix("csv-")[:7])
+                          and a[:len(x)] <= x <= b[:len(x)]), None):
+                print(f"skip {s.path.name}: {f.relative_to(ROOT).as_posix()} exists, and its statement is not in documents/ (use --force)")
+                new.remove(s)
+    again = any(a <= s.st.end and s.st.start <= b for s in new for a, b in old.values()) or any(
+        folder / f"{name}.beancount" in files for name in share_days(new))
+    before = [read_statement(f, accounts) for f in old] if again else []
+    if None in before:  # before anything is moved: without that file its days would leave the ledger
+        for s in new:
+            print(f"FAIL {s.path.name}: it shares days or a month with statements in documents/, and one of those cannot be read")
         return
-    out.parent.mkdir(parents=True, exist_ok=True)
-    put(out, [(st, account, own, rules, doc.name)])
-    print(f"ok   {pdf.name} -> {out.relative_to(ROOT).as_posix()} ({len(st.txns)} txns)")
+    sources = {s.path.resolve(): s for s in before}
+    said = {}  # what this import was given: its name there -> the archived file
+    for s in new:
+        if doc := archive(s.path, account, s.st.iban, s.st.start, s.st.end):
+            said[s.path.name] = doc.resolve()
+            sources[doc.resolve()] = replace(s, path=doc)
+    parts = share_days(sources.values()) if said else {}
+    written = {}  # archived file -> [(file in ledger/, transactions)]
+    for name, (s, st) in parts.items():
+        out = folder / f"{name}.beancount"
+        try:
+            put(out, [(st, account, own, rules, s.path.name)])
+            written.setdefault(s.path.resolve(), []).append((out, len(st.txns)))
+        except Exception as e:
+            again = False  # the old files stay: the one that failed may take over their days
+            print(f"FAIL {out.relative_to(ROOT).as_posix()}: {type(e).__name__}: {e}")
+    for name, doc in said.items():
+        for out, n in written.get(doc, ()):
+            print(f"ok   {name} -> {out.relative_to(ROOT).as_posix()} ({n} txns)")
+        if not any(s.path.resolve() == doc for s, _ in parts.values()):
+            print(f"ok   {name}: other statements in documents/ have all its days")
+    if again and said and not LATER:
+        for f, known in files.items():
+            if known and f.stem not in parts:
+                WRITTEN.add(f)
+                f.unlink()
+                (ROOT / merge.BASE / f.relative_to(ROOT)).unlink(missing_ok=True)
 
 
 # ---------------------------------------------------------------- scan
@@ -956,8 +1034,7 @@ def main(args, clear=False):
     """Import statements; `clear`: delete the generated files first (reimport)."""
     force = "--force" in args
     paths = [Path(a) for a in args if a != "--force"] or [ROOT / "inbox"]
-    # PDFs first: an account history CSV skips the years that PDF statements already cover
-    order = {".pdf": 0, ".csv": 1, ".json": 2}  # PSD2 day files last: statements take priority
+    order = {".pdf": 0, ".csv": 1, ".json": 2}
     found = [f for p in paths for f in ([p] if p.is_file() else p.rglob("*")) if f.suffix.lower() in order]
     for f in filter(document, found):  # said: a statement named so by hand would be missing from the ledger
         print(f"skip {f.name}: a document (<date>.<name> in documents/), not a statement")
@@ -980,8 +1057,6 @@ def main(args, clear=False):
                   "bookkeeping writes all files again; put it back there under that name, or use --force to lose these payments")
         return print("nothing was imported")
     PENDING.clear()
-    PLANNED.clear()
-    SHORT.clear()
     BOOKED.clear()
     USED.clear()
     WRITTEN.clear()
@@ -995,18 +1070,22 @@ def main(args, clear=False):
                 psd2_day(day["iban"], dt.date.fromisoformat(day["date"]))
             except Exception:
                 pass  # import_psd2 reports it
+    statements = {}  # account -> [Source]
     for f in files:
         try:  # one file that cannot be read must not stop a reimport, which has already deleted ledger/
-            if f.suffix.lower() == ".pdf":
-                import_pdf(f, accounts, own, rules, force)
-            elif f.suffix.lower() == ".json":
+            if f.suffix.lower() == ".json":
                 import_psd2(f, accounts, own)
             elif f.read_bytes()[:20].lstrip(b"\xef\xbb\xbf").startswith(b"Statement,"):
                 import_ibkr(f, ibkr)
-            else:
-                import_account_csv(f, read_csv(f), accounts, own, rules, force)
+            elif s := read_statement(f, accounts):
+                statements.setdefault(s.account, []).append(s)
         except Exception as e:
             print(f"FAIL {f.name}: {type(e).__name__}: {e}")
+    for account, new in statements.items():
+        try:
+            import_statements(account, new, accounts, own, rules, force, clear)
+        except Exception as e:
+            print(f"FAIL {account}: {type(e).__name__}: {e}")
     if LATER:
         if TOUCHED:
             with contextlib.redirect_stdout(io.StringIO()) as said:

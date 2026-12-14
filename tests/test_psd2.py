@@ -8,7 +8,7 @@ from pathlib import Path
 from beancount import loader
 
 from kingsmint import importer
-from kingsmint.banks.common import Txn
+from kingsmint.banks.common import Statement, Txn
 from kingsmint.banks.intl.psd2 import parse_json
 
 ROOT = Path(__file__).parent.parent
@@ -78,8 +78,13 @@ def test_import(tmp_path, monkeypatch, capsys):
     # an edit of a PSD2 transaction, then a statement of June: the statement covers June, its file goes away
     (ledger / "psd2-2025-07.beancount").write_text(july.replace('"Salary"', '"Salary, edited"'), encoding="utf-8")
     (docs / f"2025-06-01_2025-06-30.{IBAN}.pdf").write_bytes(b"a statement")
+    importer.main(["--force", str(tmp_path / "documents")])  # a statement that cannot be read covers nothing
+    assert sorted(f.name for f in ledger.iterdir()) == ["psd2-2025-06.beancount", "psd2-2025-07.beancount"]
+    st = Statement(IBAN, Decimal(995), Decimal(1000), dt.date(2025, 6, 1), dt.date(2025, 6, 30), [Txn(dt.date(2025, 6, 30), Decimal(5))])
+    monkeypatch.setattr(importer, "pdf_text", lambda f: "a statement")
+    monkeypatch.setattr(importer, "PARSERS", [("a statement", lambda text: st)])
     importer.main(["--force", str(tmp_path / "documents")])
-    assert sorted(f.name for f in ledger.iterdir()) == ["psd2-2025-07.beancount"]
+    assert sorted(f.name for f in ledger.iterdir()) == ["2025-06.beancount", "psd2-2025-07.beancount"]
     assert not (tmp_path / ".kingsmint/base/ledger/Assets-Me-Bank-Current/psd2-2025-06.beancount").exists()
     assert "Salary, edited" in (ledger / "psd2-2025-07.beancount").read_text(encoding="utf-8")
 
@@ -251,9 +256,9 @@ def test_transfer_between_psd2_days_and_in_the_same_run(tmp_path, monkeypatch, c
     assert "Assets:Transit" in transfer and savings not in transfer, transfer
 
 
-def test_an_account_history_covers_only_the_years_it_wrote(tmp_path, monkeypatch):
-    """A CSV export of 2025 to Dec 2026 wrote 2025 only (PDF statements cover 2026): the PSD2 days of November 2026,
-    after the last PDF, stay."""
+def test_psd2_days_stay_until_a_statement_is_written(tmp_path, monkeypatch):
+    """An older kingsmint wrote 2025 only of a CSV export of 2025 to Dec 2026 (PDF statements cover 2026): the PSD2 days
+    of November 2026, after the last PDF, stay."""
     monkeypatch.setattr(importer, "ROOT", tmp_path)
     docs = tmp_path / "documents/Assets/Me/Bank/Current"
     docs.mkdir(parents=True)
@@ -261,7 +266,8 @@ def test_an_account_history_covers_only_the_years_it_wrote(tmp_path, monkeypatch
     (docs / f"2026-10-01_2026-10-31.{IBAN}.pdf").write_bytes(b"x")
     ledger = tmp_path / "ledger/Assets-Me-Bank-Current"
     ledger.mkdir(parents=True)
-    (ledger / "csv-2025.beancount").write_text("", encoding="utf-8")
+    for name, start, after in (("csv-2025", "2025-01-01", "2026-01-01"), ("2026-10", "2026-10-01", "2026-11-01")):
+        (ledger / f"{name}.beancount").write_text(f"{start} balance {ACCOUNT} 0 EUR\n{after} balance {ACCOUNT} 0 EUR\n", encoding="utf-8")
     day = {"format": "kingsmint-psd2", "version": 1, "iban": IBAN, "currency": "EUR", "balance": "1.00",
            "transactions": [{"amount": "1.00", "payee": "X"}]}
     for date in ("2025-11-05", "2026-10-05", "2026-11-05"):

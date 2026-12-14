@@ -431,19 +431,13 @@ TOY = '2020-01-05 * "Toy shop"\n  Assets:Me:Bank:Current  -25.00 EUR\n  Expenses
 
 
 def test_two_statements_of_one_month(root, capsys, monkeypatch):
-    """The second waits in the inbox, as without an old bookkeeping; a CSV of the PDFs' year too."""
+    """Both are written, and one that cannot be read is said: no difference entry makes the balance fit."""
     books(root, TOY)
     pdfs(root, monkeypatch, **HALVES)
     out = run(root, capsys, JANUARY)
-    assert "skip second.pdf" in out and (root / "inbox/second.pdf").exists() and (root / "inbox" / f"{IBAN}.csv").exists()
-    assert one(load(root)[0], "TOYS").postings[1].account == "Expenses:Gifts"
-    # both in documents/ already: said, and no difference entry makes the balance fit
-    (root / "inbox/second.pdf").rename(root / "documents/Assets/Me/Bank/Current" / f"2020-01-16_2020-01-31.{IBAN}.pdf")
-    out = run(root, capsys)
-    assert "FAIL 2020-01-16" in out and one(load(root)[0], "TOYS") and "is booked to" not in out
-    with pytest.raises(SystemExit) as failed:
-        cli.check()
-    assert failed.value.code == 1
+    txns, errors = load(root)
+    assert "FAIL" not in out and errors == [] and total(txns, BANK) == {"EUR": Decimal(65)}
+    assert one(txns, "TOYS").postings[1].account == "Expenses:Gifts" and one(txns, "SHOP")
 
 
 def test_uncategorized_beside_a_transfer(root, capsys):
