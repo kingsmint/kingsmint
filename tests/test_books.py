@@ -518,3 +518,17 @@ def test_old_category_replaces_a_rule_with_splits(root, capsys, monkeypatch):
         importer.main([])
     toys = one(load(root)[0], "TOYS")
     assert [(p.account, p.units.number) for p in toys.postings[1:]] == [("Expenses:Bank:Fees", 1), ("Expenses:Gifts", 24)]
+
+
+def test_a_month_whose_statement_is_gone_stays(root, capsys):
+    """An import beside an old bookkeeping ends with a reimport, which cannot write that month again."""
+    books(root, OLD)
+    run(root, capsys, JANUARY)
+    (doc,) = (root / "documents/Assets/Me/Bank/Current").iterdir()
+    doc.rename(root / "kept.csv")
+    before, march = files(root), csv("779.00", [("20210305", "-7.00", "SHOP")])
+    out = run(root, capsys, march)
+    assert f"FAIL ledger/Assets-Me-Bank-Current/csv-2020.beancount: its statement {doc.name} is not in documents/" in out
+    assert files(root) == before and (root / "inbox" / f"{IBAN}.csv").exists()
+    (root / "kept.csv").rename(doc)
+    assert "FAIL" not in run(root, capsys, march) and one(load(root)[0], "TOYS") and one(load(root)[0], "SHOP")
