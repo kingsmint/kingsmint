@@ -62,10 +62,30 @@ def test_activation_does_not_send_the_computers_name(tmp_path, monkeypatch, syst
     sent = []
     monkeypatch.setattr(server.psd2_client, "set_server", lambda url: None)
     monkeypatch.setattr(server.psd2_client, "activate", lambda session_id, name: sent.append((session_id, name)))
+    monkeypatch.setattr(server.psd2_client, "join", lambda code, name: sent.append((code, name)))
     monkeypatch.setattr(server.platform, "node", lambda: "Janas-MacBook-Pro.local")
     monkeypatch.setattr(server.platform, "system", lambda: system)
-    app(tmp_path).application.state.methods["billing_activate"](session_id="cs_test_1")
-    assert sent == [("cs_test_1", name)]
+    methods = app(tmp_path).application.state.methods
+    methods["billing_activate"](session_id="cs_test_1")
+    methods["billing_join"](code="code-1")
+    assert sent == [("cs_test_1", name), ("code-1", name)]
+
+
+def test_the_plan_shows_without_the_subscriptions_ledgers(tmp_path, monkeypatch):
+    """A server from before several ledgers, then a ledger's kingsmint from before: the plan is there, and no list."""
+    client = server.psd2_client
+    monkeypatch.setattr(client, "status", lambda: {"server": "https://api.test", "fingerprint": "fp", "consents": []})
+    monkeypatch.setattr(client, "client", lambda: None)
+    monkeypatch.setattr(client, "account", lambda c=None: {"plan": "kingsmint", "features": ["sync"]})
+
+    def older(c=None):
+        raise client.Psd2Error("GET /v1/billing/ledgers: HTTP 404")
+    monkeypatch.setattr(client, "ledgers", older)
+    status = app(tmp_path).application.state.methods["billing_status"]
+    assert status() == {"available": True, "join": True, "shared": None, "plan": "kingsmint", "features": ["sync"]}
+    monkeypatch.delattr(client, "join")
+    monkeypatch.delattr(client, "ledgers")
+    assert status() == {"available": True, "join": False, "shared": None, "plan": "kingsmint", "features": ["sync"]}
 
 
 def test_dns_rebinding_refused(tmp_path):
