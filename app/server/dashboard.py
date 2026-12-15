@@ -17,6 +17,7 @@ from statistics import median
 import beanquery
 import beanquery.parser
 from beancount.core import account as acc
+from beancount.core.convert import get_weight
 from beancount.core.data import Close, Custom, Open, Price, Query, Transaction
 from fava.beans.funcs import hash_entry
 
@@ -339,7 +340,7 @@ def transactions(entries, options, rate, start: str, end: str, account: str | No
     in positive: income and expenses with the sign turned, assets and liabilities as booked, with the account's
     `balance` after each. Each with its entry's `others` accounts, `hash` (Fava's, for its statement and context
     pages), and whether it names a statement (`document`); `revalued` when it is a new value of an asset (a `pad`); a cash payment's category `cash`: its amount, which counts 0
-    (it was spent when withdrawn). Each row's `title` and `kind` (named). `merchants`: their titles, `recurring` when the payee's payments are confirmed as
+    (it was spent when withdrawn); `cash_property` when all of the row's cash went into a property: it lowers the expenses, as it is in the property's value. Each row's `title` and `kind` (named). `merchants`: their titles, `recurring` when the payee's payments are confirmed as
     recurring (`marks`). An asset's or liability's `opening`: its balance before `start`, for a period without its rows.
     `tag`: the list is filtered by it: a transaction with the tag has the rows the tag's total counts (`paid`), also those
     of a property, and a cash payment its amount; the others stay as without it."""
@@ -358,14 +359,23 @@ def transactions(entries, options, rate, start: str, end: str, account: str | No
                  if (p.account == account or p.account.startswith(account + ":") if account
                      else tagged or p.account.split(":")[0] in ("Income", "Expenses"))]
         # a cash payment (cash.beancount) moves an amount from Expenses:Cash to its category: it was spent when
-        # withdrawn, so its category's row shows the amount as `cash` and counts 0, and Expenses:Cash has no row
-        cash = (not booked and len(shown) > 1 and any(p.account == led.cash for p in shown)
-                and sum(p.units.number for p in shown) == 0)
+        # withdrawn, so its category's row shows the amount as `cash` and counts 0, and Expenses:Cash has no row, or one
+        # with the part that went into a property
+        spent = [] if booked else [p for p in shown if p.account == led.cash]
+        weigh = lambda ps: sum((w.number for w in map(get_weight, ps) if w.currency == get_weight(spent[0]).currency), Decimal(0))
+        taken = -weigh(spent) if spent else Decimal(0)
+        into = max(weigh(p for p in e.postings if p.account in led.property), Decimal(0)) if taken > 0 else Decimal(0)
+        near = lambda a, b: abs(a - b) < Decimal("0.005")  # a price may leave a rounding
+        rest = -weigh(shown) if spent else None  # of the cash, what no category here took
+        cash = (bool(spent) and len(shown) > 1 and len({p.units.currency for p in shown}) == 1
+                and (near(rest, 0) or bool(into) and near(rest, into)))
         for p in shown:
-            if cash and p.account == led.cash:
+            part = cash and p.account == led.cash
+            if part and (near(rest, 0) or p is not spent[0]):
                 continue
+            moved = cash and not part
             # shortcut: a balance in another currency is summed at the rate of each day, not of the last one
-            n = led.value(p.units.number, p.units.currency, e.date)
+            n = led.value(sum(x.units.number for x in spent) * into / taken if part else p.units.number, p.units.currency, e.date)
             if n is None:
                 continue
             balance += n
@@ -374,8 +384,10 @@ def transactions(entries, options, rate, start: str, end: str, account: str | No
             if m >= lo:
                 rows.append({"date": e.date.isoformat(), "payee": e.payee or e.narration, **named(e, generic),
                              "narration": e.narration,
-                             "account": p.account, "amount": money(0 if cash else n if booked else -n),
-                             **({"cash": money(-n)} if cash else {}), "hash": hash_entry(e), "id": e.meta.get("id"),
+                             "account": p.account, "amount": money(0 if moved else n if booked else -n),
+                             **({"cash": money(-n)} if moved else {}),
+                             **({"cash_property": True} if into and p.account == led.cash and n < 0 and (part or taken < into or near(taken, into)) else {}),
+                             "hash": hash_entry(e), "id": e.meta.get("id"),
                              "others": [o.account for o in e.postings if o.account != p.account],
                              "document": "document" in e.meta, "tags": sorted(e.tags or ()), "flag": e.flag,
                              **({"revalued": True} if e.flag == "P" else {})}  # a new value: a pad's transaction

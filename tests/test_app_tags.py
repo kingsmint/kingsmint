@@ -16,6 +16,8 @@ OPENS = """option "operating_currency" "EUR"
 2020-01-01 open Assets:Me:Property:Cottage EUR
 2020-01-01 open Assets:Me:Boat EUR
   km-kind: "property"
+2020-01-01 open Assets:Me:Flat USD
+  km-kind: "property"
 2020-01-01 open Assets:Me:Investments:Fund EUR
 2020-01-01 open Liabilities:Me:Loan EUR
 2020-01-01 open Equity:Opening-Balances
@@ -78,6 +80,58 @@ def test_property_rows_only_in_the_tag():
     assert [(r["account"], r["amount"], r.get("cash")) for r in ask()] == [("Expenses:Home", 0, -30)]
     assert [(r["account"], r["amount"], r.get("cash")) for r in ask(tag="fence")] == [
         ("Assets:Me:Property:Cottage", -700, None), ("Expenses:Home", -30, None)]
+
+
+@pytest.mark.parametrize("to, source, marked", [
+    ("Assets:Me:Property:Cottage", "Expenses:Cash", True),
+    ("Expenses:Cash", "Assets:Me:Property:Cottage", False),  # a refund in cash
+    ("Assets:Me:Bank:Current", "Expenses:Cash", False),  # cash put back into the bank
+    ("Expenses:Home", "Expenses:Cash", False),
+    ("Expenses:Cash", "Assets:Me:Bank:Current", False),  # a withdrawal
+])
+def test_cash_into_a_property_is_marked(to, source, marked):
+    """Its row lowers the expenses (the cash counted as spent when withdrawn), so it reads as money in: it says why."""
+    entries, _, options = loader.load_string(OPENS + payment(to, 700, source))
+    ask = lambda **kw: dashboard.transactions(entries, options, lambda c, d: None, "2026-01", "2026-12", **kw)["rows"]
+    assert [r.get("cash_property", False) for r in ask()] == [marked]
+    assert not any("cash_property" in r for r in ask(tag="fence"))  # there the property's own row
+
+
+@pytest.mark.parametrize("text, rows", [
+    # 100 of cash: 70 into the cottage, 30 spent: the 30 as each cash payment, the rest is what went into the cottage
+    (payment("Assets:Me:Property:Cottage", 70, "Expenses:Home 30 EUR\n  Expenses:Cash"),
+     [("Expenses:Home", 0, -30, False), ("Expenses:Cash", 70, None, True)]),
+    (payment("Assets:Me:Property:Cottage", 150, "Assets:Me:Bank:Current -50 EUR\n  Expenses:Cash"),  # cash and a bank
+     [("Expenses:Cash", 100, None, True)]),
+    # a sold cottage and cash, put into the bank together
+    (payment("Assets:Me:Bank:Current", 600, "Assets:Me:Property:Cottage -500 EUR\n  Expenses:Cash"),
+     [("Expenses:Cash", 100, None, False)]),
+    # a property in another currency, whole and split
+    (payment("Assets:Me:Flat", "100 USD @ 1.10", "Expenses:Cash"), [("Expenses:Cash", 110, None, True)]),
+    (payment("Assets:Me:Flat", "100 USD @ 1.10", "Expenses:Home 30 EUR\n  Expenses:Cash"),
+     [("Expenses:Home", 0, -30, False), ("Expenses:Cash", 110, None, True)]),
+    # two lines of cash: spent, and split with the cottage
+    (payment("Expenses:Home", 50, "Expenses:Cash -20 EUR\n  Expenses:Cash"), [("Expenses:Home", 0, -50, False)]),
+    (payment("Assets:Me:Property:Cottage", 70, "Expenses:Home 30 EUR\n  Expenses:Cash -60 EUR\n  Expenses:Cash"),
+     [("Expenses:Home", 0, -30, False), ("Expenses:Cash", 70, None, True)]),
+    # the cottage from the bank, the rest from cash
+    (payment("Assets:Me:Property:Cottage", 70, "Assets:Me:Bank:Current -70 EUR\n  Expenses:Home 30 EUR\n  Expenses:Cash"),
+     [("Expenses:Home", 0, -30, False)]),
+])
+def test_cash_row_says_only_what_went_into_the_property(text, rows):
+    entries, errors, options = loader.load_string(OPENS + text)
+    assert not errors
+    rate = lambda c, d: None
+    got = dashboard.transactions(entries, options, rate, "2026-03", "2026-03")["rows"]
+    assert sorted((r["account"], r["amount"], r.get("cash"), "cash_property" in r) for r in got) == sorted(rows, key=lambda r: r[0])
+    flows = dashboard.overview(entries, errors, options, rate, "2026-03", "month")["flows"]
+    assert -sum(r["amount"] for r in got) == flows.get("Expenses", [0])[-1]  # the list comes to the overview's expenses
+
+
+def test_cash_into_a_property_is_marked_in_another_operating_currency():
+    entries, _, options = loader.load_string(OPENS.replace('"EUR"', '"CZK"', 1) + payment("Assets:Me:Property:Cottage", 70, "Expenses:Cash"))
+    rows = dashboard.transactions(entries, options, lambda c, d: 25, "2026-03", "2026-03")["rows"]
+    assert [(r["amount"], "cash_property" in r) for r in rows] == [(1750, True)]
 
 
 @pytest.mark.parametrize("to, source, amount", [
