@@ -75,11 +75,16 @@ def harness(ledger, dist, tmp_path, monkeypatch, request):
 def app(harness, page):
     """The harness, with the app's page loaded and the ledger shown."""
     load(page, harness)
+    ready(page, harness)
+    return harness
+
+
+def ready(page, harness):
+    """Waits until the loaded page shows the ledger, its language and its state."""
     page.locator("#cover").wait_for(state="detached")  # the server answered and the layout is shown
     expect(page.locator("html")).to_have_attribute("lang", harness.lang)
     # the ledger's number format (sk_SK), which comes with its state just after the first numbers: 1 234 €
     expect(page.locator(".tile strong").first).to_have_text(re.compile(r"\d\s€$"))
-    return harness
 
 
 def load(page, harness):

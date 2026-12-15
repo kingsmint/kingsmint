@@ -11,6 +11,13 @@
   let title = $state("");
   let chosen = $state(null);
   const language = $derived(chosen ?? app.lang); // the new ledger's: the app's language until one is chosen
+  // the menu stays mounted: the form of a ledger made, or left, does not fill in the next one
+  $effect(() => {
+    if (app.menuOpen) return;
+    asking = false;
+    title = "";
+    chosen = null;
+  });
   const recent = $derived(app.recent.filter((d) => d !== app.current));
 </script>
 
