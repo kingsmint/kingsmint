@@ -5,7 +5,7 @@ Changes a user notices, newest first. A release takes its notes from the section
 upgrade` shows these to the agent, which applies them with the owner. Ships in the package: the newest version
 here is the installed version.
 
-## Unreleased
+## 0.2.11
 
 - Overview: the first import into a new ledger, and opening another ledger after a new one, show the numbers; they
   showed "This view broke".
