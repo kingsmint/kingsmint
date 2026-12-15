@@ -5,6 +5,17 @@ Changes a user notices, newest first. A release takes its notes from the section
 upgrade` shows these to the agent, which applies them with the owner. Ships in the package: the newest version
 here is the installed version.
 
+## Unreleased
+
+- Overview: the first import into a new ledger, and opening another ledger after a new one, show the numbers; they
+  showed "This view broke".
+- A task for the agent (Import, Set up) in a new folder waits until you answer whether you trust the folder, and then
+  goes to the agent by itself. Before, you had to click the button again. When you write to the agent first, the task
+  is not sent into your text, and the app says so.
+- The form for a new ledger in the ledger menu starts empty; it kept the name of the last ledger made.
+- "Problems" shows once the agent has stopped working, not halfway through its import. The dot on the ledger's badge
+  shows the check all the time.
+
 ## 0.2.10
 
 - Transactions: the line above the list shows the income and the expenses, the same numbers as the overview's cash flow.

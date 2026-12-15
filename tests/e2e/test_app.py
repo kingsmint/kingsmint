@@ -4,13 +4,14 @@ import datetime as dt
 import random
 import re
 import threading
+import time
 from decimal import Decimal
 from pathlib import Path
 
 import pytest
 from playwright.sync_api import Page, expect
 
-from conftest import load
+from conftest import load, ready
 from kingsmint import sample
 from harness import APP, CommandError, commands_in_main_rs
 
@@ -254,8 +255,9 @@ def test_problems_offer_the_fix(app, page: Page):
     main = app.dir / "main.beancount"
     before = main.read_text()
     main.write_text(before + "\n2025-01-01 * \"Broken\"\n  Assets:Nowhere  10 EUR\n  Expenses:Nowhere\n")
-    # the watcher's ledger-changed: kingsmint check finds the accounts that were never opened
-    expect(page.locator("#check")).to_contain_text(app.t("problems"))
+    # the watcher's ledger-changed: kingsmint check finds the accounts that were never opened. The banner waits until
+    # the agent, which just started, is quiet
+    expect(page.locator("#check")).to_contain_text(app.t("problems"), timeout=15_000)
     page.locator("#check button").click()
     until(page, lambda: app.written().endswith(app.task("fix") + app.task("save") + "\r"), what=app.written)
     main.write_text(before)
@@ -1117,3 +1119,182 @@ def test_account_renamed_from_its_panel(app, page: Page):
     accounts = (app.dir / "accounts.beancount").read_text()
     assert "Assets:Me:Bank:VUB:Reserve" in accounts and "Assets:Me:Bank:VUB:Savings" not in accounts
     expect(page.locator("#inbox button.account", has_text="Reserve")).to_be_visible()
+
+
+def test_first_import_shows_the_overview(harness, page: Page):
+    # a new ledger: no transaction yet, then the import brings them while the overview shows
+    main = harness.dir / "main.beancount"
+    full = main.read_text()
+    main.write_text("\n".join(line for line in full.splitlines() if not line.startswith("include ")) + "\n")
+    load(page, harness)
+    page.locator("#cover").wait_for(state="detached")
+    expect(page.locator("#dashboard")).to_contain_text(harness.t("noData"))
+    # the first check is done: the page shows the ledger without them, not the wait for it
+    expect(page.locator("#switch")).to_have_attribute(
+        "title", re.compile("|".join(re.escape(harness.t(k)) for k in ("ledgerOk", "problems"))), timeout=20_000)
+    page.wait_for_timeout(1000)
+    main.write_text(full)
+    expect(page.locator("#dashboard .tile", has_text=harness.t("cashFlow"))).to_contain_text("€", timeout=20_000)
+    expect(page.locator(".load-error")).to_have_count(0)
+    # and back to none, as a switch to a new ledger
+    main.write_text("\n".join(line for line in full.splitlines() if not line.startswith("include ")) + "\n")
+    expect(page.locator("#dashboard")).to_contain_text(harness.t("noData"), timeout=20_000)
+    expect(page.locator(".load-error")).to_have_count(0)
+
+
+def test_new_ledger_form_starts_empty(app, page: Page):
+    name = page.locator("#menu form input")
+
+    def fill():
+        page.evaluate("e2e.dialog.push('/home/e2e/new')")
+        page.locator("#menu form button[type=submit]").click()
+    page.locator("#switch").click()
+    page.locator("#menu button", has_text=app.t("newLedger")).click()
+    name.fill("T1")
+    fill()
+    # refused: what was typed stays, with the error
+    expect(page.locator("#menu .error")).to_contain_text("new_ledger")
+    expect(name).to_have_value("T1")
+    app.commands["new_ledger"] = lambda **args: str(app.dir)
+    fill()
+    expect(page.locator("#menu")).to_have_count(0)
+    page.locator("#cover").wait_for(state="detached")
+    # made: the next one starts empty
+    page.locator("#switch").click()
+    expect(name).to_have_count(0)
+    page.locator("#menu button", has_text=app.t("newLedger")).click()
+    expect(name).to_have_value("")
+
+
+class Asking:
+    """The page with a Claude Code that asks whether to trust the folder, and the task Import clicked."""
+
+    def __init__(self, harness, page: Page):
+        self.harness, self.page = harness, page
+        harness.agents = ["claude", "codex"]
+        self.agents = {}  # session -> agent
+        self.times = []  # when each text was written
+        say, start, write = harness.say, harness.pty_start, harness.commands["pty_write"]
+
+        def started(agent, **args):
+            session = start(agent=agent, **args)
+            self.agents[session] = agent
+            return session
+
+        def wrote(**args):
+            self.times.append((time.monotonic(), args))
+            return write(**args)
+        harness.say = lambda s: self.draw(b"Yes, I trust this folder\r\n") if self.agents.get(s) == "claude" else say(s)
+        harness.commands |= {"pty_start": started, "pty_write": wrote}
+        load(page, harness)
+        ready(page, harness)
+        add_statements(page, harness, STATEMENTS / "SK6611000000002987654321.csv")
+        self.button = page.locator("wa-button", has_text=harness.t("importWith").split("{")[0].strip()).first
+        self.button.click()
+        expect(page.locator("#agent-note")).to_be_visible()
+        page.wait_for_timeout(4000)  # longer than a task waits for a quiet agent, and than the button rests after a click
+        assert harness.written() == ""  # an Enter would answer the question
+        self.task = harness.task("import") + harness.task("save")
+
+    def draw(self, data: bytes):
+        for session in [s for s, agent in self.agents.items() if agent == "claude"]:
+            self.harness.emit("pty-data", {"session": session, "data": list(data)})
+
+    def trust(self):
+        # the question goes, and the agent asks the terminal what it is: xterm.js's answer is no text of the user
+        self.draw(b"\x1b[2J\x1b[Hready\r\n\x1b[c")
+
+    def written(self, agent="claude") -> list:
+        """(time, text) written to the agent, without the terminal's own answers."""
+        return [(at, a["data"]) for at, a in self.times
+                if self.agents[a["session"]] == agent and not a["data"].startswith("\x1b")]
+
+    def texts(self, agent="claude") -> list[str]:
+        return [text for _, text in self.written(agent)]
+
+
+@pytest.mark.parametrize("answer", ["yes", "no", "another agent"])
+def test_task_waits_for_the_trust_question(harness, page: Page, answer):
+    ask = Asking(harness, page)
+    if answer == "another agent":  # the question stays open; the task goes to the agent in view
+        page.locator("#side-dock button.add").first.click()
+        page.get_by_text("Codex", exact=True).first.click()
+    ask.button.click()  # again: the task still goes once
+    if answer == "another agent":
+        until(page, lambda: ask.texts("codex") == [ask.task, "\r"], what=harness.written)
+    page.wait_for_timeout(2000)
+    if answer == "no":
+        for session in [s for s, agent in ask.agents.items() if agent == "claude"]:
+            harness.emit("pty-exit", session)
+    else:
+        ask.trust()
+    if answer == "yes":
+        until(page, lambda: ask.texts()[-1:] == ["\r"], what=harness.written)
+    page.wait_for_timeout(3500)
+    assert ask.texts() == ([ask.task, "\r"] if answer == "yes" else [])
+
+
+def test_tasks_wait_for_a_trust_question_drawn_again(harness, page: Page):
+    ask = Asking(harness, page)
+    page.locator("wa-button", has_text=harness.t("closeMonth").split("{")[0].strip()).click()
+    page.wait_for_timeout(2000)
+    # the agent clears its screen, and draws the question again a moment later, wrapped in a narrow panel
+    ask.draw(b"\x1b[2J\x1b[H")
+    page.wait_for_timeout(700)
+    ask.draw(b"Yes, I trust this\r\n  folder\r\n")
+    page.wait_for_timeout(4000)
+    assert ask.texts() == []
+    expect(page.locator("#agent-note")).to_be_visible()
+    # answered: both tasks, each its own message
+    ask.trust()
+    until(page, lambda: len(ask.texts()) >= 4, what=harness.written)
+    texts = ask.texts()
+    assert texts[:2] == [ask.task, "\r"] and texts[2].startswith(harness.task("close").split("{month}")[0])
+    assert texts[3:] == ["\r"]
+    assert ask.written()[2][0] - ask.written()[1][0] > 0.5
+
+
+def test_held_task_does_not_join_what_the_user_types(harness, page: Page):
+    ask = Asking(harness, page)
+    ask.trust()
+    page.wait_for_timeout(600)  # the page saw the answer
+    page.locator(".xterm-helper-textarea:visible").first.focus()
+    page.keyboard.type("my draft")
+    expect(page.locator("wa-toast-item")).to_contain_text(harness.t("taskNotSent"))
+    page.wait_for_timeout(1000)
+    assert "".join(ask.texts()) == "my draft"
+
+
+def test_problems_wait_until_the_agent_is_done(app, page: Page):
+    done = threading.Event()
+
+    def work():
+        while not done.wait(0.1):  # as an agent's spinner
+            for session in range(1, 5):
+                app.emit("pty-data", {"session": session, "data": list(b".")})
+    threading.Thread(target=work, daemon=True).start()
+    check = page.locator("#check")
+    page.locator("#side-dock .tab-btn", has_text="Claude Code").click()
+
+    def type_for(seconds, banner):
+        page.locator(".xterm-helper-textarea:visible").first.focus()
+        for _ in range(seconds * 5):
+            page.keyboard.type("a")
+            page.wait_for_timeout(200)
+            assert check.count() == banner
+    try:
+        main = app.dir / "main.beancount"
+        main.write_text(main.read_text() + "\n2025-01-01 * \"Half\"\n  Assets:Nowhere  10 EUR\n  Expenses:Nowhere\n")
+        expect(page.locator("#switch")).to_have_attribute("title", re.compile(app.t("problems")), timeout=15_000)
+        type_for(6, banner=0)  # the next message, while the agent works
+    finally:
+        done.set()
+    expect(check).to_contain_text(app.t("problems"), timeout=10_000)
+    # the agent draws what the user types: that is no work, the banner stays
+    write = app.commands["pty_write"]
+    app.commands["pty_write"] = lambda session, data: (
+        write(session=session, data=data), app.emit("pty-data", {"session": session, "data": list(data.encode())}))
+    type_for(3, banner=1)
+    # into the agent's terminal, not the shell's
+    agents = [args["agent"] for name, args in app.calls if name == "pty_start"]
+    assert {agents[args["session"] - 1] for name, args in app.calls if name == "pty_write"} == {"claude"}

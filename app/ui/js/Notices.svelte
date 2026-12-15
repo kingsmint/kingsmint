@@ -18,7 +18,8 @@
   }
 </script>
 
-{#if app.check}
+<!-- not while an agent works: halfway through an import the check fails, and the agent goes on -->
+{#if app.check && !app.agentBusy}
   <p id="check" class="banner" title={app.check}>
     <span>{t("problems")}</span>
     <button type="button" disabled={fixing} onclick={() => fix()}><wa-icon class="agent-icon" name="sparkles"></wa-icon> {t("fix")}</button>

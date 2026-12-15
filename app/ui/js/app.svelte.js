@@ -31,6 +31,7 @@ export const app = $state({
   check: null, // what `kingsmint check` said: "" when the ledger is fine, null while it is not known
   upgrade: false, // the ledger needs changes of a newer kingsmint (`kingsmint upgrade` lists them)
   agentNote: "", // an agent's question that only the user answers, above the panels
+  agentBusy: false, // an agent in the sidebar works: it wrote in the last 3 s, not only what the user types
   dropping: false, // files are dragged over the window
   popup: null, // the open menu: { kind: "tab", api, x, y, isTerm, isFava, terminals } or { kind: "add", group, side, x, y },
   // { kind: "pin", i, x, y } (a pinned view's menu) or { kind: "pins", x, y } (the pinned views not on the rail)

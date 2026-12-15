@@ -3,9 +3,11 @@
 // tasks for the agent, in the ledger's language: [task, the command in a shell without an agent, version name before]
 
 import { app } from "./app.svelte.js";
-import { tAgent } from "./i18n.js";
+import { t, tAgent } from "./i18n.js";
+import Message from "./Message.svelte";
 import { active, tabs } from "./state.js";
 import { addTab, agentNote, asksTrust, defaultProfile, send, showTab } from "./terminal.js";
+import { toast } from "./toast.js";
 import { rpc } from "./util.js";
 
 export const ACTIONS = {
@@ -29,7 +31,16 @@ export const ask = (act) => tell(...ACTIONS[act]());
 // Enter of the one before: two clicked at once (Import, then Close) both waited for the new tab and reached the agent
 // as one message.
 let last = Promise.resolve();
-export const tell = (task, command, before) => (last = last.catch(() => {}).then(() => write(task, command, before)));
+const queue = (job) => (last = last.catch(() => {}).then(job));
+export const tell = (task, command, before) => queue(() => write(task, command, before));
+// The tasks that wait until the user answers whether their tab's agent may trust the folder: { tab, task }. They are out
+// of the queue, so a task for another agent goes on.
+let held = [];
+// the tab's program started and wrote nothing for `ms`, or 20 s passed
+async function quiet(tab, ms) {
+  for (let i = 0; i < 100 && (!tab.last || Date.now() - tab.last < ms); i++)
+    await new Promise((r) => setTimeout(r, 200));
+}
 async function write(task, command, before) {
   await rpc("versions_save", { message: before }).catch(() => {}); // a point to return to
   // the agent tab in view, else one of the profile for this ledger, else a new one of it
@@ -38,11 +49,40 @@ async function write(task, command, before) {
   if (!tab && profile) tab = addTab({ profile });
   tab ??= tabs.find((t) => t.agent) ?? active ?? addTab({ agent: "" }); // no agent: the command in a shell
   await showTab(tab);
-  for (let i = 0; i < 100 && (!tab.last || Date.now() - tab.last < 1000); i++)
-    await new Promise((r) => setTimeout(r, 200));
+  await quiet(tab, 1000);
   if (!tab.session || (!tab.agent && !command)) return;
-  if (asksTrust(tab)) return agentNote(); // the user answers it first; then the button again
-  await send(tab, tab.agent ? task : command);
+  held = held.filter((h) => h.task !== task); // clicked again: once, where the last click sent it
+  if (!asksTrust(tab)) return submit(tab, tab.agent ? task : command);
+  agentNote();
+  held.push({ tab, task });
+  release(tab);
+}
+// Sends the tab's held tasks once the user trusted the folder. "No" ends the agent, and a closed tab (another ledger
+// opened) leaves `tabs`: the tasks are dropped. An agent draws its screen again, so the question can be gone for a
+// moment: it is looked for again right before each task, as the task's Enter would answer it.
+async function release(tab) {
+  const alive = () => tab.session && tabs.includes(tab);
+  while (alive() && asksTrust(tab)) await new Promise((r) => setTimeout(r, 200));
+  const answered = Date.now();
+  if (alive()) await quiet(tab, 2000); // the agent loads after the answer, silent for about 1 s
+  queue(async () => {
+    const mine = held.filter((h) => h.tab === tab);
+    for (const h of mine) {
+      if (h !== mine[0]) {
+        await new Promise((r) => setTimeout(r, 500)); // the agent takes the task before, then each its own message
+        await quiet(tab, 1000);
+      }
+      if (alive() && asksTrust(tab)) return release(tab);
+      held = held.filter((x) => x !== h);
+      if (!alive()) continue;
+      // the user writes to the agent already: the task would join that text
+      if (tab.typed > answered) toast(Message, { text: t("taskNotSent") }, { duration: 0 });
+      else await submit(tab, h.task);
+    }
+  });
+}
+async function submit(tab, text) {
+  await send(tab, text);
   await new Promise((r) => setTimeout(r, 150));
   await send(tab, "\r");
   tab.term.focus();

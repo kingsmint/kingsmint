@@ -117,9 +117,14 @@ export function makeTab(api, { agent = "", profile = null, conversation = null, 
     opened: false,
     session: null,
     last: 0,
+    typed: 0, // the user's last key or paste
+    worked: 0, // the last output of its work, not what it draws of the user's keys
     unread: false,
   };
-  term.onData((data) => send(tab, data));
+  term.onData((data) => {
+    if (!isReply(data)) tab.typed = Date.now();
+    send(tab, data);
+  });
   // xterm.js sends Enter for Shift+Enter too; an agent takes a line feed (Ctrl+J) as a new line in the message
   term.attachCustomKeyEventHandler((e) => {
     if (e.key !== "Enter" || !e.shiftKey || !tab.agent) return true;
@@ -253,6 +258,9 @@ export function defaultProfile() {
   return profiles()[0]?.id ?? "";
 }
 
+// What xterm.js itself sends with the user's keys: its answers to the program's questions (its attributes, the cursor's
+// place, a mode, a color), the focus and the mouse
+const isReply = (data) => data[0] === "\x1b" && /^(\[[IO<M]|\[[?>]?[\d;]*\$?[cnRtuy]|[P\]])/.test(data.slice(1));
 export const TRUST = /trust (this|the) (folder|directory|workspace)|do you trust/i;
 export function screen(tab) {
   const b = tab.term.buffer.active,
@@ -261,7 +269,7 @@ export function screen(tab) {
   for (let i = b.baseY; i < b.baseY + tab.term.rows; i++) lines.push(b.getLine(i)?.translateToString(true) ?? "");
   return lines.join("\n");
 }
-export const asksTrust = (tab) => !!tab?.agent && tab.opened && TRUST.test(screen(tab));
+export const asksTrust = (tab) => !!tab?.agent && tab.opened && TRUST.test(screen(tab).replace(/\s+/g, " ")); // it may wrap
 export function agentNote() {
   const trust = asksTrust(active);
   app.agentNote = trust ? t("trust", { agent: active.agent }) : "";
@@ -315,6 +323,8 @@ export function initTerminal() {
     if (!tab) return;
     tab.term.write(new Uint8Array(e.payload.data));
     tab.last = Date.now();
+    // an answer to a key does not start the work, but an agent at work goes on while the user types
+    if (tab.last - tab.typed > 500 || tab.last - tab.worked < 1000) tab.worked = tab.last;
     if (!tab.api.isVisible) tab.unread = true;
   });
   listen("pty-exit", (e) => {
@@ -326,7 +336,11 @@ export function initTerminal() {
   // An agent's question that only the user answers: whether to trust the folder (Claude Code, Codex and Cursor ask it
   // in a new folder). The app then explains it in the bar, and sends the agent nothing: its Enter would
   // answer the question, and the default answer exits.
-  setInterval(agentNote, 1000);
+  setInterval(() => {
+    agentNote();
+    // an agent draws its spinner while it works
+    app.agentBusy = tabs.some((t) => t.agent && t.session && Date.now() - t.worked < 3000);
+  }, 1000);
   // after dark.js switched the tokens
   dark.addEventListener("change", () => setTimeout(retheme));
   // xterm measures the font when it opens; measure again once Fira Mono is loaded

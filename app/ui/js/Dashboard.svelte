@@ -381,8 +381,9 @@
   );
   // The charts over periods: the window that ends at the latest period (an older period: a page back from it, as
   // long as the latest window), with the chosen period marked, so a click on a bar does not move or shrink the chart.
-  // `cw`: that answer of the server, `d` while it loads or when it is of another unit.
-  const cw = $derived(charted?.unit === d?.unit ? charted : d);
+  // `cw`: that answer of the server, `d` while it loads, when it is of another unit, or when it has no window: from
+  // before the first import, or of a new ledger open before this one.
+  const cw = $derived(charted?.window && charted.unit === d?.unit ? charted : d);
   const cwFlow = (a) => cw?.flows?.[a] ?? cw?.window?.map(() => 0) ?? [];
   const cwIncome = $derived(cwFlow("Income"));
   const cwExpenses = $derived(cwFlow("Expenses"));
