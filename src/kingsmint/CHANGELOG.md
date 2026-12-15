@@ -5,7 +5,7 @@ Changes a user notices, newest first. A release takes its notes from the section
 upgrade` shows these to the agent, which applies them with the owner. Ships in the package: the newest version
 here is the installed version.
 
-## Unreleased
+## 0.2.10
 
 - Transactions: the line above the list shows the income and the expenses, the same numbers as the overview's cash flow.
   It showed what came in and went out by the sign, so a refund, or cash withdrawn before and paid into a property, read
