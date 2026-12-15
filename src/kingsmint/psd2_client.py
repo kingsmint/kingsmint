@@ -213,6 +213,12 @@ def checkout(price) -> dict:
     return c.http("POST", f"{c.base}/v1/billing/checkout", {"price": price})
 
 
+def cancel_checkout(session_id) -> dict:
+    """Closes the payment page, so that nobody pays on it later: {"status"}, "complete" when it was paid already."""
+    c = Client(server(), None)
+    return c.http("POST", f"{c.base}/v1/billing/checkout/cancel", {"session_id": session_id})
+
+
 def activate(session_id, name) -> dict:
     """One try to join this device to the ledger of a paid checkout; its session id is also the activation code of a
     purchase on the web. {"status": "pending"} while the user pays, else {"status": "active", "plan": plan}."""
@@ -222,6 +228,32 @@ def activate(session_id, name) -> dict:
                {"session_id": session_id, "public_key": b64u(public(key)), "name": name[:64],
                 "signature": b64u(key.sign(f"kingsmint-activate-v1:{session_id}".encode()))})
     return {"status": "pending"} if r.get("status") == "pending" else {"status": "active", "plan": r["plan"]}
+
+
+def ledgers(c=None) -> dict:
+    """The ledgers of this ledger's subscription: {"limit": 3, "ledgers": [{id, added_at, this}]}; none without one."""
+    return (c or client()).call("GET", "/v1/billing/ledgers")
+
+
+def ledger_code() -> dict:
+    """A one-time code that puts another ledger in this one's subscription: {code, expires_in}."""
+    return client().call("POST", "/v1/billing/ledgers/code")
+
+
+def join(code, name) -> dict:
+    """This ledger in the subscription of the ledger that made `code`: {"plan": plan}. A ledger the server knows keeps
+    its phones and its banks."""
+    key, code = device_key(create=True), code.strip()
+    c = Client(server(), key)
+    r = c.http("POST", f"{c.base}/v1/billing/join",
+               {"code": code, "public_key": b64u(public(key)), "name": name[:64],
+                "signature": b64u(key.sign(f"kingsmint-join-v1:{code}".encode()))})
+    return {"plan": r["plan"]}
+
+
+def remove_ledger(ledger_id):
+    """Takes a ledger out of the subscription; its files stay, sync, the banks and the AI end for it."""
+    client().call("DELETE", f"/v1/billing/ledgers/{urllib.parse.quote(ledger_id, safe='')}")
 
 
 def portal(c=None) -> str:

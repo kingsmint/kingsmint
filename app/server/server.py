@@ -577,18 +577,27 @@ def make_app(ledger: Path, ui: Path):
     # then asks billing_activate until the payment is there. A purchase on the web gives its session id as a code.
     def billing_status() -> dict:
         """The ledger's `plan` (None: no subscription) and `features` (None: unknown, a server without plans or no
-        answer, which hides nothing); `error` when the server did not answer."""
+        answer, which hides nothing); `error` when the server did not answer. `join`: the ledger's kingsmint can join
+        another ledger's subscription; `shared`: the subscription's ledgers (psd2_client.ledgers), None: not known."""
         s = psd2_status()
         if not s.get("available") or not hasattr(psd2_client, "account"):  # the ledger's kingsmint is older
             return {"available": False}
+        known = {"available": True, "join": hasattr(psd2_client, "join"), "shared": None}
         if not s.get("fingerprint"):
-            return {"available": True, "plan": None, "features": []}
+            return {**known, "plan": None, "features": []}
         try:
-            return {"available": True, **psd2_client.account()}
+            c = psd2_client.client()
+            known.update(psd2_client.account(c))
         except psd2_client.Psd2Error as e:
             if "does not know this device" in str(e):  # a key without a subscription
-                return {"available": True, "plan": None, "features": []}
-            return {"available": True, "plan": None, "features": None, "error": str(e)}
+                return {**known, "plan": None, "features": []}
+            return {**known, "plan": None, "features": None, "error": str(e)}
+        if known["join"]:
+            try:
+                known["shared"] = psd2_client.ledgers(c)
+            except psd2_client.Psd2Error:  # an older server, or one without Stripe: the plan shows without the list
+                pass
+        return known
 
     def billing_server():
         if not (psd2_client.folder() / "server.json").exists():  # the first purchase: kingsmint's server
@@ -602,11 +611,26 @@ def make_app(ledger: Path, ui: Path):
         billing_server()
         return psd2_client.checkout(price)
 
+    def billing_cancel(session_id: str) -> dict:
+        return psd2_client.cancel_checkout(session_id)
+
+    # the kind of computer, not its name ("Janas-MacBook-Pro.local"): the server keeps it, and its operator could read it
+    computer = {"Darwin": "Mac"}.get(platform.system(), platform.system() or "desktop")
+
     def billing_activate(session_id: str) -> dict:
         billing_server()
-        # the kind of computer, not its name ("Janas-MacBook-Pro.local"): the server keeps it, and its operator could read it
-        system = platform.system()
-        return psd2_client.activate(session_id, "Mac" if system == "Darwin" else system or "desktop")
+        return psd2_client.activate(session_id, computer)
+
+    # several ledgers on one subscription: a code made in one of them, entered in another
+    def billing_code() -> dict:
+        return psd2_client.ledger_code()
+
+    def billing_join(code: str) -> dict:
+        billing_server()
+        return psd2_client.join(code, computer)
+
+    def billing_remove(ledger_id: str) -> None:
+        psd2_client.remove_ledger(ledger_id)
 
     def billing_portal() -> dict:
         return {"url": psd2_client.portal()}
@@ -871,7 +895,9 @@ def make_app(ledger: Path, ui: Path):
                          "psd2_connect": psd2_connect, "psd2_complete": psd2_complete, "psd2_sync": psd2_sync,
                          "billing_status": billing_status, "billing_plans": billing_plans,
                          "billing_checkout": billing_checkout, "billing_activate": billing_activate,
-                         "billing_portal": billing_portal,
+                         "billing_cancel": billing_cancel,
+                         "billing_portal": billing_portal, "billing_code": billing_code, "billing_join": billing_join,
+                         "billing_remove": billing_remove,
                          "accounts_overview": accounts_overview, "psd2_add_accounts": psd2_add_accounts,
                          "import_statements": import_statements,
                          "account_documents": account_documents, "account_rename": account_rename,

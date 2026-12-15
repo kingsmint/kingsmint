@@ -5,6 +5,16 @@ Changes a user notices, newest first. A release takes its notes from the section
 upgrade` shows these to the agent, which applies them with the owner. Ships in the package: the newest version
 here is the installed version.
 
+## Unreleased
+
+- One subscription covers up to three ledgers. In the settings of a ledger that has it, Add a ledger makes a code for ten
+  minutes; in the other ledger, Use another ledger's subscription takes it. The limits for the banks and the AI assistant
+  count for all of them together. A ledger can be removed again: its data stays on the computer, and only the phone app,
+  the banks and the AI assistant of the subscription stop for it. The server then knows that the ledgers share a
+  subscription; it still cannot read them, and they do not see each other's data.
+- The subscription dialog promises the free days only to a new ledger. One whose subscription ended, or that left one,
+  pays from the first day.
+
 ## 0.2.10
 
 - Transactions: the line above the list shows the income and the expenses, the same numbers as the overview's cash flow.

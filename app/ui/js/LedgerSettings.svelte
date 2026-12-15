@@ -8,6 +8,7 @@
   import { accountLabel } from "./accounts.js";
   import { tell } from "./tasks.js";
   import Phones from "./Phones.svelte";
+  import SubscriptionLedgers from "./SubscriptionLedgers.svelte";
   import { rpc } from "./util.js";
 
   let data = $state(null); // { settings, locales, accounts }
@@ -132,11 +133,16 @@
       <div class="wa-cluster wa-gap-s">
         {#if none}
           <wa-button variant="brand" onclick={() => (banks.offer = true)}>{t("billingSubscribe")}</wa-button>
+          {#if banks.account.join}
+            <wa-button onclick={() => (banks.offer = "code")}>{t("billingUseOther")}</wa-button>
+          {/if}
         {/if}
-        {#if plan && plan !== "owner"}
+        <!-- an empty list: the ledger left its subscription, so it has no page at Stripe -->
+        {#if plan && plan !== "owner" && banks.account.shared?.ledgers.length !== 0}
           <wa-button onclick={() => openPortal().catch((e) => (error = String(e)))}>{t("billingManage")}</wa-button>
         {/if}
       </div>
+      <SubscriptionLedgers />
       {#if banks.account.error}<p class="error">{banks.account.error}</p>{/if}
     </div>
   {/if}

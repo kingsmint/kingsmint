@@ -1,10 +1,11 @@
 <!-- The subscription: Subscribe in the settings, or "Connect a bank" without a plan that has the banks (banks.offer
      is "banks": the dialog says first that they are coming). Two plans side by side, a year or a month; a founding
      member's price, when Stripe has one, in place of the year's. The payment page opens in the system browser and the
-     dialog waits until the payment is there. A purchase on kingsmint.org gives an activation code, behind a link. -->
+     dialog waits until the payment is there. A purchase on kingsmint.org gives an activation code, behind a link.
+     With banks.offer "code" it has only the field for a code made in another ledger (SubscriptionLedgers.svelte). -->
 <script>
   import { app } from "./app.svelte.js";
-  import { activate, banks, subscribe } from "./banks.svelte.js";
+  import { activate, banks, cancelPayment, subscribe } from "./banks.svelte.js";
   import { t } from "./i18n.js";
   import { rpc } from "./util.js";
 
@@ -21,7 +22,8 @@
   const unknown = $derived(!!banks.account?.error); // the server did not answer: the ledger may have a subscription
 
   $effect(() => {
-    if (!banks.offer || owned || unknown || plans) return;
+    if (!banks.offer) code = error = ""; // closed: nothing of this attempt in the next one
+    if (!banks.offer || banks.offer === "code" || owned || unknown || plans) return;
     rpc("billing_plans")
       .then((p) => ((plans = p), (off = false), (error = "")))
       .catch((e) => ((off = /HTTP 404/.test(e)), (error = off ? "" : String(e))));
@@ -55,9 +57,16 @@
   function closed(e) {
     if (e.target !== e.currentTarget) return;
     banks.offer = false;
-    banks.paying = null;
+    cancelPayment().catch(() => {}); // paid, but not turned on: the page after the payment has the code
   }
 </script>
+
+{#snippet codeForm(label, hint)}
+  <form class="wa-flank:end wa-gap-s" onsubmit={(e) => (e.preventDefault(), run(() => activate(code)))}>
+    <wa-input {label} {hint} value={code} oninput={(e) => (code = e.target.value ?? "")} autocomplete="off"></wa-input>
+    <wa-button type="submit" disabled={busy || !code.trim()}>{t("billingActivate")}</wa-button>
+  </form>
+{/snippet}
 
 {#if banks.offer}
 <wa-dialog label={t("billingHead")} open onwa-after-hide={closed} style="--width: 36rem">
@@ -69,6 +78,9 @@
       <p class="error">{banks.account.error}</p>
     {:else if banks.paying}
       <p>{t("billingWaiting")}</p>
+    {:else if banks.offer === "code"}
+      <p>{t("billingOtherLead")}</p>
+      {@render codeForm(t("billingLedgerCode"), t("billingLedgerCodeHint"))}
     {:else if off}
       <p>{t("billingLead")}</p>
       <p class="note">{t("billingOff")}</p>
@@ -98,13 +110,11 @@
             {/if}
           {/each}
         </div>
-        {#if chosen?.trial_days}<p class="muted">{t("billingTrial", { n: chosen.trial_days })}</p>{/if}
+        <!-- a ledger the server knows ("none") pays from the first day -->
+        {#if chosen?.trial_days && !banks.account?.plan}<p class="muted">{t("billingTrial", { n: chosen.trial_days })}</p>{/if}
       {/if}
       {#if withCode}
-        <form class="wa-flank:end wa-gap-s" onsubmit={(e) => (e.preventDefault(), run(() => activate(code)))}>
-          <wa-input label={t("billingCode")} hint={t("billingCodeHint")} value={code} oninput={(e) => (code = e.target.value ?? "")} autocomplete="off"></wa-input>
-          <wa-button type="submit" disabled={busy || !code.trim()}>{t("billingActivate")}</wa-button>
-        </form>
+        {@render codeForm(t("billingCode"), t("billingCodeHint"))}
       {:else}
         <button type="button" class="link" onclick={() => (withCode = true)}>{t("billingHaveCode")}</button>
       {/if}
@@ -112,8 +122,8 @@
     {#if error}<p class="error">{error}</p>{/if}
   </div>
   {#if banks.paying}
-    <wa-button slot="footer" onclick={() => (banks.paying = null)}>{t("cancel")}</wa-button>
-  {:else if !owned && !unknown && chosen}
+    <wa-button slot="footer" onclick={() => run(cancelPayment)}>{t("cancel")}</wa-button>
+  {:else if !owned && !unknown && chosen && banks.offer !== "code"}
     <wa-button slot="footer" variant="brand" loading={busy} onclick={() => run(() => subscribe(chosen.price))}>{t("billingSubscribe")}</wa-button>
   {:else}
     <wa-button slot="footer" variant="brand" onclick={() => (banks.offer = false)}>{t("understood")}</wa-button>

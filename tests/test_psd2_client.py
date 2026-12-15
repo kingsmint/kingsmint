@@ -63,7 +63,14 @@ class Fake(BaseHTTPRequestHandler):
             return self.reply(200, [{"price": "kingsmint_year", "plan": "kingsmint", "name": "Kingsmint", "amount": 4900,
                                      "currency": "eur", "interval": "year", "trial_days": 30}])
         assert self.authorized()
+        if self.path == "/v1/billing/ledgers":
+            return self.reply(200, {"limit": 3, "ledgers": [{"id": "l-1", "added_at": "2026-12-01T00:00:00Z", "this": True}]})
         self.reply(200, [{"id": "p:BANK_X", "name": "Example Bank", "bic": "EXAMSKBX"}])
+
+    def do_DELETE(self):
+        assert self.authorized()
+        Fake.log.append((self.path, None))
+        self.reply(200, {"ok": True})
 
     def do_POST(self):
         b = self.body()
@@ -81,6 +88,8 @@ class Fake(BaseHTTPRequestHandler):
         if self.path == "/v1/billing/checkout":
             assert b == {"price": "kingsmint_year"}
             return self.reply(200, {"url": "https://checkout.test/pay", "session_id": "cs_test_1"})
+        if self.path == "/v1/billing/checkout/cancel":
+            return self.reply(200, {"status": "expired"} if b == {"session_id": "cs_test_1"} else {})
         if self.path == "/v1/billing/activate":
             key = Ed25519PublicKey.from_public_bytes(unb64u(b["public_key"]))
             key.verify(unb64u(b["signature"]), f"kingsmint-activate-v1:{b['session_id']}".encode())
@@ -90,7 +99,16 @@ class Fake(BaseHTTPRequestHandler):
                 return self.reply(202, {"status": "pending"})
             Fake.allowed.add(base64.urlsafe_b64encode(hashlib.sha256(unb64u(b["public_key"])).digest()).rstrip(b"=").decode())
             return self.reply(201, {"fingerprint": "fp", "plan": "kingsmint"})
+        if self.path == "/v1/billing/join":
+            key = Ed25519PublicKey.from_public_bytes(unb64u(b["public_key"]))
+            key.verify(unb64u(b["signature"]), f"kingsmint-join-v1:{b['code']}".encode())
+            if b["code"] != "code-1":
+                return self.reply(401, {"error": "unknown or expired code"})
+            Fake.allowed.add(base64.urlsafe_b64encode(hashlib.sha256(unb64u(b["public_key"])).digest()).rstrip(b"=").decode())
+            return self.reply(201, {"fingerprint": "fp", "plan": "kingsmint"})
         assert self.authorized()
+        if self.path == "/v1/billing/ledgers/code":
+            return self.reply(200, {"code": "code-1", "expires_in": 600})
         if self.path == "/v1/billing/portal":
             return self.reply(200, {"url": "https://billing.test/session"})
         if self.path == "/v1/psd2/consents":
@@ -358,6 +376,7 @@ def test_subscribe_activate_portal(server, tmp_path):
     assert psd2_client.plans()[0]["price"] == "kingsmint_year"
     r = psd2_client.checkout("kingsmint_year")  # no key yet: without a sign-in
     assert r == {"url": "https://checkout.test/pay", "session_id": "cs_test_1"}
+    assert psd2_client.cancel_checkout("cs_test_1") == {"status": "expired"}
     assert not any(p == "/v1/auth/challenge" for p, _ in Fake.log)
     Fake.paying = 1
     assert psd2_client.activate(" cs_test_1 ", "desk") == {"status": "pending"}
@@ -367,6 +386,17 @@ def test_subscribe_activate_portal(server, tmp_path):
     Fake.log.clear()
     assert psd2_client.checkout("kingsmint_year")["session_id"] == "cs_test_1"  # subscribing again: signed in
     assert [p for p, _ in Fake.log][-1] == "/v1/billing/checkout" and Fake.log[0][0] == "/v1/auth/challenge"
+
+
+def test_a_ledger_joins_anothers_subscription(server, tmp_path):
+    psd2_client.set_server(server.pop("url"))
+    with pytest.raises(psd2_client.Psd2Error, match="HTTP 401 unknown or expired code"):
+        psd2_client.join("used", "Mac")
+    assert psd2_client.join(" code-1\n", "Mac") == {"plan": "kingsmint"}  # a new device key, and the code as pasted
+    assert psd2_client.ledgers()["ledgers"][0]["this"]
+    assert psd2_client.ledger_code() == {"code": "code-1", "expires_in": 600}
+    psd2_client.remove_ledger("l/2")
+    assert Fake.log[-1][0] == "/v1/billing/ledgers/l%2F2"
 
 
 def test_hint_names_a_balance_not_final():

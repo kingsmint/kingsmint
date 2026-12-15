@@ -1067,6 +1067,129 @@ def test_settings_without_a_subscription(app, page: Page):
     expect(dialog).not_to_contain_text(app.t("billingOff"))
 
 
+def test_one_subscription_for_several_ledgers(app, page: Page):
+    """A ledger without a subscription takes another one's with a code; then it makes a code itself, removes the other
+    ledger after a yes, and sees what is left of it once it was removed."""
+    ids, calls, refuse = [], [], ["POST /v1/billing/join: HTTP 401 unknown or expired code"]
+    other = {"id": "l-other", "added_at": "2026-12-01T10:00:00Z", "this": False}
+
+    def status():
+        me = {"id": "l-me", "added_at": "2026-12-02T10:00:00Z", "this": True}
+        return {"available": True, "join": True, "plan": "kingsmint" if ids else None, "features": ["sync"] if ids else [],
+                "shared": {"limit": 3, "ledgers": [{"l-me": me, "l-other": other}[i] for i in ids]} if ids else None}
+
+    def join(code):
+        calls.append(code)
+        if refuse:
+            raise ValueError(refuse.pop())
+        ids.extend(["l-other", "l-me"])
+    app.methods.update(billing_status=status, billing_join=join, billing_code=lambda: {"code": "CODE-123", "expires_in": 600},
+                       billing_remove=lambda ledger_id: ids.remove(ledger_id))
+    page.reload()
+    page.locator("#cover").wait_for(state="detached")
+    expect(page.locator(".tile strong").first).to_have_text(re.compile(r"\d\s€$"))
+    page.locator("#show-settings").click()
+    settings = page.locator("#settings-ledger")
+    use = settings.locator("wa-button", has_text=app.t("billingUseOther"))
+    dialog = page.locator("wa-dialog[open]")
+    use.click()
+    dialog.locator("wa-input input").fill("used-code")
+    dialog.locator("wa-button", has_text=app.t("billingActivate")).click()
+    expect(dialog.locator(".error")).to_have_text(app.t("billingCodeWrong"))
+    dialog.locator("wa-button", has_text=app.t("understood")).click()
+    expect(dialog).to_have_count(0)
+    use.click()  # again: nothing of the last attempt
+    expect(dialog.locator(".error")).to_have_count(0)
+    expect(dialog.locator("wa-input input")).to_have_value("")
+    dialog.locator("wa-input input").fill("good-code")
+    dialog.locator("wa-button", has_text=app.t("billingActivate")).click()
+    expect(dialog).to_have_count(0)
+    assert calls == ["used-code", "good-code"]
+
+    rows = settings.locator("tr", has=page.locator("wa-button", has_text=app.t("billingRemove")))
+    expect(rows).to_have_count(2)
+    expect(rows.nth(0)).to_contain_text(app.t("billingLedgerUnnamed"))  # not opened on this computer
+    expect(rows.nth(1)).to_contain_text("ledger")  # the folder's name
+    expect(rows.nth(1)).to_contain_text(app.t("billingThisLedger"))
+    expect(use).to_have_count(0)
+    settings.locator("wa-button", has_text=app.t("billingAddLedger")).click()
+    expect(dialog.locator("wa-input input")).to_have_value("CODE-123")
+    dialog.locator("wa-button", has_text=app.t("close")).click()
+    expect(dialog).to_have_count(0)
+
+    page.once("dialog", lambda d: d.dismiss())
+    rows.nth(0).locator("wa-button").click()
+    page.wait_for_timeout(300)
+    assert ids == ["l-other", "l-me"]
+    page.once("dialog", lambda d: d.accept())
+    rows.nth(0).locator("wa-button").click()
+    expect(rows).to_have_count(0)  # one ledger: no list, and nothing to remove
+    assert ids == ["l-me"]
+
+
+def test_cancel_closes_the_payment_page(app, page: Page):
+    """Cancel while the app waits for the payment closes the page at Stripe; one that was paid already counts."""
+    cancelled, paid = [], []
+    price = {"price": "kingsmint_year", "plan": "kingsmint", "name": "Kingsmint", "amount": 4900, "currency": "eur", "interval": "year", "trial_days": 0}
+    app.methods.update(
+        billing_status=lambda: {"available": True, "plan": "kingsmint" if paid == ["on"] else None, "features": []},
+        billing_plans=lambda: [price], billing_checkout=lambda price: {"url": "https://checkout.test/pay", "session_id": "cs_test_1"},
+        billing_cancel=lambda session_id: (cancelled.append(session_id), {"status": "complete" if paid else "expired"})[1],
+        billing_activate=lambda session_id: (paid.__setitem__(0, "on"), {"status": "active"})[1] if paid and cancelled[1:] else {"status": "pending"})
+    page.reload()
+    page.locator("#cover").wait_for(state="detached")
+    expect(page.locator(".tile strong").first).to_have_text(re.compile(r"\d\s€$"))
+    page.locator("#show-settings").click()
+    page.locator("#settings-ledger wa-button", has_text=app.t("billingSubscribe")).click()
+    dialog = page.locator("wa-dialog[open]")
+    for n in (1, 2):
+        dialog.locator("wa-button", has_text=app.t("billingSubscribe")).click()
+        expect(dialog).to_contain_text(app.t("billingWaiting"))
+        if n == 2:
+            paid.append("yes")
+        dialog.locator("wa-button", has_text=app.t("cancel")).click()
+        until(page, lambda: cancelled == ["cs_test_1"] * n)
+    expect(dialog).to_have_count(0)
+    expect(page.locator("#settings-ledger")).to_contain_text("Kingsmint")
+    assert paid == ["on"]
+
+
+@pytest.mark.parametrize("plan", [None, "none"])
+def test_the_free_days_show_only_to_a_new_ledger(app, page: Page, plan):
+    """"none": the server knows the ledger, which had a subscription or left one, and gives it no second trial."""
+    price = {"price": "kingsmint_year", "plan": "kingsmint", "name": "Kingsmint", "amount": 4900, "currency": "eur", "interval": "year", "trial_days": 30}
+    app.methods.update(billing_status=lambda: {"available": True, "plan": plan, "features": []}, billing_plans=lambda: [price])
+    page.reload()
+    page.locator("#cover").wait_for(state="detached")
+    expect(page.locator(".tile strong").first).to_have_text(re.compile(r"\d\s€$"))
+    page.locator("#show-settings").click()
+    page.locator("#settings-ledger wa-button", has_text=app.t("billingSubscribe")).click()
+    dialog = page.locator("wa-dialog[open]")
+    expect(dialog.locator("button.plan")).to_have_count(1)
+    expect(dialog.get_by_text(app.t("billingTrial").replace("{n}", "30"))).to_have_count(0 if plan else 1)
+
+
+def test_a_timed_out_payment_page_closes_before_another_one(app, page: Page):
+    """The page closes after the 10 minutes of waiting: with a second one open, both could be paid."""
+    cancelled = []
+    price = {"price": "kingsmint_year", "plan": "kingsmint", "name": "Kingsmint", "amount": 4900, "currency": "eur", "interval": "year", "trial_days": 0}
+    app.methods.update(
+        billing_status=lambda: {"available": True, "plan": None, "features": []}, billing_plans=lambda: [price],
+        billing_checkout=lambda price: {"url": "https://checkout.test/pay", "session_id": "cs_test_1"}, billing_activate=lambda session_id: {"status": "pending"},
+        billing_cancel=lambda session_id: (cancelled.append(session_id), {"status": "expired"})[1])
+    page.reload()
+    page.locator("#cover").wait_for(state="detached")
+    expect(page.locator(".tile strong").first).to_have_text(re.compile(r"\d\s€$"))
+    page.locator("#show-settings").click()
+    page.locator("#settings-ledger wa-button", has_text=app.t("billingSubscribe")).click()
+    dialog = page.locator("wa-dialog[open]")
+    dialog.locator("wa-button", has_text=app.t("billingSubscribe")).click()
+    expect(dialog).to_contain_text(app.t("billingWaiting"))
+    page.evaluate("() => { const now = Date.now; Date.now = () => now() + 11 * 60000; }")
+    expect(dialog.locator(".error")).to_have_text(app.t("billingTimeout"), timeout=10_000)
+    assert cancelled == ["cs_test_1"]
+
+
 def test_long_list_shows_more(app, page: Page):
     # all of the sample's transactions: 500 rows, then more on a click
     page.locator("#show-txns").click()

@@ -6,6 +6,7 @@
 import { app } from "./app.svelte.js";
 import { t } from "./i18n.js";
 import { refreshInbox } from "./inbox.js";
+import { basename } from "./ledger.js";
 import { invoke, rpc } from "./util.js";
 
 const WAIT = 10 * 60_000; // as long as the server keeps the bank's answer
@@ -14,7 +15,7 @@ export const SOON = 14; // days before a consent ends that the page warns
 
 export const banks = $state({
   status: null, // psd2_status: { available, server, fingerprint, consents, banks, default_server }
-  account: null, // billing_status: { available, plan, features, error }
+  account: null, // billing_status: { available, plan, features, error, join, shared }
   paying: null, // a payment page is open: { session_id, until }
   accounts: [], // accounts_overview: [{ account, currency, balance, iban, closed }]
   error: "",
@@ -26,7 +27,7 @@ export const banks = $state({
   syncOpen: false, // the update dialog shows
   connectOpen: false, // the connect dialog shows
   renew: null, // the consent the connect dialog renews: { file, bank, bank_id }
-  offer: false, // the subscription note shows
+  offer: false, // the subscription note shows; "banks" or "code": what it starts with
   waiting: null, // { bank, consent_id, link, until }
   viewer: null, // the statement viewer: { account, list (statements, oldest first), index }
   kept: null, // the ledger whose last update (sync, results) was restored
@@ -60,7 +61,26 @@ function restore() {
   banks.results = today ? k.results : {};
 }
 
+// The names of a subscription's ledgers stay on this computer: the server knows only their ids, so each ledger opened
+// here leaves its folder's name for the list of the others.
+const nameKey = (id) => `km-ledger-name:${id}`;
+export function ledgerName(id) {
+  try {
+    return localStorage.getItem(nameKey(id));
+  } catch {
+    return null;
+  }
+}
+function keepName(dir, account) {
+  const id = account?.shared?.ledgers.find((l) => l.this)?.id;
+  if (!id || app.current !== dir) return; // another ledger was opened meanwhile
+  try {
+    localStorage.setItem(nameKey(id), basename(dir));
+  } catch {}
+}
+
 export async function loadBanks() {
+  const dir = app.current;
   if (banks.kept !== app.current) restore();
   try {
     const [status, accounts, account] = await Promise.all([
@@ -70,6 +90,7 @@ export async function loadBanks() {
     ]);
     banks.status = status;
     banks.account = account;
+    keepName(dir, account);
     banks.accounts = accounts;
     banks.error = "";
   } catch (e) {
@@ -177,7 +198,10 @@ export async function subscribe(price) {
         await loadBanks();
         return true;
       }
-      if (Date.now() > p.until) throw new Error(t("billingTimeout"));
+      if (Date.now() > p.until) {
+        if (await cancelPayment()) return true; // paid in the last moment; else the page closes before a next one opens
+        throw new Error(t("billingTimeout"));
+      }
       await new Promise((ok) => setTimeout(ok, POLL));
     }
     return false;
@@ -186,11 +210,51 @@ export async function subscribe(price) {
   }
 }
 
-// The activation code of a purchase on the web (its checkout's session id).
+// The server's refusals about a subscription's ledgers, in the app's words.
+const REFUSALS = [
+  [/HTTP 401/, "billingCodeWrong"],
+  [/has a subscription already/, "billingHas"],
+  [/the most it can have/, "billingFull"],
+  [/together the ledgers would connect/, "billingBanksFull"],
+  [/has ended/, "billingEnded"],
+  [/HTTP 404/, "billingOff"],
+];
+export const refusal = (e) => {
+  const key = REFUSALS.find(([re]) => re.test(String(e)))?.[1];
+  return key ? t(key) : String(e);
+};
+
+// Puts the ledger in the subscription of the ledger that made the code.
+async function join(code) {
+  try {
+    await rpc("billing_join", { code });
+  } catch (e) {
+    await loadBanks();
+    // the answer got lost, but the ledger is in: a second try would only say that the code was used
+    if (banks.account?.plan && banks.account.plan !== "none" && !/HTTP \d/.test(String(e))) return true;
+    throw new Error(refusal(e));
+  }
+  await loadBanks();
+  return true;
+}
+
+// The activation code of a purchase on the web (its checkout's session id), or a code made in another ledger.
 export async function activate(code) {
+  if (!/^\s*cs_/.test(code)) return join(code);
   if ((await rpc("billing_activate", { session_id: code })).status === "pending") throw new Error(t("billingPending"));
   await loadBanks();
   return true;
+}
+
+// Cancel while the app waits for a payment: the page closes too, so nobody pays on it later, beside another subscription.
+// True when it was paid already: then the subscription is on.
+export async function cancelPayment() {
+  const session_id = banks.paying?.session_id;
+  banks.paying = null;
+  if (!session_id) return false;
+  // no network, or an older server: the page stays open
+  const r = await rpc("billing_cancel", { session_id }).catch(() => null);
+  return r?.status === "complete" && activate(session_id);
 }
 
 export async function openPortal() {
