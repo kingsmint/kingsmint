@@ -3,11 +3,11 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Kingsmint</title>
-<meta name="description" content="Add your bank statements and see where your money goes. Personal and business.">
+<title>Kingsmint: see where your money goes</title>
+<meta name="description" content="Add your bank statements and see where your money goes, what you own and how long it lasts. Free, with no sign-up.">
 <meta property="og:type" content="website">
 <meta property="og:title" content="Kingsmint: see where your money goes">
-<meta property="og:description" content="Add your bank statements and see where your money goes. Personal and business.">
+<meta property="og:description" content="Add your bank statements and see where your money goes, what you own and how long it lasts. Free, with no sign-up.">
 <meta property="og:image" content="https://kingsmint.org/img/og-en.jpg">
 <meta property="og:url" content="https://kingsmint.org/">
 <meta property="og:locale" content="en_US">
@@ -17,185 +17,141 @@
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="style.css">
 <script type="module" src="horizon.js"></script>
+<script type="module" src="films.js"></script>
 </head>
 <body>
-<nav class="lang" aria-label="Language"><span>EN</span><a href="sk/" lang="sk" hreflang="sk">SK</a></nav>
-<main>
+<div class="hero">
+  <nav class="top">
+    <a class="brand" href="./"><img src="icon.svg" alt="" width="32" height="32">Kingsmint</a>
+    <span class="menu"><a href="#questions">Videos</a><a href="#how">How it works</a><a href="#price">Price</a><a href="#download">Download</a></span>
+    <span class="lang" role="group" aria-label="Language"><span>EN</span><a href="sk/" lang="sk" hreflang="sk">SK</a></span>
+  </nav>
   <header>
-    <img src="icon.svg" alt="">
-    <h1>Kingsmint</h1>
-    <p class="tagline">Add your bank statements and see where your money goes. Personal and business.<br>AI sorts the payments, Kingsmint checks the totals.</p>
-    <div class="computer">
+    <div>
+      <h1>See where <em>your money</em> goes.</h1>
+      <p class="lead">Add your bank statements. Kingsmint turns them into an overview: what you spend, what you own and how long it lasts.</p>
       <div class="buttons">
-        <a class="button" id="download-mac" href="https://github.com/kingsmint/kingsmint/releases/latest">Download for macOS</a>
-        <a class="button" id="download-win" href="https://github.com/kingsmint/kingsmint/releases/latest" hidden>Download for Windows</a>
-        <a class="button secondary" href="demo/">Try it with sample statements</a>
+        <a class="button" id="get" href="#download">Download for free</a>
+        <a class="button secondary" href="https://demo.kingsmint.app/?lang=en">Try it in the browser</a>
       </div>
-      <p class="note" id="windows-note" hidden>Windows shows a warning because the installer is not signed yet. Click More info, then Run anyway. Windows on ARM? Get <a id="download-arm" href="#">this version</a>.</p>
+      <p class="note">Mac, Windows and Linux. No sign-up.</p>
     </div>
-    <div class="phone">
-      <div class="buttons">
-        <a class="button" id="send" href="mailto:?subject=Kingsmint&amp;body=https://kingsmint.org/">Send me the link</a>
-        <a class="button secondary" href="demo/">See the example</a>
-      </div>
-      <p class="note">Kingsmint is an app for your computer. Send yourself the link and open it there.</p>
-    </div>
-    <p class="need">The app is free. You can look at the sample in it right away. For your own statements you need a Claude or ChatGPT subscription.</p>
-    <p class="note">Made by <a href="#who">Tomáš Drenčák</a>. The source code is <a href="https://github.com/kingsmint/kingsmint">public</a>.</p>
+    <video class="device" id="film" muted loop playsinline preload="none" width="540" height="960" poster="img/hero-en.jpg" src="https://videos.kingsmint.org/en/hero.mp4" aria-label="The app: spending on food compared with a usual month"></video>
   </header>
-
-  <figure class="hero-shot"><picture><source media="(max-width: 700px)" srcset="img/answer-en.webp" width="840" height="970"><img src="img/overview-en.webp" width="1800" height="1125" alt="A month in Kingsmint, and the AI answering that the trip to Salzburg cost €612.80."></picture><figcaption>Example: the trip to Salzburg cost €612.80.</figcaption></figure>
-
-  <h2>What it can answer</h2>
-  <div class="features two">
-    <div class="feature">
-      <h3>How much was our holiday?</h3>
-      <p>Accommodation, fuel, tolls, shops and restaurants together.</p>
+</div>
+<main>
+  <section id="questions">
+    <h2>One question, twenty seconds</h2>
+    <p>The numbers in the videos are made up. The questions are everyone’s.</p>
+    <div class="films">
+      <a class="film" href="https://videos.kingsmint.org/en/rok-volna.mp4"><span class="cover"><img src="img/films/en/rok-volna.webp" width="640" height="800" alt="" loading="lazy"></span><span><h3>“Boss, I need a year off.”</h3><p>See how many months you can go without a salary, with your investments and without them.</p><small>17 s</small></span></a>
+      <a class="film" href="https://videos.kingsmint.org/en/viac-nez-zvycajne.mp4"><span class="cover"><img src="img/films/en/viac-nez-zvycajne.webp" width="640" height="800" alt="" loading="lazy"></span><span><h3>€370 on food. Is that a lot?</h3><p>The sum alone does not say. Kingsmint compares it with what you usually spend on food.</p><small>16 s</small></span></a>
+      <a class="film" href="https://videos.kingsmint.org/en/kamarat-uz-vratil.mp4"><span class="cover"><img src="img/films/en/kamarat-uz-vratil.webp" width="640" height="800" alt="" loading="lazy"></span><span><h3>“What do I still owe you?”</h3><p>You lent money to a friend, who pays it back in parts. You see each payment and what is left.</p><small>22 s</small></span></a>
     </div>
-    <div class="feature">
-      <h3>How long can I live without income?</h3>
-      <p>From your savings and what you really spend.</p>
+    <p class="more">More videos by topic:</p>
+    <p class="topics"><a href="videos/#spending">Spending</a><a href="videos/#wealth">Net worth and investments</a><a href="videos/#mortgage">Mortgage and rent</a><a href="videos/#plan">Reserve and plan</a></p>
+  </section>
+
+  <section>
+    <h2>All your money on three screens</h2>
+    <div class="screen">
+      <div><p class="kicker">Overview</p><h3>Was this a normal month?</h3><p>Each category shows what you usually spend. You notice at once what is different.</p></div>
+      <img src="img/overview-en.webp" width="1800" height="1125" alt="A month: net worth, cash flow, savings rate, runway and expenses by category" loading="lazy">
     </div>
-    <div class="feature">
-      <h3>What does the cottage cost us?</h3>
-      <p>Energy, water and internet, apart from your home.</p>
+    <div class="screen">
+      <div><p class="kicker">Net worth</p><h3>How much do I have in total?</h3><p>Accounts, investments, home, car, loans and the mortgage. Each month you see why the sum changed.</p></div>
+      <img src="img/wealth-en.webp" width="1800" height="1125" alt="Net worth by month, money, investments and property" loading="lazy">
     </div>
-    <div class="feature">
-      <h3>How much does Peter still owe me?</h3>
-      <p>Money lent and paid back, in one place.</p>
+    <div class="screen">
+      <div><p class="kicker">Plan</p><h3>When will I work only if I want to?</h3><p>The estimate starts from what you really spend. Move the savings or the return and see what changes.</p></div>
+      <img src="img/plan-en.webp" width="1800" height="1125" alt="A plan of financial independence with sliders for spending, savings, return and inflation" loading="lazy">
     </div>
-  </div>
+  </section>
 
-  <h2>See it in 20 seconds</h2>
-  <p>The videos show a <b>new app that is still in the making</b>. You cannot download it yet, but you can try its demo in the browser. The numbers are made up.</p>
-  <div class="videos row">
-    <figure><video controls playsinline preload="none" width="1080" height="1920" poster="https://videos.kingsmint.org/en/rok-volna.jpg" src="https://videos.kingsmint.org/en/rok-volna.mp4" aria-label="“Boss, I need a year off.”"></video><figcaption>“Boss, I need a year off.”</figcaption></figure>
-    <figure><video controls playsinline preload="none" width="1080" height="1920" poster="https://videos.kingsmint.org/en/viac-nez-zvycajne.jpg" src="https://videos.kingsmint.org/en/viac-nez-zvycajne.mp4" aria-label="€370 on food. Is that a lot?"></video><figcaption>€370 on food. Is that a lot?</figcaption></figure>
-    <figure><video controls playsinline preload="none" width="1080" height="1920" poster="https://videos.kingsmint.org/en/kamarat-uz-vratil.jpg" src="https://videos.kingsmint.org/en/kamarat-uz-vratil.mp4" aria-label="“What do I still owe you?”"></video><figcaption>“What do I still owe you?”</figcaption></figure>
-  </div>
-  <div class="buttons">
-    <a class="button secondary" href="videos/">All videos</a>
-    <a class="button secondary" href="https://demo.kingsmint.app">Try the demo of the new app</a>
-  </div>
+  <section>
+    <h2>How long can you live without income?</h2>
+    <p>Try it right here. Nothing is sent anywhere.</p>
+    <kingsmint-horizon question="reserve"></kingsmint-horizon>
+    <h2>When could you stop earning?</h2>
+    <p>If you save and invest a part of your money, one day it can be enough on its own.</p>
+    <kingsmint-horizon question="independence"></kingsmint-horizon>
+  </section>
 
-  <h2>How long can you live without income?</h2>
-  <p>Try it right here. Nothing is sent anywhere.</p>
-  <kingsmint-horizon question="reserve"></kingsmint-horizon>
+  <section id="how">
+    <h2>How it works</h2>
+    <ol class="steps">
+      <li><h3>Download a statement from your bank</h3><p>As a PDF, from your online banking. One is enough to start.</p></li>
+      <li><h3>Add it to the app</h3><p>Kingsmint finds the payments and checks them against the balances on the statement. It goes through the first one of each account with you.</p></li>
+      <li><h3>See where the money went</h3><p>It sorts the shops it knows. It asks about the others, and next time it knows them.</p></li>
+    </ol>
+  </section>
 
-  <h2>When could you stop earning?</h2>
-  <p>If you save and invest a part of your money, one day it can be enough on its own.</p>
-  <kingsmint-horizon question="independence"></kingsmint-horizon>
-
-  <h2>How it works</h2>
-  <ol>
-    <li>Download your bank statements and drop them into the app.</li>
-    <li>AI sorts the payments and asks about the ones it does not know.</li>
-    <li>See the overview, or ask: “Why was July so expensive?”</li>
-  </ol>
-  <p>Want to look around first? Click <b>Try the sample</b> in the app. It opens a ledger with three years of payments. You need no AI and no statements for it. The expenses, trends and runway in the pictures below come from it.</p>
-  <p>Want to see the AI work too? <a href="demo/">Follow all the steps with sample statements</a>.</p>
-
-  <figure><img src="img/inbox-en.webp" width="1348" height="845" alt="A list of nine statements waiting to be imported" loading="lazy"><figcaption>Statements waiting for the AI. It learns to read a bank that Kingsmint does not know.</figcaption></figure>
-  <figure><img src="img/expenses-en.webp" width="1800" height="1239" alt="The expenses of November by category" loading="lazy"><figcaption>Expenses: where the money went this month.</figcaption></figure>
-  <figure><img src="img/trends-en.webp" width="1800" height="960" alt="Expenses by month with the change against the year before" loading="lazy"><figcaption>Trends: each month, and how it changed from the same month a year ago.</figcaption></figure>
-  <figure><img src="img/runway-en.webp" width="1800" height="515" alt="How long the savings last" loading="lazy"><figcaption>Runway: how long your savings last, and how much longer if you spend less.</figcaption></figure>
-
-  <h2>Why you can trust it</h2>
-  <div class="features">
-    <div class="feature">
-      <h3>The totals add up</h3>
-      <p>When a statement shows balances, Kingsmint uses them to check that no payment is missing.</p>
+  <section>
+    <h2>Can you trust the numbers?</h2>
+    <p>A report is only as good as the numbers under it. Take one month with a salary of €3,000.</p>
+    <div class="proof">
+      <div><h3>Is any payment missing?</h3><p>The bank’s statement says what you had at the start and at the end. Kingsmint adds all the payments to the first number and must arrive at the second.</p><p>If it does not, the statement is not added by itself, and the app tells you.</p></div>
+      <figure class="slip"><dl><div><dt>At the start of the month</dt><dd>€1,200</dd></div><div><dt>Came in</dt><dd>+ €3,000</dd></div><div><dt>Went out</dt><dd>− €2,800</dd></div><div class="sum"><dt>Should be left</dt><dd>€1,400</dd></div><div><dt>On the bank’s statement</dt><dd>€1,400</dd></div></dl><figcaption class="ok">It adds up, nothing is missing</figcaption></figure>
     </div>
-    <div class="feature">
-      <h3>The AI asks</h3>
-      <p>When it is not sure about a payment, it asks you. Next time it knows.</p>
+    <div class="proof">
+      <div><h3>What did I really spend?</h3><p>€2,800 left the account. But €1,000 of it you only moved to savings, and it is still yours.</p><p>Kingsmint knows your own account by its number and does not count the transfer as spending.</p></div>
+      <figure class="bars"><p>When savings count as spending</p><div class="bar" style="--w:100%"><b>€1,800</b><i>+ €1,000</i></div><p>Kingsmint</p><div class="bar" style="--w:64.3%"><b>€1,800</b></div><figcaption>Spending in the same month</figcaption></figure>
     </div>
-    <div class="feature">
-      <h3>You keep your statements</h3>
-      <p>They are in a folder on your computer and never reach me. The AI you choose reads them, so the company that runs it receives them too.</p>
+    <div class="proof">
+      <div><h3>Who sees my statements?</h3><p>You do. The statements and the reports are on your device, and the app needs no internet to read them.</p><p>Data leaves it only for the services that you turn on yourself. <a href="privacy/">What exactly leaves</a></p></div>
+      <figure class="where"><div class="in"><b>On your device</b><span>statements</span><span>payments</span><span>reports</span><span>plan</span></div><div class="out"><b>Leaves only if you turn it on</b><span>AI</span><span>your Claude on a Mac</span></div></figure>
     </div>
-  </div>
+  </section>
 
-  <h2>How much do you really earn?</h2>
-  <p>You earn €3,000, spend €1,800 and move €1,000 to savings. Some apps show an income of €4,000, because they count the transfer as both an expense and income.</p>
-  <table>
-    <tr><th></th><th class="num">Income</th><th class="num">Expenses</th></tr>
-    <tr><td>An app that misses the transfer</td><td class="num">€4,000</td><td class="num">€2,800</td></tr>
-    <tr><td>Kingsmint</td><td class="num">€3,000</td><td class="num">€1,800</td></tr>
-  </table>
-  <p>Add the statements of both accounts, and Kingsmint recognizes the transfer by the account number. When the number is missing, the AI helps.</p>
+  <section class="two">
+    <div>
+      <h2>Does it work with your bank?</h2>
+      <p>Kingsmint has no list of banks. It works out the layout of a PDF statement from the statement itself, so try yours. When it cannot read one, it tells you and adds nothing.</p>
+      <p>For investments it also reads statements of brokers, such as Interactive Brokers. It cannot read a scan without text.</p>
+    </div>
+    <div>
+      <h2>What about AI?</h2>
+      <p>It is on only if you want it. It helps to sort shops the app does not know and answers questions such as “Why was July so expensive?”. It shows you a change first and makes it only after you confirm. You can try it for free, up to a limit.</p>
+    </div>
+  </section>
 
-  <h2>Works with your bank</h2>
-  <p>It already knows these statements:</p>
-  <table>
-    <tr><th>Bank</th><th>Statements</th></tr>
-    <tr><td>VÚB (Slovakia)</td><td>PDF, CSV</td></tr>
-    <tr><td>Tatra banka (Slovakia)</td><td>PDF, CSV</td></tr>
-    <tr><td>Fio banka (Slovakia)</td><td>PDF</td></tr>
-    <tr><td>Interactive Brokers, also through Lynx</td><td>CSV</td></tr>
-  </table>
-  <p>Your bank is not here? Add one of its statements and the AI learns to read it.</p>
+  <section id="price">
+    <h2>Price</h2>
+    <div class="cards wide">
+      <div class="card"><h3>Free</h3><p class="price">€0</p><ul><li>statements, overviews, net worth and the plan</li><li>as many accounts and statements as you like</li><li>AI to try out</li><li>no sign-up</li></ul></div>
+      <div class="card"><h3>Subscription</h3><p class="price">In the making</p><ul><li>encrypted sync between your computer and phone</li><li>one shared ledger with your partner</li><li>more AI</li></ul></div>
+    </div>
+    <p class="note">Kingsmint does not replace the accounting your company must keep by law, and it gives no investment advice.</p>
+  </section>
 
-  <h2>What you need</h2>
-  <ul>
-    <li>A Mac or a Windows PC.</li>
-    <li>Your own Claude or ChatGPT subscription, or a Cursor account. You sign in with it in the app. You do not need it to look at the sample.</li>
-  </ul>
-  <p>You write to the AI as in any chat. Kingsmint also works in Claude Code, on Linux too: see the <a href="https://github.com/kingsmint/kingsmint#readme">README</a>.</p>
+  <section id="download">
+    <h2>Download</h2>
+    <div class="cards">
+      <div class="card" data-os="mac"><h3>Mac</h3><p>macOS, Apple silicon and Intel</p><a class="button" href="https://download.kingsmint.org/Kingsmint.dmg">Download .dmg</a></div>
+      <div class="card" data-os="win"><h3>Windows</h3><p>Windows 10 and 11, 64-bit</p><a class="button" href="https://download.kingsmint.org/Kingsmint-Setup.exe">Download the installer</a></div>
+      <div class="card" data-os="linux"><h3>Linux</h3><p>Ubuntu and Debian, 64-bit</p><a class="button" href="https://download.kingsmint.org/Kingsmint.deb">Download .deb</a></div>
+    </div>
+    <p class="note"><b>Windows:</b> the installer is not signed yet, so Windows shows a warning. Click “More info”, then “Run anyway”.</p>
+    <p class="note"><b>Another Linux:</b> get the <a href="https://download.kingsmint.org/Kingsmint.tar.gz">.tar.gz archive</a>.</p>
+    <h3>iPhone and Android</h3>
+    <p>The phone app is being tested. Write to me and I will send you an invitation.</p>
+    <p><a class="button secondary" href="mailto:feedback@kingsmint.org?subject=Kingsmint%20on%20a%20phone">I want to test it</a></p>
+  </section>
 
-  <h2>Price</h2>
-  <p>The desktop app is free, with no sign-up. You pay only for your AI.</p>
-  <p>I am working on a paid phone app with encrypted sync.</p>
-  <p class="note">Kingsmint does not replace the accounting your company must keep by law.</p>
-
-  <h2>Privacy</h2>
-  <ul>
-    <li>Your statements and reports are on your computer. They never reach me.</li>
-    <li>The AI you choose reads the statements, so the company that runs it receives them too.</li>
-    <li>Everything is stored in the open <a href="https://github.com/beancount/beancount">Beancount</a> format. You can open it without Kingsmint.</li>
-    <li>The app uses the internet to install, to update, and for exchange rates (ECB) and share prices (Yahoo Finance).</li>
-  </ul>
-
-  <h2 id="who">Who makes it</h2>
-  <p>I am Tomáš Drenčák. I first made Kingsmint for myself, and I use it. Now I share it with others.</p>
-  <p>Is something broken or missing? Write to me at <a href="mailto:feedback@kingsmint.org">feedback@kingsmint.org</a>.</p>
+  <section>
+    <h2>Who makes it</h2>
+    <p>I am Tomáš Drenčák. I first made Kingsmint for myself, and I use it. Is something broken or missing? Write to me at <a href="mailto:feedback@kingsmint.org">feedback@kingsmint.org</a>.</p>
+  </section>
 </main>
-<footer>
-  <a href="https://github.com/kingsmint/kingsmint">GitHub</a> ·
-  <a href="https://github.com/kingsmint/kingsmint/blob/main/src/kingsmint/CHANGELOG.md">Changelog</a> ·
-  <a href="https://github.com/kingsmint/kingsmint/blob/main/LICENSE">MIT License</a>
-</footer>
+<footer><a href="privacy/">Privacy</a> · <a href="terms/">Terms</a> · <a href="videos/">Videos</a> · <a href="old/">The first app, with Beancount</a></footer>
 <script>
-  // one video at a time: they have sound
-  document.addEventListener("play", (e) => document.querySelectorAll("video").forEach(v => { if (v !== e.target) v.pause(); }), true);
-</script>
-<script>
-  // The dmg's name has the version in it, so ask GitHub for the latest one; the link to the release page stays if this fails.
-  fetch("https://api.github.com/repos/kingsmint/kingsmint/releases/latest")
-    .then(r => r.json())
-    .then(release => {
-      const asset = (end) => (release.assets || []).find(a => a.name.endsWith(end));
-      const dmg = asset(".dmg"), x64 = asset("_x64-setup.exe"), arm = asset("_arm64-setup.exe");
-      if (dmg) document.getElementById("download-mac").href = dmg.browser_download_url;
-      // the Windows buttons show once a release has the installers
-      if (x64) {
-        const win = document.getElementById("download-win");
-        win.href = x64.browser_download_url;
-        win.hidden = false;
-      }
-      if (arm) {
-        const link = document.getElementById("download-arm");
-        link.href = arm.browser_download_url;
-        document.getElementById("windows-note").hidden = !navigator.userAgent.includes("Windows");
-      }
-    })
-    .catch(() => {});
-  // a phone's share menu, where there is one; the link is an email otherwise
-  document.getElementById("send").onclick = (e) => {
-    if (!navigator.share) return;
-    e.preventDefault();
-    navigator.share({ title: "Kingsmint", url: "https://kingsmint.org/" }).catch(() => {});
-  };
+  const film = document.getElementById("film");
+  if (!matchMedia("(prefers-reduced-motion: reduce)").matches && !navigator.connection?.saveData) film.play().catch(() => {});
+  // the button gives the file of this computer; a phone, and a system without one, goes to the list
+  const os = /iPhone|iPad|Android/.test(navigator.userAgent) || navigator.maxTouchPoints > 1 && /Mac/.test(navigator.userAgent) ? null
+    : [["win", /Windows/], ["mac", /Mac/], ["linux", /Linux/]].find(([, its]) => its.test(navigator.userAgent))?.[0];
+  const card = os && document.querySelector(`[data-os=${os}]`);
+  if (card) Object.assign(document.getElementById("get"), { href: card.querySelector("a").href, textContent: "Download for " + card.querySelector("h3").textContent });
 </script>
 </body>
 </html>
