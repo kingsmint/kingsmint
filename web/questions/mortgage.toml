@@ -1,0 +1,53 @@
+order = 3
+calculator = '<kingsmint-mortgage></kingsmint-mortgage>'
+script = "mortgage.js"
+film = "uroky-v-splatke"
+related = ["home", "rent"]
+
+[sk]
+slug = "uroky-v-splatke"
+question = "Koľko zo splátky hypotéky <em>sú úroky</em>?"
+description = "Zadaj, koľko ešte dlhuješ, úrok a splátku. Hneď uvidíš, koľko z nej ide banke a koľko zníži tvoj dlh. Bez registrácie."
+card = "Zadaj dlh, úrok a splátku a uvidíš, koľko z nej ide banke."
+lead = "Vynásob dlh ročným úrokom a vydeľ ho dvanástimi. Zvyšok splátky zníži dlh. Potiahni posuvníky podľa tej svojej. Nič sa nikam neposiela."
+example = "Tá istá hypotéka, tri rôzne splátky"
+example_text = "Vymyslený príklad: ešte dlhuješ 90 000 € s úrokom 3,4 % ročne."
+answers = [
+  ["Platíš 520 € mesačne", "33 900 €", "Toľko dáš na úrokoch do konca. Splatené asi za 20 rokov."],
+  ["Platíš 600 € mesačne", "27 400 €", "Splatené asi za 16 rokov, na úrokoch o 6 500 € menej."],
+  ["Platíš 700 € mesačne", "22 100 €", "Splatené asi za 13 rokov, na úrokoch o 11 800 € menej."],
+]
+film_label = "Video: koľko zo splátky 520 € zníži dlh a koľko sú úroky"
+mistakes = "Na čo si dať pozor"
+list = [
+  ["Celá splátka nezníži dlh.", "Na začiatku ide veľká časť banke, časom čoraz menej."],
+  ["Úrok sa môže zmeniť.", "Po skončení fixácie dostaneš novú sadzbu a s ňou aj iný výsledok."],
+  ["Vyššia splátka môže niečo stáť.", "Opýtaj sa banky na poplatok a nechaj si rezervu."],
+]
+app = "V Kingsminte vidíš pri každej splátke, koľko znížila dlh. Vedľa neho máš aj hodnotu bytu, takže vieš, koľko z neho je už tvoje."
+go = "Koľko ide banke z tej tvojej?"
+go_text = "Vlož výpisy z banky a pridaj hypotéku. Pri každej splátke uvidíš úroky aj zvyšok dlhu."
+
+[en]
+slug = "mortgage-interest"
+question = "How much of a mortgage payment <em>is interest</em>?"
+description = "Enter what you still owe, the interest rate and your payment. See at once how much goes to the bank and how much lowers your debt. No sign-up."
+card = "Enter the debt, the rate and the payment and see how much goes to the bank."
+lead = "Multiply the debt by the yearly rate and divide by twelve. The rest of the payment lowers the debt. Set the sliders to your own. Nothing is sent anywhere."
+example = "The same mortgage, three different payments"
+example_text = "A made-up example: you still owe €90,000 at 3.4% a year."
+answers = [
+  ["You pay €520 a month", "€33,900", "That is the interest until the end. Paid off in about 20 years."],
+  ["You pay €600 a month", "€27,400", "Paid off in about 16 years, with €6,500 less in interest."],
+  ["You pay €700 a month", "€22,100", "Paid off in about 13 years, with €11,800 less in interest."],
+]
+film_label = "Video: how much of a €520 payment lowers the debt and how much is interest"
+mistakes = "What to look out for"
+list = [
+  ["Not all of the payment lowers the debt.", "At first a large part goes to the bank, and with time less and less."],
+  ["The rate can change.", "When the fixed period ends you get a new rate, and a different result."],
+  ["Paying more can cost something.", "Ask the bank about a fee, and keep a reserve."],
+]
+app = "In Kingsmint you see how much each payment lowered the debt. Next to it is the value of your home, so you know how much of it is already yours."
+go = "How much of yours goes to the bank?"
+go_text = "Add your bank statements and your mortgage. For each payment you see the interest and what is left of the debt."

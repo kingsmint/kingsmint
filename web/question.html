@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="$lang">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>$title</title>
+<meta name="description" content="$description">
+<meta property="og:type" content="article">
+<meta property="og:title" content="$title">
+<meta property="og:description" content="$description">
+<meta property="og:image" content="https://kingsmint.org/img/og-$lang.jpg">
+<meta property="og:url" content="$url">
+<meta property="og:locale" content="$locale">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="canonical" href="$url">
+<link rel="alternate" hreflang="sk" href="$url_sk">
+<link rel="alternate" hreflang="en" href="$url_en">
+<link rel="icon" href="${root}icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="${root}style.css">
+<script type="module" src="${root}$script"></script>
+<script type="module" src="${root}share.js"></script>
+</head>
+<body>
+<div class="hero question">
+  <nav class="top">
+    <a class="brand" href="../"><img src="${root}icon.svg" alt="" width="32" height="32">Kingsmint</a>
+    <span class="menu"><a href="../#$questions_id">$more</a><a href="../$videos/">$videos_name</a><a href="../#$download_id">$download_name</a></span>
+    <span class="lang" role="group" aria-label="$language">$languages</span>
+  </nav>
+  <header>
+    <div>
+      <h1>$question</h1>
+      <p class="lead">$lead</p>
+    </div>
+    <div class="calc">$calculator</div>
+  </header>
+</div>
+<main>
+  <section>
+    <h2>$example</h2>
+    <p>$example_text</p>
+    <div class="answers">
+$answers
+    </div>
+  </section>
+
+  <section class="watch">
+    <video class="device" controls playsinline preload="none" width="540" height="960" poster="${root}img/$poster-$lang.jpg" src="https://videos.kingsmint.org/$lang/$film.mp4" aria-label="$film_label"></video>
+    <div>
+      <h2>$mistakes</h2>
+      <ul>
+$list
+      </ul>
+      <p>$app</p>
+    </div>
+  </section>
+
+  <section class="go">
+    <h2>$go</h2>
+    <p>$go_text</p>
+    <p class="buttons"><a class="button computer" href="../#$download_id">$download</a><a class="button phone" href="https://demo.kingsmint.app/?lang=$lang">$demo</a> <button class="button secondary" id="share" type="button">$share</button></p>
+    <p class="note" id="shared" role="status" data-copied="$copied">$platforms</p>
+  </section>
+
+  <section>
+    <h2>$more</h2>
+    <div class="films">
+$cards
+    </div>
+$others
+  </section>
+</main>
+<footer>$disclaimer<br>$footer</footer>
+</body>
+</html>

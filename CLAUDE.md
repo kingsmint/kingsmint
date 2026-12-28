@@ -28,5 +28,8 @@ their own directory (`ROOT = Path.cwd()`).
 - The app's pages (`app/ui`) take their layout from Web Awesome's utility classes in the markup (`wa-stack`,
   `wa-cluster`, `wa-split`, `wa-grid`, `wa-gap-*`, `wa-align-*`, `wa-caption-s`, `wa-color-text-quiet`), as CUBE CSS
   composes; `style.css` holds only a block's own look that no utility gives: its border, colors, states.
+- The question pages of kingsmint.org and their cards on the main pages are built: `uv run python web/build.py` writes them
+  into `docs/`. The layout is in `web/question.html` and `web/card.html`, the texts in `web/questions/<question>.toml`
+  (one file per question, both languages) and `web/texts.toml`, the look in `docs/style.css`. Never edit those pages by hand.
 - Skills follow the writing rules for agent documents: steps with a clear end condition, reference only
   where a branch needs it.
