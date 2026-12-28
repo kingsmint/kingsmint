@@ -169,5 +169,34 @@ section > p, section > table, kingsmint-horizon { max-width: 760px; }
 @media (prefers-color-scheme: dark) { .bar b, .where .in { background: #2a4470; } .where .in span { background: #3a5788; } .ok { background: #163a24; color: #b8ecc8; } }
 @media (prefers-reduced-motion: reduce) { .cover img { transition: none; } }
 
+/* a page for one question: the calculator first, then an example, the film and the way to the app */
+.question header { grid-template-columns: minmax(0, 1fr) minmax(0, 520px); gap: 56px; padding: 32px 16px 64px; }
+.question h1 { font-size: clamp(36px, 5vw, 60px); }
+.calc { --bg: var(--card); padding: 24px; border-radius: 20px; background: var(--card); color: var(--fg); }
+.answers { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 24px; margin: 24px 0; }
+.answers div { border-top: 3px solid var(--navy); padding-top: 14px; }
+.answers h3 { margin: 0; font-size: 16px; }
+.answers strong { display: block; margin: 4px 0 8px; font: 700 38px/1.1 "Fira Sans", -apple-system, "Segoe UI", sans-serif; }
+.answers p { margin: 0; color: var(--muted); font-size: 15px; }
+.watch { display: grid; grid-template-columns: 280px minmax(0, 1fr); gap: 56px; align-items: center; }
+.watch h2 { margin-top: 0; }
+.watch li { margin-bottom: 12px; }
+.go { margin-top: 64px; padding: 40px; border-radius: 20px; background: var(--navy); color: #fff; }
+.go h2 { margin: 0 0 8px; }
+.go .buttons { justify-content: flex-start; margin-top: 24px; }
+.go .button { border: 1px solid var(--sun); background: var(--sun); color: #1b1404; font: inherit; font-weight: 600; }
+.go .button.secondary { border-color: #66748c; background: transparent; color: #fff; cursor: pointer; }
+.go .note { color: #b4bdcc; }
+.phone { display: none; }
+@media (hover: none) and (pointer: coarse) { .computer { display: none; } .phone { display: inline-block; } } /* the app is for a computer, a phone gets the demo */
+@media (prefers-color-scheme: dark) { .answers div { border-color: var(--accent); } .go { background: #1b2d4b; } }
+@media (max-width: 800px) {
+  .question header, .answers, .watch { grid-template-columns: minmax(0, 1fr); gap: 28px; }
+  .question header { padding: 16px 16px 40px; }
+  .question .lead { font-size: 18px; margin-bottom: 0; }
+  .calc { padding: 18px; }
+  .go { padding: 28px 20px; }
+}
+
 mark { background: #ffd54d; color: #1b1b1f; padding: 0 4px; border-radius: 4px; }
 .text code { overflow-wrap: anywhere; }
