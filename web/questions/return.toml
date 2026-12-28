@@ -1,0 +1,53 @@
+order = 7
+calculator = '<kingsmint-sum question="return"></kingsmint-sum>'
+script = "sum.js"
+film = "kolko-zarobili-investicie"
+related = ["independence", "rent"]
+
+[sk]
+slug = "vynos-investicii"
+question = "Koľko ti zarábajú <em>investície za rok</em>?"
+description = "Zadaj, koľko si vložil, akú to má hodnotu a kedy si začal. Hneď uvidíš výnos za rok v percentách. Bez registrácie."
+card = "Zadaj vklady, dnešnú hodnotu a čas a uvidíš výnos za rok."
+lead = "Zisk sám nestačí, záleží aj na tom, ako dlho si naň čakal. Potiahni posuvníky a uvidíš výnos za rok. Nič sa nikam neposiela."
+example = "Ten istý zisk, tri rôzne výnosy"
+example_text = "Vymyslený príklad: naraz si vložil 10 000 € a dnes máš 15 000 €."
+answers = [
+  ["Trvalo to 3 roky", "14,5 %", "Ročne. Zisk 5 000 € prišiel rýchlo."],
+  ["Trvalo to 5 rokov", "8,4 %", "Ročne, pri tom istom zisku."],
+  ["Trvalo to 10 rokov", "4,1 %", "Ročne. Tých istých 5 000 €, ale za dlhý čas."],
+]
+film_label = "Video: koľko zarobili investície a aký je to výnos za rok"
+mistakes = "Na čom sa výsledok najčastejšie pokazí"
+list = [
+  ["Nový vklad vyzerá ako zisk.", "Keď pridáš 1 000 €, hodnota stúpne, ale nič si nezarobil."],
+  ["Zisk vydelíš počtom rokov.", "50 % za 5 rokov nie je 10 % ročne, ale 8,4 %. Zarába aj predošlý zisk."],
+  ["Minulý výnos berieš ako sľub.", "Ďalší rok môže byť iný, aj so stratou."],
+]
+app = "Kingsmint pozná dátum každého vkladu aj výberu, preto ukáže presný výnos. Pri každom portfóliu ho vidíš zvlášť."
+go = "Aký výnos máš ty?"
+go_text = "Vlož výpisy od brokera a uvidíš výnos podľa skutočných vkladov."
+
+[en]
+slug = "investment-return"
+question = "What do your investments <em>earn in a year</em>?"
+description = "Enter what you put in, what it is worth and when you started. See at once the return a year in percent. No sign-up."
+card = "Enter the deposits, the value today and the time and see the return a year."
+lead = "The gain alone is not enough, it also matters how long you waited for it. Move the sliders and see the return a year. Nothing is sent anywhere."
+example = "The same gain, three different returns"
+example_text = "A made-up example: you put in €10,000 at once and have €15,000 today."
+answers = [
+  ["It took 3 years", "14.5%", "A year. The gain of €5,000 came fast."],
+  ["It took 5 years", "8.4%", "A year, with the same gain."],
+  ["It took 10 years", "4.1%", "A year. The same €5,000, but over a long time."],
+]
+film_label = "Video: what the investments earned and what return a year that is"
+mistakes = "What most often spoils the result"
+list = [
+  ["A new deposit looks like a gain.", "When you add €1,000 the value goes up, but you have earned nothing."],
+  ["You divide the gain by the years.", "50% in 5 years is not 10% a year, but 8.4%. The earlier gain earns too."],
+  ["You take the past return for a promise.", "The next year can be different, even a loss."],
+]
+app = "Kingsmint knows the date of each deposit and withdrawal, so it shows the exact return. You see it for each portfolio."
+go = "What is your return?"
+go_text = "Add the statements from your broker and see the return on your real deposits."

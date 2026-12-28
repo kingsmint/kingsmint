@@ -1,0 +1,53 @@
+order = 4
+calculator = '<kingsmint-sum question="holiday"></kingsmint-sum>'
+script = "sum.js"
+film = "dalsia-dovolenka"
+related = ["reserve", "independence"]
+
+[sk]
+slug = "kolko-odkladat-na-dovolenku"
+question = "Koľko si odkladať <em>na dovolenku</em>?"
+description = "Zadaj cenu zájazdu, koľko minieš na mieste a kedy ideš. Hneď uvidíš, koľko si treba odložiť každý mesiac. Bez registrácie."
+card = "Zadaj cenu, útratu na mieste a koľko mesiacov ostáva."
+lead = "Zrátaj cestu, ubytovanie aj to, čo minieš na mieste, a vydeľ to mesiacmi do odchodu. Potiahni posuvníky podľa seba. Nič sa nikam neposiela."
+example = "Tá istá dovolenka, tri rôzne začiatky"
+example_text = "Vymyslený príklad: zájazd za 1 587 € a na mieste večere a trajekty za 345 €, spolu 1 932 €."
+answers = [
+  ["Začneš rok vopred", "161 €", "Mesačne počas 12 mesiacov."],
+  ["Začneš 9 mesiacov vopred", "215 €", "Mesačne o 54 € viac než pri celom roku."],
+  ["Začneš pol roka vopred", "322 €", "Za polovicu času odkladáš dvojnásobok."],
+]
+film_label = "Video: koľko stála celá dovolenka a koľko si odkladať na ďalšiu"
+mistakes = "Na čo sa najčastejšie zabudne"
+list = [
+  ["Zájazd nie je celá dovolenka.", "Pridaj večere, výlety, parkovanie, poistenie a darčeky."],
+  ["Minulý rok si pamätáš lacnejší.", "Pozri si skutočné platby. Drobné sumy sa ľahko stratia."],
+  ["Ceny sa menia.", "Ak vychádzaš z minulej dovolenky, nechaj si k nej niečo navyše."],
+]
+app = "V Kingsminte označíš platby z dovolenky jednou značkou a vidíš, koľko stála celá, aj s večerami. Z toho vieš, koľko treba na ďalšiu."
+go = "Koľko stála tá posledná?"
+go_text = "Vlož výpisy z banky, označ platby z dovolenky a uvidíš ich spolu."
+
+[en]
+slug = "holiday-savings"
+question = "How much should you save <em>for a holiday</em>?"
+description = "Enter the price of the trip, what you will spend there and when you leave. See at once what to set aside each month. No sign-up."
+card = "Enter the price, the spending there and the months that are left."
+lead = "Add up the travel, the accommodation and what you spend there, and divide it by the months until you leave. Set the sliders to your own. Nothing is sent anywhere."
+example = "The same holiday, three different starts"
+example_text = "A made-up example: a trip for €1,587, and dinners and ferries there for €345, together €1,932."
+answers = [
+  ["You start a year ahead", "€161", "A month, for 12 months."],
+  ["You start 9 months ahead", "€215", "A month, €54 more than with a whole year."],
+  ["You start half a year ahead", "€322", "In half the time you set aside twice as much."],
+]
+film_label = "Video: what the whole holiday cost and how much to set aside for the next one"
+mistakes = "What is most often forgotten"
+list = [
+  ["The trip is not the whole holiday.", "Add dinners, excursions, parking, insurance and gifts."],
+  ["You remember last year as cheaper.", "Look at the real payments. Small sums are easy to lose."],
+  ["Prices change.", "If you start from your last holiday, add something on top."],
+]
+app = "In Kingsmint you give the holiday payments one tag and see what all of it cost, dinners included. Then you know what the next one needs."
+go = "What did your last one cost?"
+go_text = "Add your bank statements, tag the holiday payments and see them together."

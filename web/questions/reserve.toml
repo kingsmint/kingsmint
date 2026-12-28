@@ -1,0 +1,53 @@
+order = 1
+calculator = '<kingsmint-horizon question="reserve"></kingsmint-horizon>'
+script = "horizon.js"
+film = "rok-volna"
+related = ["independence", "holiday"]
+
+[sk]
+slug = "bez-prijmu"
+question = "Ako dlho vydržíš <em>bez príjmu</em>?"
+description = "Zadaj, koľko máš odložené a koľko mesačne míňaš. Hneď uvidíš, koľko mesiacov vydržíš bez príjmu. Bez registrácie."
+card = "Zadaj úspory a výdavky a uvidíš, na koľko mesiacov to vystačí."
+lead = "Vydeľ peniaze, ku ktorým sa vieš dostať, tým, čo mesačne míňaš. Potiahni posuvníky a uvidíš svoj výsledok. Nič sa nikam neposiela."
+example = "Tie isté úspory, tri rôzne odpovede"
+example_text = "Vymyslený príklad: 28 054 € na účtoch, 20 892 € v investíciách a výdavky 2 565 € mesačne."
+answers = [
+  ["Len peniaze na účtoch", "10,9 mes.", "28 054 € ÷ 2 565 €. S týmto môžeš rátať najistejšie."],
+  ["Aj s investíciami", "19,1 mes.", "48 946 € ÷ 2 565 €. Platí, ak ich predáš za dnešnú cenu."],
+  ["Keď výdavky obmedzíš", "2,5 roka", "48 946 € ÷ 1 660 €. Bez vecí, ktoré na čas vynecháš."],
+]
+film_label = "Video: koľko mesiacov vydrží rezerva s investíciami a bez nich"
+mistakes = "Na čom sa výsledok najčastejšie pokazí"
+list = [
+  ["Výdavky odhadneš od oka.", "Lepší je priemer za celý rok, aj s poistkami a dovolenkou."],
+  ["Sporenie zarátaš ako výdavok.", "Presun na vlastný účet nie je minutý."],
+  ["Investície berieš ako hotovosť.", "Keď ich budeš potrebovať, môžu mať nižšiu cenu."],
+]
+app = "Kingsmint výdavky spočíta z tvojich bankových výpisov. Rezervu potom vidíš na prehľade, s investíciami aj bez nich."
+go = "Koľko mesiacov máš naozaj?"
+go_text = "Vlož výpisy z banky a uvidíš to na skutočných výdavkoch."
+
+[en]
+slug = "without-income"
+question = "How long can you live <em>without income</em>?"
+description = "Enter what you have put aside and what you spend a month. See at once how many months you can live without income. No sign-up."
+card = "Enter your savings and spending and see how many months they last."
+lead = "Divide the money you can get to by what you spend a month. Move the sliders and see your own result. Nothing is sent anywhere."
+example = "The same savings, three different answers"
+example_text = "A made-up example: €28,054 in accounts, €20,892 in investments and spending of €2,565 a month."
+answers = [
+  ["Only the money in accounts", "10.9 months", "€28,054 ÷ €2,565. This is the safest number to count on."],
+  ["With investments too", "19.1 months", "€48,946 ÷ €2,565. True if you sell them at today’s price."],
+  ["When you cut back", "2.5 years", "€48,946 ÷ €1,660. Without the things you can skip for a while."],
+]
+film_label = "Video: how many months the reserve lasts with investments and without them"
+mistakes = "What most often spoils the result"
+list = [
+  ["You guess what you spend.", "The average of a whole year is better, with insurance and holidays in it."],
+  ["You count savings as spending.", "Money moved to your own account is not spent."],
+  ["You treat investments as cash.", "When you need them, their price may be lower."],
+]
+app = "Kingsmint works out your spending from your bank statements. You then see your reserve in the overview, with investments and without them."
+go = "How many months do you really have?"
+go_text = "Add your bank statements and see it on what you really spend."

@@ -30,7 +30,8 @@ const texts = {
 };
 const scales = { debt: [1000, 500000, 1000], rate: [.1, 10, .1], pay: [50, 4000, 10] };
 
-const style = `
+/** The look shared by the calculators. */
+export const style = `
   :host { display: block; color: var(--fg, #1d1d1f); font: inherit; }
   p { margin: 0; }
   .big { display: block; font-size: clamp(40px, 11vw, 64px); line-height: 1.1; font-weight: 700; letter-spacing: -.02em; white-space: nowrap; }

@@ -1,0 +1,53 @@
+order = 6
+calculator = '<kingsmint-sum question="rent"></kingsmint-sum>'
+script = "sum.js"
+film = "co-ostane-z-najmu"
+related = ["home", "return"]
+
+[sk]
+slug = "co-ostane-z-najmu"
+question = "Koľko ti <em>ostane z nájmu</em>?"
+description = "Zadaj nájom, poplatky a úroky z hypotéky. Hneď uvidíš, koľko z prenájmu bytu za rok naozaj ostane pred daňou. Bez registrácie."
+card = "Zadaj nájom, poplatky a úroky a uvidíš zisk za rok."
+lead = "Od nájmu odrátaj poplatky, opravy a úroky z hypotéky. Potiahni posuvníky podľa svojho bytu a skús aj mesiac bez nájomníka. Nič sa nikam neposiela."
+example = "Jeden byt, tri rôzne čísla"
+example_text = "Vymyslený príklad za 12 mesiacov: nájom 480 € mesačne a na byte je hypotéka."
+answers = [
+  ["Prišlo", "5 760 €", "Dvanásť nájmov. Toto ešte nie je zisk."],
+  ["Ostalo pred daňou", "2 878 €", "Po poplatkoch 1 020 € a úrokoch 1 862 €."],
+  ["Pribudlo na účte", "1 140 €", "Ďalších 1 738 € zo splátok znížilo dlh."],
+]
+film_label = "Video: koľko ostane z nájmu po poplatkoch a úrokoch"
+mistakes = "Na čo sa najčastejšie zabudne"
+list = [
+  ["Byt nie je obsadený stále.", "Jeden prázdny mesiac ti vezme dvanástinu nájmu, poplatky bežia ďalej."],
+  ["Celá splátka nie je náklad.", "Nákladom sú úroky. Zvyšok splátky znižuje dlh, takže ostáva tebe."],
+  ["Daň a väčšie opravy prídu naraz.", "Odkladaj si na ne z každého nájmu."],
+]
+app = "Kingsmint spočíta nájom, poplatky aj úroky z tvojich platieb za 12 mesiacov. Pripomenie ti aj koniec zmluvy s nájomníkom."
+go = "Koľko ostalo z toho tvojho?"
+go_text = "Vlož výpisy z banky, pridaj byt a uvidíš jeho výsledok za rok."
+
+[en]
+slug = "rent-profit"
+question = "How much of the rent <em>is left for you</em>?"
+description = "Enter the rent, the fees and the mortgage interest. See at once what a rented flat really leaves you in a year, before tax. No sign-up."
+card = "Enter the rent, the fees and the interest and see the profit in a year."
+lead = "Take the rent and subtract fees, repairs and mortgage interest. Set the sliders to your flat, and try a month without a tenant. Nothing is sent anywhere."
+example = "One flat, three different numbers"
+example_text = "A made-up example for 12 months: the rent is €480 a month and the flat has a mortgage."
+answers = [
+  ["Came in", "€5,760", "Twelve rents. This is not profit yet."],
+  ["Left before tax", "€2,878", "After €1,020 of fees and €1,862 of interest."],
+  ["Added to the account", "€1,140", "Another €1,738 of the payments lowered the debt."],
+]
+film_label = "Video: how much of the rent is left after fees and interest"
+mistakes = "What is most often forgotten"
+list = [
+  ["A flat is not always let.", "One empty month takes a twelfth of the rent, and the fees go on."],
+  ["Not all of the mortgage payment is a cost.", "The interest is. The rest lowers your debt, so it stays yours."],
+  ["Tax and bigger repairs come at once.", "Set something aside for them from each rent."],
+]
+app = "Kingsmint adds up the rent, the fees and the interest from your payments in 12 months. It also reminds you when the tenant’s contract ends."
+go = "How much was left of yours?"
+go_text = "Add your bank statements and the flat, and see its result for the year."

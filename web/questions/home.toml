@@ -1,0 +1,53 @@
+order = 5
+calculator = '<kingsmint-sum question="home"></kingsmint-sum>'
+script = "sum.js"
+film = "kedy-bude-byt-tvoj"
+related = ["mortgage", "rent"]
+
+[sk]
+slug = "kolko-z-bytu-je-tvoje"
+question = "Koľko z bytu <em>je už tvoje</em>?"
+description = "Zadaj hodnotu bytu a zvyšok hypotéky. Hneď uvidíš, koľko z neho už patrí tebe a kedy bude celý tvoj. Bez registrácie."
+card = "Zadaj hodnotu bytu a zvyšok hypotéky."
+lead = "Od sumy, za ktorú by sa byt dnes predal, odrátaj zvyšok hypotéky. Potiahni posuvníky podľa seba. Nič sa nikam neposiela."
+example = "Ten istý byt, tri rôzne chvíle"
+example_text = "Vymyslený príklad: byt za 183 950 €, zvyšok hypotéky 89 850 €, úrok 3,4 % a splátka 520 €."
+answers = [
+  ["Dnes", "94 100 €", "183 950 € − 89 850 €. Je to asi polovica bytu."],
+  ["Keby cena klesla o 10 %", "75 700 €", "Dlh ostane rovnaký, celý pokles ide z tvojej časti."],
+  ["O päť rokov", "111 400 €", "Pri rovnakej cene. Dlh zatiaľ klesne asi na 72 500 €."],
+]
+film_label = "Video: koľko z bytu ti už patrí a kedy bude celý tvoj"
+mistakes = "Na čo si dať pozor"
+list = [
+  ["Hodnota je odhad.", "Pozri sa, za koľko sa predávajú podobné byty v okolí. Cena v inzeráte býva vyššia."],
+  ["Pri predaji niečo zaplatíš.", "Rátaj s províziou, prípadnou daňou a poplatkom banke."],
+  ["Nie sú to peniaze na účte.", "Do rezervy na horšie časy ich nerátaj, kým byt nepredáš."],
+]
+app = "V Kingsminte vidíš hodnotu bytu aj zvyšok hypotéky vedľa seba. S každou splátkou sa tvoja časť zväčší."
+go = "Koľko z tvojho bytu ti už patrí?"
+go_text = "Pridaj byt a hypotéku a uvidíš ich v celom svojom majetku."
+
+[en]
+slug = "home-equity"
+question = "How much of your home <em>is yours already</em>?"
+description = "Enter the value of your home and what is left of the mortgage. See at once how much is yours and when all of it will be. No sign-up."
+card = "Enter the value of your home and what is left of the mortgage."
+lead = "Take what the home would sell for today and subtract what is left of the mortgage. Set the sliders to your own. Nothing is sent anywhere."
+example = "The same home at three different times"
+example_text = "A made-up example: a home for €183,950, €89,850 left of the mortgage, a rate of 3.4% and a payment of €520."
+answers = [
+  ["Today", "€94,100", "€183,950 − €89,850. That is about half of the home."],
+  ["If the price fell by 10%", "€75,700", "The debt stays the same, so all of the fall comes from your part."],
+  ["In five years", "€111,400", "At the same price. By then the debt falls to about €72,500."],
+]
+film_label = "Video: how much of the home you own and when all of it is yours"
+mistakes = "What to look out for"
+list = [
+  ["The value is an estimate.", "See what similar homes nearby sell for. The price in an ad is often higher."],
+  ["Selling costs something.", "Count on the agent, a possible tax and a fee for the bank."],
+  ["It is not money in an account.", "Do not count it in your reserve until you sell the home."],
+]
+app = "In Kingsmint you see the value of your home next to what is left of the mortgage. Your part grows with each payment."
+go = "How much of your home do you own?"
+go_text = "Add your home and your mortgage and see them in your whole net worth."

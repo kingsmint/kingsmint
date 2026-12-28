@@ -1,0 +1,53 @@
+order = 2
+calculator = '<kingsmint-horizon question="independence"></kingsmint-horizon>'
+script = "horizon.js"
+film = "pracovat-len-ked-chces"
+related = ["reserve", "return"]
+
+[sk]
+slug = "pracovat-len-ked-chces"
+question = "Kedy budeš pracovať, <em>len keď chceš</em>?"
+description = "Zadaj úspory, výdavky a koľko mesačne odložíš. Uvidíš, od ktorého roka ti môžu stačiť vlastné peniaze. Bez registrácie."
+card = "Posuň mesačné úspory a uvidíš, v ktorom roku to môže byť."
+lead = "Keď ti na bežný život vystačí to, čo máš odložené a investované. Potiahni posuvníky a uvidíš, v ktorom roku to môže byť. Nič sa nikam neposiela."
+example = "Keď odložíš viac, príde to skôr"
+example_text = "Vymyslený príklad: máš 15 000 € a mesačne míňaš 1 800 €. Odhad je v dnešných cenách."
+answers = [
+  ["Odložíš 300 € mesačne", "58 rokov", "Peniaze pribúdajú pomaly, väčšinu práce musí spraviť čas."],
+  ["Odložíš 500 € mesačne", "45 rokov", "O 200 € mesačne viac to skráti asi o 13 rokov."],
+  ["Odložíš 1 000 € mesačne", "30 rokov", "Je to asi polovica času oproti 300 €."],
+]
+film_label = "Video: o koľko skôr môžeš pracovať, len keď chceš, keď odložíš viac"
+mistakes = "Na čom sa výsledok najčastejšie pokazí"
+list = [
+  ["Výnos berieš ako istý.", "Odhad ráta so 6 % ročne. O dva body menej alebo viac ho posunie o roky."],
+  ["Zabudneš na infláciu.", "O dvadsať rokov kúpiš za tie isté peniaze menej. Tento výpočet s tým ráta."],
+  ["Vychádzaš z jedného mesiaca.", "Výdavky treba brať za celý rok, aj s dovolenkou a opravami."],
+]
+app = "Kingsmint vezme výdavky aj úspory z tvojich výpisov. V pláne potom posunieš jedno číslo a vidíš, čo to zmení."
+go = "Ktorý rok vyjde tebe?"
+go_text = "Vlož výpisy z banky a uvidíš to na skutočných výdavkoch."
+
+[en]
+slug = "work-if-you-want"
+question = "When will you work <em>only if you want to</em>?"
+description = "Enter your savings, your spending and what you save a month. See from which year your own money can be enough. No sign-up."
+card = "Move your monthly savings and see which year it could be."
+lead = "When what you have saved and invested is enough for your daily life. Move the sliders and see which year that could be. Nothing is sent anywhere."
+example = "Save more and it comes sooner"
+example_text = "A made-up example: you have €15,000 and spend €1,800 a month. The estimate is in today’s prices."
+answers = [
+  ["You save €300 a month", "58 years", "The money grows slowly, and time has to do most of the work."],
+  ["You save €500 a month", "45 years", "€200 a month more makes it about 13 years shorter."],
+  ["You save €1,000 a month", "30 years", "About half the time of €300 a month."],
+]
+film_label = "Video: how much sooner you could work only if you want to when you save more"
+mistakes = "What most often spoils the result"
+list = [
+  ["You take the return for certain.", "The estimate counts on 6% a year. Two points less or more move it by years."],
+  ["You forget inflation.", "In twenty years the same money buys less. This calculation counts with it."],
+  ["You start from one month.", "Take the spending of a whole year, with holidays and repairs."],
+]
+app = "Kingsmint takes your spending and savings from your statements. In the plan you then move one number and see what it changes."
+go = "Which year is yours?"
+go_text = "Add your bank statements and see it on what you really spend."

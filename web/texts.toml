@@ -1,0 +1,43 @@
+# What all the pages of the questions share, in each language.
+
+[sk]
+locale = "sk_SK"
+language = "Jazyk"
+home = "sk/"
+questions_id = "spocitaj"
+download_id = "stiahnut"
+videos = "videa"
+more = "Ďalšie otázky"
+videos_name = "Videá"
+download_name = "Stiahnuť"
+action = "Spočítať si to"
+others = "Spočítať si môžeš aj toto:"
+download = "Stiahnuť zadarmo"
+demo = "Vyskúšať v prehliadači"
+share = "Poslať otázku ďalej"
+copied = "Odkaz je skopírovaný, môžeš ho vložiť do správy."
+platforms = "Appka je pre Mac, Windows a Linux, bez registrácie. V telefóne je v skúšobnej prevádzke."
+disclaimer = "Výpočet je odhad, nie investičná rada."
+footer = '<a href="../sukromie/">Súkromie</a> · <a href="../podmienky/">Podmienky</a> · <a href="../videa/">Videá</a> · <a href="../stara/">Pôvodná appka s Beancountom</a>'
+videos_card = { title = "Krátke videá k ďalším otázkam", card = "Výdavky, investície, nájom aj pôžička kamarátovi. Každé do 25 sekúnd.", action = "Pozrieť videá", film = "viac-nez-zvycajne" }
+
+[en]
+locale = "en_US"
+language = "Language"
+home = ""
+questions_id = "work-it-out"
+download_id = "download"
+videos = "videos"
+more = "More questions"
+videos_name = "Videos"
+download_name = "Download"
+action = "Work it out"
+others = "You can work these out too:"
+download = "Download for free"
+demo = "Try it in the browser"
+share = "Send this question on"
+copied = "The link is copied, you can paste it into a message."
+platforms = "The app is for Mac, Windows and Linux, with no sign-up. The phone app is being tested."
+disclaimer = "The result is an estimate, not investment advice."
+footer = '<a href="../privacy/">Privacy</a> · <a href="../terms/">Terms</a> · <a href="../videos/">Videos</a> · <a href="../old/">The first app, with Beancount</a>'
+videos_card = { title = "Short videos for more questions", card = "Spending, investments, rent and money lent to a friend. Each under 25 seconds.", action = "See the videos", film = "viac-nez-zvycajne" }
