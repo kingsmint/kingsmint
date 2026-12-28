@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>How long can you live without income?</title>
+<meta name="description" content="Enter what you have put aside and what you spend a month. See at once how many months you can live without income. No sign-up.">
+<meta property="og:type" content="article">
+<meta property="og:title" content="How long can you live without income?">
+<meta property="og:description" content="Enter what you have put aside and what you spend a month. See at once how many months you can live without income. No sign-up.">
+<meta property="og:image" content="https://kingsmint.org/img/og-en.jpg">
+<meta property="og:url" content="https://kingsmint.org/without-income/">
+<meta property="og:locale" content="en_US">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="canonical" href="https://kingsmint.org/without-income/">
+<link rel="alternate" hreflang="sk" href="https://kingsmint.org/sk/bez-prijmu/">
+<link rel="alternate" hreflang="en" href="https://kingsmint.org/without-income/">
+<link rel="icon" href="../icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="../style.css">
+<script type="module" src="../horizon.js"></script>
+<script type="module" src="../films.js"></script>
+</head>
+<body>
+<div class="hero question">
+  <nav class="top">
+    <a class="brand" href="../"><img src="../icon.svg" alt="" width="32" height="32">Kingsmint</a>
+    <span class="menu"><a href="../videos/">More questions</a><a href="../#download">Download</a></span>
+    <span class="lang" role="group" aria-label="Language"><span>EN</span><a href="../sk/bez-prijmu/" lang="sk" hreflang="sk">SK</a></span>
+  </nav>
+  <header>
+    <div>
+      <h1>How long can you live <em>without income</em>?</h1>
+      <p class="lead">Divide the money you can get to by what you spend a month. Move the sliders and see your own result. Nothing is sent anywhere.</p>
+    </div>
+    <div class="calc"><kingsmint-horizon question="reserve"></kingsmint-horizon></div>
+  </header>
+</div>
+<main>
+  <section>
+    <h2>The same savings, three different answers</h2>
+    <p>A made-up example: €28,054 in accounts, €20,892 in investments and spending of €2,565 a month.</p>
+    <div class="answers">
+      <div><h3>Only the money in accounts</h3><strong>10.9 months</strong><p>€28,054 ÷ €2,565. This is the safest number to count on.</p></div>
+      <div><h3>With investments too</h3><strong>19.1 months</strong><p>€48,946 ÷ €2,565. True if you sell them at today’s price.</p></div>
+      <div><h3>When you cut back</h3><strong>2.5 years</strong><p>€48,946 ÷ €1,660. Without the things you can skip for a while.</p></div>
+    </div>
+  </section>
+
+  <section class="watch">
+    <video class="device" controls playsinline preload="none" width="540" height="960" poster="../img/without-income-en.jpg" src="https://videos.kingsmint.org/en/rok-volna.mp4" aria-label="Video: how many months the reserve lasts with investments and without them"></video>
+    <div>
+      <h2>What most often spoils the result</h2>
+      <ul>
+        <li><b>You guess what you spend.</b> The average of a whole year is better, with insurance and holidays in it.</li>
+        <li><b>You count savings as spending.</b> Money moved to your own account is not spent.</li>
+        <li><b>You treat investments as cash.</b> When you need them, their price may be lower.</li>
+      </ul>
+      <p>Kingsmint works out your spending from your bank statements. You then see your reserve in the overview, with investments and without them.</p>
+    </div>
+  </section>
+
+  <section class="go">
+    <h2>How many months do you really have?</h2>
+    <p>Add your bank statements and see it on what you really spend.</p>
+    <p class="buttons"><a class="button computer" href="../#download">Download for free</a><a class="button phone" href="https://demo.kingsmint.app/?lang=en">Try it in the browser</a> <button class="button secondary" id="share" type="button">Send this question on</button></p>
+    <p class="note" id="shared" role="status">The app is for Mac, Windows and Linux, with no sign-up. The phone app is being tested.</p>
+  </section>
+
+  <section>
+    <h2>More questions</h2>
+    <div class="films">
+      <a class="film" href="https://videos.kingsmint.org/en/pracovat-len-ked-chces.mp4"><span class="cover"><img src="../img/films/en/pracovat-len-ked-chces.webp" width="640" height="800" alt="" loading="lazy"></span><span><h3>When will you work only if you want to?</h3><p>Move your monthly savings and see how much sooner it could be. It is an estimate, not a promise.</p><small>17 s</small></span></a>
+      <a class="film" href="https://videos.kingsmint.org/en/viac-nez-zvycajne.mp4"><span class="cover"><img src="../img/films/en/viac-nez-zvycajne.webp" width="640" height="800" alt="" loading="lazy"></span><span><h3>€370 on food. Is that a lot?</h3><p>The sum alone does not say. Kingsmint compares it with what you usually spend on food.</p><small>16 s</small></span></a>
+      <a class="film" href="https://videos.kingsmint.org/en/uroky-v-splatke.mp4"><span class="cover"><img src="../img/films/en/uroky-v-splatke.webp" width="640" height="800" alt="" loading="lazy"></span><span><h3>You send €520. The debt falls by €260.</h3><p>The rest is interest for the bank. You see it in each payment, and how much of it is still to come.</p><small>20 s</small></span></a>
+    </div>
+  </section>
+</main>
+<footer>The result is an estimate, not investment advice.<br><a href="../privacy/">Privacy</a> · <a href="../terms/">Terms</a> · <a href="../videos/">Videos</a> · <a href="../old/">The first app, with Beancount</a></footer>
+<script>
+  document.getElementById("share").onclick = async () => {
+    const url = document.querySelector("link[rel=canonical]").href, said = document.getElementById("shared");
+    if (navigator.share) return navigator.share({ title: document.title, url }).catch(() => {});
+    try { await navigator.clipboard.writeText(url); said.textContent = "The link is copied, you can paste it into a message."; }
+    catch { said.textContent = url; }
+  };
+</script>
+</body>
+</html>
