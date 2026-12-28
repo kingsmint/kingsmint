@@ -116,6 +116,8 @@ section > p, section > table, kingsmint-horizon { max-width: 760px; }
 .film:hover .cover img { transform: scale(1.03); }
 .film small { display: inline-block; margin-top: 12px; padding: 3px 12px 3px 10px; border-radius: 99px; background: var(--sun); color: #1b1404; font-size: 14px; font-weight: 600; }
 .film small::before { content: ""; display: inline-block; margin-right: 7px; border: solid transparent; border-width: 5px 0 5px 9px; border-left-color: currentColor; }
+.film b { display: inline-block; margin-top: 12px; color: var(--accent); font-size: 16px; }
+.film b::after { content: " →"; }
 .topics { display: flex; flex-wrap: wrap; gap: 10px; margin: 20px 0 0; }
 .topics a { padding: 8px 16px; border: 1px solid var(--line); border-radius: 99px; background: var(--card); color: inherit; font-weight: 600; font-size: 16px; text-decoration: none; }
 .topics a:hover { border-color: var(--accent); }

@@ -18,13 +18,13 @@
 <link rel="icon" href="../icon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="../style.css">
 <script type="module" src="../horizon.js"></script>
-<script type="module" src="../films.js"></script>
+<script type="module" src="../share.js"></script>
 </head>
 <body>
 <div class="hero question">
   <nav class="top">
     <a class="brand" href="../"><img src="../icon.svg" alt="" width="32" height="32">Kingsmint</a>
-    <span class="menu"><a href="../videos/">More questions</a><a href="../#download">Download</a></span>
+    <span class="menu"><a href="../#work-it-out">More questions</a><a href="../videos/">Videos</a><a href="../#download">Download</a></span>
     <span class="lang" role="group" aria-label="Language"><span>EN</span><a href="../sk/bez-prijmu/" lang="sk" hreflang="sk">SK</a></span>
   </nav>
   <header>
@@ -63,26 +63,18 @@
     <h2>How many months do you really have?</h2>
     <p>Add your bank statements and see it on what you really spend.</p>
     <p class="buttons"><a class="button computer" href="../#download">Download for free</a><a class="button phone" href="https://demo.kingsmint.app/?lang=en">Try it in the browser</a> <button class="button secondary" id="share" type="button">Send this question on</button></p>
-    <p class="note" id="shared" role="status">The app is for Mac, Windows and Linux, with no sign-up. The phone app is being tested.</p>
+    <p class="note" id="shared" role="status" data-copied="The link is copied, you can paste it into a message.">The app is for Mac, Windows and Linux, with no sign-up. The phone app is being tested.</p>
   </section>
 
   <section>
     <h2>More questions</h2>
     <div class="films">
-      <a class="film" href="https://videos.kingsmint.org/en/pracovat-len-ked-chces.mp4"><span class="cover"><img src="../img/films/en/pracovat-len-ked-chces.webp" width="640" height="800" alt="" loading="lazy"></span><span><h3>When will you work only if you want to?</h3><p>Move your monthly savings and see how much sooner it could be. It is an estimate, not a promise.</p><small>17 s</small></span></a>
-      <a class="film" href="https://videos.kingsmint.org/en/viac-nez-zvycajne.mp4"><span class="cover"><img src="../img/films/en/viac-nez-zvycajne.webp" width="640" height="800" alt="" loading="lazy"></span><span><h3>€370 on food. Is that a lot?</h3><p>The sum alone does not say. Kingsmint compares it with what you usually spend on food.</p><small>16 s</small></span></a>
-      <a class="film" href="https://videos.kingsmint.org/en/uroky-v-splatke.mp4"><span class="cover"><img src="../img/films/en/uroky-v-splatke.webp" width="640" height="800" alt="" loading="lazy"></span><span><h3>You send €520. The debt falls by €260.</h3><p>The rest is interest for the bank. You see it in each payment, and how much of it is still to come.</p><small>20 s</small></span></a>
+      <a class="film" href="../work-if-you-want/"><span class="cover"><img src="../img/films/en/pracovat-len-ked-chces.webp" width="640" height="800" alt="" loading="lazy"></span><span><h3>When will you work only if you want to?</h3><p>Move your monthly savings and see which year it could be.</p><b>Work it out</b></span></a>
+      <a class="film" href="../mortgage-interest/"><span class="cover"><img src="../img/films/en/uroky-v-splatke.webp" width="640" height="800" alt="" loading="lazy"></span><span><h3>How much of a mortgage payment is interest?</h3><p>Enter the debt, the rate and the payment and see how much goes to the bank.</p><b>Work it out</b></span></a>
+      <a class="film" href="../videos/"><span class="cover"><img src="../img/films/en/viac-nez-zvycajne.webp" width="640" height="800" alt="" loading="lazy"></span><span><h3>Short videos for more questions</h3><p>Spending, investments, rent and money lent to a friend. Each under 25 seconds.</p><b>See the videos</b></span></a>
     </div>
   </section>
 </main>
 <footer>The result is an estimate, not investment advice.<br><a href="../privacy/">Privacy</a> · <a href="../terms/">Terms</a> · <a href="../videos/">Videos</a> · <a href="../old/">The first app, with Beancount</a></footer>
-<script>
-  document.getElementById("share").onclick = async () => {
-    const url = document.querySelector("link[rel=canonical]").href, said = document.getElementById("shared");
-    if (navigator.share) return navigator.share({ title: document.title, url }).catch(() => {});
-    try { await navigator.clipboard.writeText(url); said.textContent = "The link is copied, you can paste it into a message."; }
-    catch { said.textContent = url; }
-  };
-</script>
 </body>
 </html>

@@ -23,7 +23,7 @@
 <div class="hero">
   <nav class="top">
     <a class="brand" href="./"><img src="../icon.svg" alt="" width="32" height="32">Kingsmint</a>
-    <span class="menu"><a href="#otazky">Videá</a><a href="#ako">Ako to funguje</a><a href="#cena">Cena</a><a href="#stiahnut">Stiahnuť</a></span>
+    <span class="menu"><a href="#spocitaj">Otázky</a><a href="#otazky">Videá</a><a href="#ako">Ako to funguje</a><a href="#cena">Cena</a><a href="#stiahnut">Stiahnuť</a></span>
     <span class="lang" role="group" aria-label="Jazyk"><a href="../" lang="en" hreflang="en">EN</a><span>SK</span></span>
   </nav>
   <header>
@@ -40,11 +40,21 @@
   </header>
 </div>
 <main>
+  <section id="spocitaj">
+    <h2>Spočítaj si to hneď tu</h2>
+    <p>Stačí pár čísel, nič nesťahuješ a nič sa nikam neposiela.</p>
+    <div class="films">
+      <a class="film" href="bez-prijmu/"><span class="cover"><img src="../img/films/sk/rok-volna.webp" width="640" height="800" alt="" loading="lazy"></span><span><h3>Ako dlho vydržíš bez príjmu?</h3><p>Zadaj úspory a výdavky a uvidíš, na koľko mesiacov to vystačí.</p><b>Spočítať si to</b></span></a>
+      <a class="film" href="pracovat-len-ked-chces/"><span class="cover"><img src="../img/films/sk/pracovat-len-ked-chces.webp" width="640" height="800" alt="" loading="lazy"></span><span><h3>Kedy budeš pracovať, len keď chceš?</h3><p>Posuň mesačné úspory a uvidíš, v ktorom roku to môže byť.</p><b>Spočítať si to</b></span></a>
+      <a class="film" href="uroky-v-splatke/"><span class="cover"><img src="../img/films/sk/uroky-v-splatke.webp" width="640" height="800" alt="" loading="lazy"></span><span><h3>Koľko zo splátky hypotéky sú úroky?</h3><p>Zadaj dlh, úrok a splátku a uvidíš, koľko z nej ide banke.</p><b>Spočítať si to</b></span></a>
+    </div>
+  </section>
+
   <section id="otazky">
     <h2>Jedna otázka, dvadsať sekúnd</h2>
     <p>Čísla vo videách sú vymyslené. Otázky pozná každý.</p>
     <div class="films">
-      <a class="film" href="https://videos.kingsmint.org/sk/rok-volna.mp4"><span class="cover"><img src="../img/films/sk/rok-volna.webp" width="640" height="800" alt="" loading="lazy"></span><span><h3>„Šéf, beriem si rok voľno.“</h3><p>Rezerva ti ukáže, koľko mesiacov vydržíš bez výplaty. S investíciami aj bez nich.</p><small>17 s</small></span></a>
+      <a class="film" href="https://videos.kingsmint.org/sk/jul-stal-za-to.mp4"><span class="cover"><img src="../img/films/sk/jul-stal-za-to.webp" width="640" height="800" alt="" loading="lazy"></span><span><h3>Kam zmizlo 1 759 €?</h3><p>Júl bol drahší než iné mesiace. Na dve ťuknutia zistíš, že nešlo o jedlo, ale o cestovanie.</p><small>19 s</small></span></a>
       <a class="film" href="https://videos.kingsmint.org/sk/viac-nez-zvycajne.mp4"><span class="cover"><img src="../img/films/sk/viac-nez-zvycajne.webp" width="640" height="800" alt="" loading="lazy"></span><span><h3>370 € za jedlo. Je to veľa?</h3><p>Suma sama to nepovie. Kingsmint ju porovná s tým, koľko na jedlo míňaš zvyčajne.</p><small>16 s</small></span></a>
       <a class="film" href="https://videos.kingsmint.org/sk/kamarat-uz-vratil.mp4"><span class="cover"><img src="../img/films/sk/kamarat-uz-vratil.webp" width="640" height="800" alt="" loading="lazy"></span><span><h3>„Koľko ti ešte dlhujem?“</h3><p>Požičal si kamarátovi a vracia ti to po častiach. Vidíš každú splátku aj to, koľko ešte ostáva.</p><small>22 s</small></span></a>
     </div>
@@ -70,11 +80,13 @@
 
   <section>
     <h2>Ako dlho vydržíš bez príjmu?</h2>
-    <p>Vyskúšaj si to hneď tu. Nič sa nikam neposiela. <a href="bez-prijmu/">Čo do toho zarátať</a></p>
+    <p>Vyskúšaj si to hneď tu. Nič sa nikam neposiela.</p>
     <kingsmint-horizon question="reserve"></kingsmint-horizon>
+    <p><a class="button secondary" href="bez-prijmu/">Príklad, video a časté chyby</a></p>
     <h2>Kedy budeš môcť prestať zarábať?</h2>
     <p>Keď časť peňazí odkladáš a investuješ, raz ti môžu stačiť aj samy.</p>
     <kingsmint-horizon question="independence"></kingsmint-horizon>
+    <p><a class="button secondary" href="pracovat-len-ked-chces/">Príklad, video a časté chyby</a></p>
   </section>
 
   <section id="ako">

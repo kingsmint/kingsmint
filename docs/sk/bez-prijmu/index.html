@@ -18,13 +18,13 @@
 <link rel="icon" href="../../icon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="../../style.css">
 <script type="module" src="../../horizon.js"></script>
-<script type="module" src="../../films.js"></script>
+<script type="module" src="../../share.js"></script>
 </head>
 <body>
 <div class="hero question">
   <nav class="top">
     <a class="brand" href="../"><img src="../../icon.svg" alt="" width="32" height="32">Kingsmint</a>
-    <span class="menu"><a href="../videa/">Ďalšie otázky</a><a href="../#stiahnut">Stiahnuť</a></span>
+    <span class="menu"><a href="../#spocitaj">Ďalšie otázky</a><a href="../videa/">Videá</a><a href="../#stiahnut">Stiahnuť</a></span>
     <span class="lang" role="group" aria-label="Jazyk"><a href="../../without-income/" lang="en" hreflang="en">EN</a><span>SK</span></span>
   </nav>
   <header>
@@ -63,26 +63,18 @@
     <h2>Koľko mesiacov máš naozaj?</h2>
     <p>Vlož výpisy z banky a uvidíš to na skutočných výdavkoch.</p>
     <p class="buttons"><a class="button computer" href="../#stiahnut">Stiahnuť zadarmo</a><a class="button phone" href="https://demo.kingsmint.app/?lang=sk">Vyskúšať v prehliadači</a> <button class="button secondary" id="share" type="button">Poslať otázku ďalej</button></p>
-    <p class="note" id="shared" role="status">Appka je pre Mac, Windows a Linux, bez registrácie. V telefóne je v skúšobnej prevádzke.</p>
+    <p class="note" id="shared" role="status" data-copied="Odkaz je skopírovaný, môžeš ho vložiť do správy.">Appka je pre Mac, Windows a Linux, bez registrácie. V telefóne je v skúšobnej prevádzke.</p>
   </section>
 
   <section>
     <h2>Ďalšie otázky</h2>
     <div class="films">
-      <a class="film" href="https://videos.kingsmint.org/sk/pracovat-len-ked-chces.mp4"><span class="cover"><img src="../../img/films/sk/pracovat-len-ked-chces.webp" width="640" height="800" alt="" loading="lazy"></span><span><h3>Kedy budeš pracovať, len keď chceš?</h3><p>Posuň mesačné úspory a uvidíš, o koľko skôr to môže byť. Je to odhad, nie sľub.</p><small>17 s</small></span></a>
-      <a class="film" href="https://videos.kingsmint.org/sk/viac-nez-zvycajne.mp4"><span class="cover"><img src="../../img/films/sk/viac-nez-zvycajne.webp" width="640" height="800" alt="" loading="lazy"></span><span><h3>370 € za jedlo. Je to veľa?</h3><p>Suma sama to nepovie. Kingsmint ju porovná s tým, koľko na jedlo míňaš zvyčajne.</p><small>16 s</small></span></a>
-      <a class="film" href="https://videos.kingsmint.org/sk/uroky-v-splatke.mp4"><span class="cover"><img src="../../img/films/sk/uroky-v-splatke.webp" width="640" height="800" alt="" loading="lazy"></span><span><h3>Pošleš 520 €. Dlh klesne o 260 €.</h3><p>Zvyšok sú úroky pre banku. Vidíš ich pri každej splátke aj to, koľko ich ešte zaplatíš do konca.</p><small>20 s</small></span></a>
+      <a class="film" href="../pracovat-len-ked-chces/"><span class="cover"><img src="../../img/films/sk/pracovat-len-ked-chces.webp" width="640" height="800" alt="" loading="lazy"></span><span><h3>Kedy budeš pracovať, len keď chceš?</h3><p>Posuň mesačné úspory a uvidíš, v ktorom roku to môže byť.</p><b>Spočítať si to</b></span></a>
+      <a class="film" href="../uroky-v-splatke/"><span class="cover"><img src="../../img/films/sk/uroky-v-splatke.webp" width="640" height="800" alt="" loading="lazy"></span><span><h3>Koľko zo splátky hypotéky sú úroky?</h3><p>Zadaj dlh, úrok a splátku a uvidíš, koľko z nej ide banke.</p><b>Spočítať si to</b></span></a>
+      <a class="film" href="../videa/"><span class="cover"><img src="../../img/films/sk/viac-nez-zvycajne.webp" width="640" height="800" alt="" loading="lazy"></span><span><h3>Krátke videá k ďalším otázkam</h3><p>Výdavky, investície, nájom aj pôžička kamarátovi. Každé do 25 sekúnd.</p><b>Pozrieť videá</b></span></a>
     </div>
   </section>
 </main>
 <footer>Výpočet je odhad, nie investičná rada.<br><a href="../sukromie/">Súkromie</a> · <a href="../podmienky/">Podmienky</a> · <a href="../videa/">Videá</a> · <a href="../stara/">Pôvodná appka s Beancountom</a></footer>
-<script>
-  document.getElementById("share").onclick = async () => {
-    const url = document.querySelector("link[rel=canonical]").href, said = document.getElementById("shared");
-    if (navigator.share) return navigator.share({ title: document.title, url }).catch(() => {});
-    try { await navigator.clipboard.writeText(url); said.textContent = "Odkaz je skopírovaný, môžeš ho vložiť do správy."; }
-    catch { said.textContent = url; }
-  };
-</script>
 </body>
 </html>
