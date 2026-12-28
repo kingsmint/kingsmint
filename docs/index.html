@@ -66,6 +66,18 @@
     </div>
   </div>
 
+  <h2>See it in 20 seconds</h2>
+  <p>The videos show a <b>new app that is still in the making</b>. You cannot download it yet, but you can try its demo in the browser. The numbers are made up.</p>
+  <div class="videos row">
+    <figure><video controls playsinline preload="none" width="1080" height="1920" poster="https://videos.kingsmint.org/en/rok-volna.jpg" src="https://videos.kingsmint.org/en/rok-volna.mp4" aria-label="“Boss, I need a year off.”"></video><figcaption>“Boss, I need a year off.”</figcaption></figure>
+    <figure><video controls playsinline preload="none" width="1080" height="1920" poster="https://videos.kingsmint.org/en/viac-nez-zvycajne.jpg" src="https://videos.kingsmint.org/en/viac-nez-zvycajne.mp4" aria-label="€370 on food. Is that a lot?"></video><figcaption>€370 on food. Is that a lot?</figcaption></figure>
+    <figure><video controls playsinline preload="none" width="1080" height="1920" poster="https://videos.kingsmint.org/en/kamarat-uz-vratil.jpg" src="https://videos.kingsmint.org/en/kamarat-uz-vratil.mp4" aria-label="“What do I still owe you?”"></video><figcaption>“What do I still owe you?”</figcaption></figure>
+  </div>
+  <div class="buttons">
+    <a class="button secondary" href="videos/">All videos</a>
+    <a class="button secondary" href="https://demo.kingsmint.app">Try the demo of the new app</a>
+  </div>
+
   <h2>How long can you live without income?</h2>
   <p>Try it right here. Nothing is sent anywhere.</p>
   <kingsmint-horizon question="reserve"></kingsmint-horizon>
@@ -153,6 +165,10 @@
   <a href="https://github.com/kingsmint/kingsmint/blob/main/src/kingsmint/CHANGELOG.md">Changelog</a> ·
   <a href="https://github.com/kingsmint/kingsmint/blob/main/LICENSE">MIT License</a>
 </footer>
+<script>
+  // one video at a time: they have sound
+  document.addEventListener("play", (e) => document.querySelectorAll("video").forEach(v => { if (v !== e.target) v.pause(); }), true);
+</script>
 <script>
   // The dmg's name has the version in it, so ask GitHub for the latest one; the link to the release page stays if this fails.
   fetch("https://api.github.com/repos/kingsmint/kingsmint/releases/latest")

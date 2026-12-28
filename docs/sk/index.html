@@ -66,6 +66,18 @@
     </div>
   </div>
 
+  <h2>Pozri si to za 20 sekúnd</h2>
+  <p>Videá sú z <b>pripravovanej novej appky</b>. Stiahnuť sa ešte nedá, ale ukážku si vyskúšaš v prehliadači. Čísla sú vymyslené.</p>
+  <div class="videos row">
+    <figure><video controls playsinline preload="none" width="1080" height="1920" poster="https://videos.kingsmint.org/sk/rok-volna.jpg" src="https://videos.kingsmint.org/sk/rok-volna.mp4" aria-label="„Šéf, beriem si rok voľno.“"></video><figcaption>„Šéf, beriem si rok voľno.“</figcaption></figure>
+    <figure><video controls playsinline preload="none" width="1080" height="1920" poster="https://videos.kingsmint.org/sk/viac-nez-zvycajne.jpg" src="https://videos.kingsmint.org/sk/viac-nez-zvycajne.mp4" aria-label="370 € za jedlo. Je to veľa?"></video><figcaption>370 € za jedlo. Je to veľa?</figcaption></figure>
+    <figure><video controls playsinline preload="none" width="1080" height="1920" poster="https://videos.kingsmint.org/sk/kamarat-uz-vratil.jpg" src="https://videos.kingsmint.org/sk/kamarat-uz-vratil.mp4" aria-label="„Koľko ti ešte dlhujem?“"></video><figcaption>„Koľko ti ešte dlhujem?“</figcaption></figure>
+  </div>
+  <div class="buttons">
+    <a class="button secondary" href="videa/">Všetky videá</a>
+    <a class="button secondary" href="https://demo.kingsmint.app">Vyskúšať ukážku novej appky</a>
+  </div>
+
   <h2>Ako dlho vydržíš bez príjmu?</h2>
   <p>Vyskúšaj si to hneď tu. Nič sa nikam neposiela.</p>
   <kingsmint-horizon question="reserve"></kingsmint-horizon>
@@ -153,6 +165,10 @@
   <a href="https://github.com/kingsmint/kingsmint/blob/main/src/kingsmint/CHANGELOG.md">Zoznam zmien</a> ·
   <a href="https://github.com/kingsmint/kingsmint/blob/main/LICENSE">Licencia MIT</a>
 </footer>
+<script>
+  // one video at a time: they have sound
+  document.addEventListener("play", (e) => document.querySelectorAll("video").forEach(v => { if (v !== e.target) v.pause(); }), true);
+</script>
 <script>
   // Same as the English page: the dmg of the latest release.
   fetch("https://api.github.com/repos/kingsmint/kingsmint/releases/latest")
