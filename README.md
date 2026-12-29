@@ -1,5 +1,10 @@
 # Kingsmint
 
+> **This is the first Kingsmint, and it has ended.** It gets no more changes or fixes. The new app is at
+> [kingsmint.org](https://kingsmint.org); the website's source is in [its own repository](https://github.com/kingsmint/kingsmint.org).
+> Books kept with this one stay on your computer and an installed app goes on working;
+> [version 0.2.11](https://github.com/kingsmint/kingsmint/releases/latest) is the last one.
+
 *The king's mint*: where the crown's money was made and counted, for centuries.
 
 Personal accounting with [Beancount](https://github.com/beancount/beancount) and
