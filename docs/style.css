@@ -129,6 +129,16 @@ section > p, section > table, kingsmint-horizon { max-width: 760px; }
 .gallery section > p { margin: 0; color: var(--muted); }
 .films.side { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 32px 40px; }
 .side .film { grid-template-columns: 200px minmax(0, 1fr); gap: 20px; align-items: center; }
+/* a guide: its film beside the same steps in words */
+.guide { display: grid; grid-template-columns: 240px minmax(0, 1fr); gap: 20px 40px; align-items: center; padding: 32px 0; border-bottom: 1px solid var(--line); scroll-margin-top: 16px; }
+.guide:last-child { border-bottom: 0; }
+.guide .film { gap: 0; }
+.guide .film small { justify-self: start; }
+.guide h3 { margin: 0 0 12px; font-size: 24px; line-height: 1.25; }
+.guide ol { margin: 0; padding: 0; list-style: none; counter-reset: step; max-width: 620px; }
+.guide ol + p { margin: 0; color: var(--muted); }
+.guide li { counter-increment: step; position: relative; padding-left: 42px; margin-bottom: 12px; }
+.guide li::before { content: counter(step); position: absolute; left: 0; top: 1px; display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; background: var(--navy); color: var(--sun); font-size: 15px; font-weight: 700; }
 .gallery .buttons { justify-content: flex-start; margin-top: 16px; }
 .player { padding: 0; border: 0; background: none; max-width: none; max-height: none; overflow: visible; }
 .player::backdrop { background: rgba(6, 12, 24, .88); }
@@ -165,6 +175,8 @@ section > p, section > table, kingsmint-horizon { max-width: 760px; }
   .films, .films.side, .proof { grid-template-columns: minmax(0, 1fr); }
   .film, .side .film { grid-template-columns: 130px minmax(0, 1fr); gap: 16px; align-items: center; }
   .films h3 { font-size: 18px; }
+  .guide { grid-template-columns: minmax(0, 1fr); }
+  .guide .film { grid-template-columns: minmax(0, 1fr); width: min(100%, 300px); }
   .proof { gap: 18px; margin: 40px 0; }
   .proof figure { padding: 16px; }
 }

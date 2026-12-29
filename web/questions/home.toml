@@ -17,7 +17,7 @@ answers = [
   ["Keby cena klesla o 10 %", "75 700 €", "Dlh ostane rovnaký, celý pokles ide z tvojej časti."],
   ["O päť rokov", "111 400 €", "Pri rovnakej cene. Dlh zatiaľ klesne asi na 72 500 €."],
 ]
-film_label = "Video: koľko z bytu ti už patrí a kedy bude celý tvoj"
+film_label = "Video: koľko z bytu ti už patrí"
 mistakes = "Na čo si dať pozor"
 list = [
   ["Hodnota je odhad.", "Pozri sa, za koľko sa predávajú podobné byty v okolí. Cena v inzeráte býva vyššia."],
@@ -41,7 +41,7 @@ answers = [
   ["If the price fell by 10%", "€75,700", "The debt stays the same, so all of the fall comes from your part."],
   ["In five years", "€111,400", "At the same price. By then the debt falls to about €72,500."],
 ]
-film_label = "Video: how much of the home you own and when all of it is yours"
+film_label = "Video: how much of the home you own"
 mistakes = "What to look out for"
 list = [
   ["The value is an estimate.", "See what similar homes nearby sell for. The price in an ad is often higher."],

@@ -1,7 +1,7 @@
 order = 7
 calculator = '<kingsmint-sum question="return"></kingsmint-sum>'
 script = "sum.js"
-film = "kolko-zarobili-investicie"
+film = "dve-portfolia"
 related = ["independence", "rent"]
 
 [sk]
@@ -17,7 +17,7 @@ answers = [
   ["Trvalo to 5 rokov", "8,4 %", "Ročne, pri tom istom zisku."],
   ["Trvalo to 10 rokov", "4,1 %", "Ročne. Tých istých 5 000 €, ale za dlhý čas."],
 ]
-film_label = "Video: koľko zarobili investície a aký je to výnos za rok"
+film_label = "Video: ktoré z dvoch portfólií zarába za rok viac"
 mistakes = "Na čom sa výsledok najčastejšie pokazí"
 list = [
   ["Nový vklad vyzerá ako zisk.", "Keď pridáš 1 000 €, hodnota stúpne, ale nič si nezarobil."],
@@ -41,7 +41,7 @@ answers = [
   ["It took 5 years", "8.4%", "A year, with the same gain."],
   ["It took 10 years", "4.1%", "A year. The same €5,000, but over a long time."],
 ]
-film_label = "Video: what the investments earned and what return a year that is"
+film_label = "Video: which of two portfolios earns more a year"
 mistakes = "What most often spoils the result"
 list = [
   ["A new deposit looks like a gain.", "When you add €1,000 the value goes up, but you have earned nothing."],
