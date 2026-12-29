@@ -13,7 +13,7 @@ document.addEventListener("click", (e) => {
   if (!link || e.metaKey || e.ctrlKey || e.shiftKey) return;
   e.preventDefault();
   film.src = link.href;
-  film.ariaLabel = link.querySelector("h3").textContent;
+  film.ariaLabel = (link.querySelector("h3") ?? link.parentElement.querySelector("h3")).textContent;
   box.showModal();
   film.play().catch(() => {});
 });
