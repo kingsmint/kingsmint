@@ -1,7 +1,7 @@
 order = 6
 calculator = '<kingsmint-sum question="rent"></kingsmint-sum>'
 script = "sum.js"
-film = "co-ostane-z-najmu"
+film = "najom-a-hypoteka"
 related = ["home", "return"]
 
 [sk]
@@ -17,7 +17,7 @@ answers = [
   ["Ostalo pred daňou", "2 878 €", "Po poplatkoch 1 020 € a úrokoch 1 862 €."],
   ["Pribudlo na účte", "1 140 €", "Ďalších 1 738 € zo splátok znížilo dlh."],
 ]
-film_label = "Video: koľko ostane z nájmu po poplatkoch a úrokoch"
+film_label = "Video: čo ostane z nájmu po poplatkoch a splátkach hypotéky"
 mistakes = "Na čo sa najčastejšie zabudne"
 list = [
   ["Byt nie je obsadený stále.", "Jeden prázdny mesiac ti vezme dvanástinu nájmu, poplatky bežia ďalej."],
@@ -51,7 +51,7 @@ answers = [
   ["Left before tax", "€2,878", "After €1,020 of fees and €1,862 of interest."],
   ["Added to the account", "€1,140", "Another €1,738 of the payments lowered the debt."],
 ]
-film_label = "Video: how much of the rent is left after fees and interest"
+film_label = "Video: what is left of the rent after fees and mortgage payments"
 mistakes = "What is most often forgotten"
 list = [
   ["A flat is not always let.", "One empty month takes a twelfth of the rent, and the fees go on."],

@@ -17,7 +17,7 @@ answers = [
   ["Aj s investíciami", "19,1 mes.", "48 946 € ÷ 2 565 €. Platí, ak ich predáš za dnešnú cenu."],
   ["Keď výdavky obmedzíš", "2,5 roka", "48 946 € ÷ 1 660 €. Bez vecí, ktoré na čas vynecháš."],
 ]
-film_label = "Video: koľko mesiacov vydrží rezerva s investíciami a bez nich"
+film_label = "Video: koľko mesiacov vydržíš bez výplaty a o koľko dlhšie, keď sa uskromníš"
 mistakes = "Na čom sa výsledok najčastejšie pokazí"
 list = [
   ["Výdavky odhadneš od oka.", "Lepší je priemer za celý rok, aj s poistkami a dovolenkou."],
