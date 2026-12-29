@@ -42,6 +42,13 @@ def pages() -> dict[Path, str]:
             links = "".join(f'<a href="{base}{questions[n][lang]["slug"]}/">{title(n)}</a>' for n in names)
             return f'    <p class="more">{text["others"]}</p>\n    <p class="topics">{links}</p>'
 
+        def answers(rows):
+            return "\n".join(f"      <div><h3>{a}</h3><strong>{b}</strong><p>{c}</p></div>" for a, b, c in rows)
+
+        def then(part):  # a second example, which only some questions have
+            return "" if part is None else (f'\n  <section>\n    <h2>{part["title"]}</h2>\n    <p>{part["text"]}</p>\n    <div class="answers">\n'
+                                            f'{answers(part["answers"])}\n    </div>\n    <p class="note">{part["note"]}</p>\n  </section>\n')
+
         for name, q in questions.items():
             root = "../" + up
             urls = {code: f"{SITE}{texts[code]['home']}{q[code]['slug']}/" for code in LANGUAGES}
@@ -54,7 +61,7 @@ def pages() -> dict[Path, str]:
             out[DOCS / text["home"] / q[lang]["slug"] / "index.html"] = template.substitute(
                 {**text, **q, **q[lang]}, lang=lang, root=root, title=title(name), languages=languages, poster=q["en"]["slug"],
                 url=urls[lang], url_sk=urls["sk"], url_en=urls["en"],
-                answers="\n".join(f"      <div><h3>{a}</h3><strong>{b}</strong><p>{c}</p></div>" for a, b, c in q[lang]["answers"]),
+                answers=answers(q[lang]["answers"]), then=then(q[lang].get("then")),
                 list="\n".join(f"        <li><b>{a}</b> {b}</li>" for a, b in q[lang]["list"]),
                 cards="\n".join([*cards(q["related"], "../", root), videos]), others=others(rest, "../"))
 
