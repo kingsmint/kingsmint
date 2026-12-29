@@ -28,6 +28,16 @@ app = "Kingsmint spočíta nájom, poplatky aj úroky z tvojich platieb za 12 me
 go = "Koľko ostalo z toho tvojho?"
 go_text = "Vlož výpisy z banky, pridaj byt a uvidíš jeho výsledok za rok."
 
+[sk.then]
+title = "Bude ti nájom chodiť, aj keď prestaneš pracovať?"
+text = "Ak áno, zaplatí časť tvojich výdavkov a z investícií ti stačí menej. Ten istý byt v domácnosti, ktorá mesačne minie 2 565 €:"
+answers = [
+  ["Mesačné výdavky", "2 565 €", "Sú v nich aj poplatky a splátka toho bytu."],
+  ["Zaplatí nájom", "480 €", "Celý nájom, lebo náklady bytu už vo výdavkoch sú."],
+  ["Musia zaplatiť investície", "2 085 €", "Vlastné peniaze začnú stačiť asi o 4 roky skôr, v roku 2055 namiesto 2059."],
+]
+note = "Vymyslený príklad: 58 000 € odložených, úspory 1 116 € mesačne, výnos 6 % a inflácia 2,5 % ročne. Dane neráta a predpokladá, že nájom porastie s cenami. Prázdny byt výsledok posunie."
+
 [en]
 slug = "rent-profit"
 question = "How much of the rent <em>is left for you</em>?"
@@ -51,3 +61,13 @@ list = [
 app = "Kingsmint adds up the rent, the fees and the interest from your payments in 12 months. It also reminds you when the tenant’s contract ends."
 go = "How much was left of yours?"
 go_text = "Add your bank statements and the flat, and see its result for the year."
+
+[en.then]
+title = "Will you still get the rent when you stop working?"
+text = "If so, it pays a part of your spending, and your investments have less to cover. The same flat in a household that spends €2,565 a month:"
+answers = [
+  ["Monthly spending", "€2,565", "It includes the fees and the mortgage payment of that flat."],
+  ["Paid by the rent", "€480", "All of the rent, as the costs of the flat are already in the spending."],
+  ["Investments have to pay", "€2,085", "Your own money is enough about 4 years sooner, in 2055 and not in 2059."],
+]
+note = "A made-up example: €58,000 put aside, €1,116 saved a month, a return of 6% and inflation of 2.5% a year. It leaves out tax and takes the rent to grow with prices. An empty flat moves the result."
