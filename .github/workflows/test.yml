@@ -1,17 +1,31 @@
 name: test
 
-# a pull request's commits once, as the pull request; a push only on main, where no pull request runs them
+# The first app (Beancount), which gets only fixes: its tests run when something else than the website changes.
+# A pull request's commits once, as the pull request; a push only on main, where no pull request runs them.
+# macOS only by hand, before a release: gh workflow run test --ref <branch>. GitHub often had no Mac for 15 minutes, and
+# such a run counts as failed (16 of 19 failed runs on 2026-12-28 and 29).
 on:
   push:
     branches: [main]
+    paths: &app
+      - "**"
+      - "!docs/**"
+      - docs/demo/make.py # tests/test_demo.py imports its statements
+      - docs/demo/vypisy/**
+      - docs/psd2.schema.json # tests/test_psd2.py
+      - "!web/**"
+      - "!tests/test_web.py"
+      - "!.github/workflows/web.yml"
   pull_request:
+    paths: *app
+  workflow_dispatch:
 
 jobs:
   test:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
+        os: ${{ fromJSON(github.event_name == 'workflow_dispatch' && '["ubuntu-latest", "macos-latest", "windows-latest"]' || '["ubuntu-latest", "windows-latest"]') }}
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4

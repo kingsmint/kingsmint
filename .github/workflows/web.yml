@@ -1,0 +1,21 @@
+name: web
+
+# The website (docs/): its question pages are those that web/build.py writes. The tests of the first app are in test.yml.
+on:
+  push:
+    branches: [main]
+    paths: &web
+      - docs/**
+      - web/**
+      - tests/test_web.py
+      - .github/workflows/web.yml
+  pull_request:
+    paths: *web
+
+jobs:
+  pages:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - run: uv run --locked pytest -v tests/test_web.py

@@ -7,6 +7,9 @@ their own directory (`ROOT = Path.cwd()`).
 
 - This repository is public. Personal data (IBANs, names, amounts, real statements) never goes into
   code, tests, examples, or commit messages; tests use synthetic values.
+- The app here (Beancount) gets only fixes; a new one replaces it. Its tests (`test.yml`) do not run when
+  only the website changes (`web.yml` checks that). Before a release run them also on macOS, by hand:
+  `gh workflow run test --ref <branch>`.
 - `uv run --group dev pytest` must pass. A change of the app's page (`app/ui/`) or server (`app/server/`) also passes
   `uv run --group e2e pytest tests/e2e -n 4`: the page in a browser with the real server (`tests/e2e/harness.py`); a
   new command in `main.rs` needs its double there. A parser change is verified by importing real statements in a
